@@ -1,15 +1,21 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import {
   api,
   ApiError,
+  ATTACHMENT_ACCEPT,
   formatDate,
+  formatSize,
+  isStaff,
   isStaffRoles,
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS,
   PRIORITY_LABEL,
   STATUS_LABEL,
   TYPE_LABEL,
   type Activity,
   type Category,
+  type Comment,
   type Group,
   type NoteKind,
   type Priority,
@@ -18,10 +24,11 @@ import {
   type User,
 } from '../api'
 
-export default function TicketDetail() {
+export default function TicketDetail({ user }: { user: User }) {
   const { ref = '' } = useParams()
   const [ticket, setTicket] = useState<Ticket | null>(null)
   const [activity, setActivity] = useState<Activity[]>([])
+  const [comments, setComments] = useState<Comment[]>([])
   const [error, setError] = useState('')
 
   const [version, setVersion] = useState(0)
@@ -30,12 +37,13 @@ export default function TicketDetail() {
   useEffect(() => {
     let current = true
     const path = `/tickets/${encodeURIComponent(ref)}`
-    Promise.all([api<Ticket>(path), api<Activity[]>(`${path}/activity`)])
-      .then(([t, a]) => {
+    Promise.all([api<Ticket>(path), api<Activity[]>(`${path}/activity`), api<Comment[]>(`${path}/comments`)])
+      .then(([t, a, c]) => {
         if (!current) return
         setError('')
         setTicket(t)
         setActivity(a)
+        setComments(c)
       })
       .catch((e) => {
         if (current) setError(e instanceof ApiError && e.status !== 500 ? 'Ticket not found' : 'Could not load the ticket')
@@ -105,17 +113,13 @@ export default function TicketDetail() {
             </>
           )}
 
-          <h2>Activity</h2>
-          <ol className="timeline">
-            {activity.map((a) => (
-              <li key={a.id}>
-                <span className="when">{formatDate(a.createdAt)}</span>
-                <span>
-                  <strong>{a.actor?.name ?? 'System'}</strong> {describe(a)}
-                </span>
-              </li>
-            ))}
-          </ol>
+          <h2>Conversation</h2>
+          <Feed ticket={ticket} activity={activity} comments={comments} />
+          {LOCKED.includes(ticket.status) ? (
+            <p className="muted">This ticket is {STATUS_LABEL[ticket.status].toLowerCase()}, so nothing more can be added.</p>
+          ) : (
+            <Composer ticket={ticket} staff={isStaff(user)} onSent={reload} />
+          )}
         </article>
 
         <aside>
@@ -330,7 +334,8 @@ function describe(a: Activity): string {
   if (a.action === 'created') return 'created the ticket'
   if (a.action === 'status_changed' && c.status) {
     const to = STATUS_LABEL[c.status.to as TicketStatus]
-    const note = c.reason?.to ?? c.resolution?.to ?? c.comment?.to
+    // A reopen's comment appears in the conversation itself.
+    const note = c.reason?.to ?? c.resolution?.to
     return `changed status from ${STATUS_LABEL[c.status.from as TicketStatus]} to ${to}${note ? `: “${String(note)}”` : ''}`
   }
   const parts = Object.entries(c).map(
@@ -366,5 +371,153 @@ function Journey({ status }: { status: TicketStatus }) {
         )
       })}
     </ol>
+  )
+}
+
+const LOCKED: TicketStatus[] = ['closed', 'rejected']
+
+type FeedItem = { at: string; key: string } & ({ kind: 'comment'; comment: Comment } | { kind: 'event'; event: Activity })
+
+/** Replies, work notes and history in one stream, oldest first. */
+function Feed({ ticket, activity, comments }: { ticket: Ticket; activity: Activity[]; comments: Comment[] }) {
+  const items: FeedItem[] = [
+    ...comments.map((c): FeedItem => ({ kind: 'comment', comment: c, at: c.createdAt, key: `c${c.id}` })),
+    ...activity.map((a): FeedItem => ({ kind: 'event', event: a, at: a.createdAt, key: `a${a.id}` })),
+  ].sort((x, y) => x.at.localeCompare(y.at))
+
+  return (
+    <ol className="feed">
+      {items.map((item) =>
+        item.kind === 'event' ? (
+          <li key={item.key} className="event">
+            <span>
+              <strong>{item.event.actor?.name ?? 'System'}</strong> {describe(item.event)}
+            </span>
+            <time className="when">{formatDate(item.at)}</time>
+          </li>
+        ) : (
+          <li key={item.key} className={item.comment.internal ? 'note internal' : 'note'}>
+            <header>
+              <strong>{item.comment.author.name}</strong>
+              {item.comment.internal && <span className="tag">Work note, staff only</span>}
+              <time className="when">{formatDate(item.at)}</time>
+            </header>
+            {item.comment.body && <p className="prewrap">{item.comment.body}</p>}
+            {item.comment.attachments.length > 0 && (
+              <ul className="files">
+                {item.comment.attachments.map((f) => (
+                  <li key={f.id}>
+                    <a href={`/api/tickets/${ticket.number}/attachments/${f.id}`} target="_blank" rel="noreferrer">
+                      {f.fileName}
+                    </a>
+                    <span className="muted">{formatSize(f.sizeBytes)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ),
+      )}
+    </ol>
+  )
+}
+
+/** Writes a reply (or, for staff, a work note) with up to five files. */
+function Composer({ ticket, staff, onSent }: { ticket: Ticket; staff: boolean; onSent: () => void }) {
+  const [internal, setInternal] = useState(false)
+  const [files, setFiles] = useState<File[]>([])
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const picker = useRef<HTMLInputElement>(null)
+
+  function pick(list: FileList | null) {
+    setError('')
+    const chosen = [...files, ...Array.from(list ?? [])]
+    const big = chosen.find((f) => f.size > MAX_ATTACHMENT_BYTES)
+    if (big) setError(`${big.name} is over ${formatSize(MAX_ATTACHMENT_BYTES)}`)
+    else if (chosen.length > MAX_ATTACHMENTS) setError(`Attach up to ${MAX_ATTACHMENTS} files`)
+    else setFiles(chosen)
+    if (picker.current) picker.current.value = ''
+  }
+
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const text = String(new FormData(form).get('body') ?? '').trim()
+    if (!text && !files.length) return setError('Write a message or attach a file')
+    const body = new FormData()
+    body.set('body', text)
+    body.set('internal', String(internal))
+    files.forEach((f) => body.append('files', f))
+    setBusy(true)
+    setError('')
+    try {
+      await api(`/tickets/${ticket.number}/comments`, { body })
+      form.reset()
+      setFiles([])
+      onSent()
+    } catch (e) {
+      setError(
+        e instanceof ApiError && e.status === 415
+          ? 'That file type isn’t allowed. Attach images, PDFs, text, CSV or Office files.'
+          : e instanceof ApiError
+            ? e.message
+            : 'Could not send. Try again.',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className={internal ? 'composer internal' : 'composer'} onSubmit={send}>
+      {staff && (
+        <div className="tabs" role="tablist" aria-label="Who sees this">
+          <button type="button" role="tab" aria-selected={!internal} className={internal ? 'tab' : 'tab active'} onClick={() => setInternal(false)}>
+            Reply to requester
+          </button>
+          <button type="button" role="tab" aria-selected={internal} className={internal ? 'tab active' : 'tab'} onClick={() => setInternal(true)}>
+            Work note
+          </button>
+        </div>
+      )}
+      <label className="sr-only" htmlFor="composer-body">
+        {internal ? 'Work note' : 'Reply'}
+      </label>
+      <textarea
+        id="composer-body"
+        name="body"
+        rows={4}
+        maxLength={10000}
+        placeholder={internal ? 'Only agents, managers and admins see work notes' : staff ? 'The requester sees this reply' : 'Add details or answer a question'}
+      />
+      {files.length > 0 && (
+        <ul className="files pending">
+          {files.map((f, i) => (
+            <li key={`${f.name}-${i}`}>
+              <span>{f.name}</span>
+              <span className="muted">{formatSize(f.size)}</span>
+              <button type="button" className="link" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}>
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      <div className="composer-actions">
+        <input ref={picker} id="composer-files" type="file" multiple accept={ATTACHMENT_ACCEPT} hidden onChange={(e) => pick(e.target.files)} />
+        <button type="button" className="secondary" disabled={files.length >= MAX_ATTACHMENTS} onClick={() => picker.current?.click()}>
+          Attach files
+        </button>
+        <button type="submit" disabled={busy}>
+          {busy ? 'Sending…' : internal ? 'Add work note' : staff ? 'Send reply' : 'Send'}
+        </button>
+      </div>
+    </form>
   )
 }

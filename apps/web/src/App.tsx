@@ -50,7 +50,7 @@ export default function App() {
             <Route path="/" element={<Navigate to="/tickets" replace />} />
             <Route path="/tickets" element={<TicketList user={user} />} />
             <Route path="/tickets/new" element={<NewTicket user={user} />} />
-            <Route path="/tickets/:ref" element={<TicketDetail />} />
+            <Route path="/tickets/:ref" element={<TicketDetail user={user} />} />
             {user.roles.includes('admin') && <Route path="/users" element={<Users me={user} />} />}
             {user.roles.includes('admin') && <Route path="/routing" element={<Routing />} />}
             <Route path="*" element={<p>Page not found</p>} />

@@ -5,3 +5,4 @@ coverage/
 *.log
 apps/api/generated/
 *.tsbuildinfo
+apps/api/storage/

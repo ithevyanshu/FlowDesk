@@ -17,11 +17,13 @@ export class ApiError extends Error {
   }
 }
 
+/** Calls the API. A FormData body goes as multipart (the browser sets its boundary); anything else as JSON. */
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const form = init.body instanceof FormData
   const res = await fetch(`/api${path}`, {
     method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
-    headers: init.body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    headers: init.body === undefined || form ? undefined : { 'Content-Type': 'application/json' },
+    body: init.body === undefined ? undefined : form ? (init.body as FormData) : JSON.stringify(init.body),
     credentials: 'same-origin',
   })
   if (!res.ok) {
@@ -106,6 +108,35 @@ export interface Activity {
   changes: Record<string, { from: unknown; to: unknown }> | null
   createdAt: string
   actor: Ref | null
+}
+
+export interface Attachment {
+  id: string
+  fileName: string
+  contentType: string
+  sizeBytes: number
+  createdAt: string
+}
+
+export interface Comment {
+  id: string
+  body: string
+  /** A work note: staff only. */
+  internal: boolean
+  createdAt: string
+  author: Ref
+  attachments: Attachment[]
+}
+
+/** What the ticket page accepts as attachments; the API checks the bytes too. */
+export const ATTACHMENT_ACCEPT = '.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.log,.csv,.docx,.xlsx,.pptx'
+export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
+export const MAX_ATTACHMENTS = 5
+
+export function formatSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 export interface Category {

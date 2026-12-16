@@ -89,6 +89,18 @@ Admins manage groups, their members and category routing under **Groups** (`/rou
 - Ticket list queues for staff: *My groups*, *My groups, unassigned* and *Assigned to me*. In the API these are `group=mine|<id>` and `assignee=me|none|<id>`.
 - API: `GET/POST /api/groups`, `PATCH /api/groups/:id`, `PUT/DELETE /api/groups/:id/members/:userId`, `GET /api/categories[?all=true]`, `POST/PATCH /api/categories/:id`. Every change is recorded in the audit log.
 
+## Comments, work notes and attachments (ITSM-8)
+
+The ticket page shows one conversation: replies, work notes and the ticket's history, oldest first.
+
+- **Replies** are visible to everyone who can see the ticket. A requester can reply on their own tickets.
+- **Work notes** are visible to agents, managers and admins only, and so are the files attached to them. To a requester, a work note's file doesn't exist (404).
+- The desk's first public reply sets the ticket's **first response** time, which SLAs will use (ITSM-10). Work notes don't count.
+- Closed and rejected tickets take no new replies or notes.
+- **Attachments:** up to 5 files of 10 MB each per reply or note. Allowed: images (PNG, JPEG, GIF, WebP), PDF, plain text and logs, CSV, and Word/Excel/PowerPoint (.docx, .xlsx, .pptx). The type is checked from the file's bytes, not its name, and anything else is refused with 415. A refused note leaves no file behind.
+- Files are stored with `@nestjs/storage` on a private disk in `apps/api/storage/` (`STORAGE_ROOT`, git-ignored). They're downloaded through the API, which checks access first, so there are no public links. For a deployment with several instances, switch the disk to S3 or R2 in `src/storage/storage.config.ts`.
+- API: `GET/POST /api/tickets/:ref/comments` (JSON, or multipart with `body`, `internal` and `files`), and `GET /api/tickets/:ref/attachments/:id`.
+
 ## Backlog status
 
 - [x] ITSM-1 Requirements draft (POA defaults, awaiting stakeholder sign-off)
@@ -98,4 +110,5 @@ Admins manage groups, their members and category routing under **Groups** (`/rou
 - [x] ITSM-5 Create, list and view tickets (API + web)
 - [x] ITSM-6 Status changes and audit trail
 - [x] ITSM-7 Assignment groups and auto-routing
-- [ ] ITSM-8 onwards
+- [x] ITSM-8 Comments, work notes and attachments
+- [ ] ITSM-9 onwards
