@@ -290,3 +290,8 @@ button.danger { color: var(--error); }
 .field-edit { display: grid; grid-template-columns: 2fr 1fr 2fr auto auto; gap: 12px; align-items: end; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .field-edit:has(> label:nth-child(3).check) { grid-template-columns: 2fr 1fr auto auto; }
 @media (max-width: 720px) { .field-edit, .field-edit:has(> label:nth-child(3).check) { grid-template-columns: 1fr; } }
+
+/* form columns never grow past their container; long option text truncates inside the control */
+.edit, .form, .noteform { grid-template-columns: minmax(0, 1fr); }
+label { min-width: 0; }
+select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
