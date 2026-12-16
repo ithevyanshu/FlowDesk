@@ -130,11 +130,35 @@ A working day is 9 hours. Holidays in the `holidays` table don't count; none are
 - **Response** stops when work starts, at the desk's first public reply, or at resolution, whichever is first.
 - **Resolution pauses** while a ticket is *On hold*, and while it's *Resolved* and waiting for the requester. If they reopen it, the clock resumes with the time that was left. It stops when the ticket closes.
 - **A priority change** moves both clocks to the new target. Time already used still counts.
-- **Escalation:** a BullMQ job runs every minute. At 80% of a target it records *at risk*, and at the target a *breach*. Each event goes in the ticket's history with the group's manager as the person escalated to. ITSM-11 will email them.
+- **Escalation:** a BullMQ job runs every minute. At 80% of a target it records *at risk*, and at the target a *breach*. Each event goes in the ticket's history, and the group's manager is emailed.
 - **Auto-close:** a ticket left *Resolved* for 3 days with no reply from the requester closes itself. The history records the system as the actor.
 - **Where it shows:** the ticket page has a *Service level* panel with each clock's state and time left. Staff see a *Resolve by* column in the ticket list.
 - The job needs Redis (`REDIS_URL`), and CI now starts it too. `SLA_SWEEP=off` stops the schedule (the e2e tests run sweeps themselves). `QUEUE_PREFIX` keeps environments that share a Redis apart.
 - Migration `0002_sla_warn_at` adds `ticket_slas.warn_at`. Tickets raised before this change have no clocks.
+
+## Email notifications (ITSM-11)
+
+FlowDesk emails people about the tickets they're part of:
+
+| Event | Who gets it |
+|---|---|
+| Ticket raised | The requester (a confirmation) |
+| Routed or moved to a group, nobody assigned | Everyone in that group |
+| Assigned to a person | That person |
+| Approval needed | The approver whose turn it is, one step at a time |
+| Public reply | The requester, or the assignee when the requester replies (and on a reopen) |
+| Approved, resolved, closed (also auto-closed), rejected | The requester |
+| SLA at risk (80%) or breached | The assignment group's manager |
+
+Nobody is emailed about their own change, inactive users get nothing, and work notes are never emailed. Each email says what happened in a line or two and links to the ticket (`APP_URL`, default `WEB_ORIGIN`).
+
+How it's sent:
+- **Outbox:** each change records its notifications through `@nestjs/outbox`, in the same transaction. A change that rolls back emails nobody, and a crash or Redis outage only delays the email.
+- **Queue:** the outbox relay turns each notification into one BullMQ job per recipient on the `emails` queue. A worker (`@nestjs/mail`) sends each one, and retries for about 17 minutes. Refused addresses fail at once.
+- **No duplicates:** the `sent_emails` table records each email by its key. A job that runs twice doesn't send twice, and a resend keeps the same `Message-ID`.
+- **Development:** emails go to Mailpit through `SMTP_URL`; read them at http://localhost:8025. Use `MAIL_TRANSPORT=log` to log them instead. Tests use an in-memory mailbox.
+- **Production:** set `SMTP_URL` (STARTTLS on 587), `MAIL_FROM` and `APP_URL`. Apply the outbox's schema on deploy with `npx @nestjs/outbox migrate`, next to the Drizzle migrations. `OUTBOX_RELAY=off` and `MAIL_WORKER=off` turn off handing on and sending in a process that shouldn't do them.
+- Migration `0003_sent_emails` adds `sent_emails`. The outbox keeps its own tables in the `nest_outbox` schema.
 
 ## Backlog status
 
@@ -148,4 +172,5 @@ A working day is 9 hours. Holidays in the `holidays` table don't count; none are
 - [x] ITSM-8 Comments, work notes and attachments
 - [x] ITSM-9 Service catalog and approvals
 - [x] ITSM-10 SLA timers, pause and escalation
-- [ ] ITSM-11 onwards
+- [x] ITSM-11 Email notifications
+- [ ] ITSM-12 onwards

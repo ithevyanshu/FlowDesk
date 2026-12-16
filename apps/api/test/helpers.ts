@@ -1,20 +1,28 @@
 import { randomUUID } from 'node:crypto';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
+import { getQueueToken } from '@nestjs/bullmq';
+import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
+import { OutboxRelay } from '@nestjs/outbox';
+import type { Queue } from 'bullmq';
 import { InMemoryDisk, STORAGE_MODULE_OPTIONS } from '@nestjs/storage';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
+import { EMAILS_QUEUE } from '../src/notifications/email.jobs.js';
 import type { Role } from '../src/users/user.js';
 
 /**
  * Boots the app as main.ts does, against the local database. Attachments go to
- * an in-memory disk, so tests touch no files and can inspect what was stored.
+ * an in-memory disk and emails to an in-memory mailbox (`mailbox(app)`), so
+ * tests touch no files, send nothing and can inspect both.
  */
 export async function createApp(attachments = new InMemoryDisk()): Promise<INestApplication<App>> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(STORAGE_MODULE_OPTIONS)
     .useValue({ default: 'attachments', disks: { attachments } })
+    .overrideProvider(MailTransport)
+    .useValue(new InMemoryMailTransport())
     .compile();
   const app = moduleRef.createNestApplication<INestApplication<App>>();
   app.setGlobalPrefix('api');
@@ -48,4 +56,23 @@ export async function createUser(app: INestApplication<App>, adminCookie: string
   const user = { email: `${roles[0]}-${randomUUID()}@example.com`, name: `Test ${roles.join('/')}`, password: 'test-password-123', roles };
   const { body } = await request(app.getHttpServer()).post('/api/users').set('Cookie', adminCookie).send(user).expect(201);
   return { id: body.id as string, ...user, cookie: await signIn(app, user.email, user.password) };
+}
+
+/** The emails the app has sent. */
+export const mailbox = (app: INestApplication<App>) => app.get(MailTransport) as InMemoryMailTransport;
+
+/**
+ * Sends the notifications of every committed change: hands the outbox's
+ * messages on (OUTBOX_RELAY is off in tests), then waits for the email queue.
+ */
+export async function deliverEmails(app: INestApplication<App>) {
+  const relay = app.get(OutboxRelay);
+  while ((await relay.runOnce()).claimed > 0);
+  const queue = app.get<Queue>(getQueueToken(EMAILS_QUEUE));
+  for (const deadline = Date.now() + 15_000; Date.now() < deadline; ) {
+    const counts = await queue.getJobCounts('waiting', 'active', 'delayed', 'prioritized');
+    if (Object.values(counts).every((n) => n === 0)) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error('The email queue did not drain');
 }

@@ -1,0 +1,27 @@
+import { Global, Module } from '@nestjs/common';
+import { BullModule } from '@nestjs/bullmq';
+import { EMAILS_QUEUE, EmailJobs } from './email.jobs.js';
+import { EmailProcessor } from './email.processor.js';
+import { NotificationHandler } from './notification.handler.js';
+import { NotificationsService } from './notifications.service.js';
+import { Recipients } from './recipients.js';
+import { SentEmailsRepository } from './sent-emails.repository.js';
+import { TicketMail } from './ticket.mail.js';
+
+/** Ticket emails: recorded with each change (outbox), queued per recipient, sent by a worker. */
+@Global()
+@Module({
+  imports: [BullModule.registerQueue({ name: EMAILS_QUEUE })],
+  providers: [
+    NotificationsService,
+    NotificationHandler,
+    Recipients,
+    EmailJobs,
+    SentEmailsRepository,
+    TicketMail,
+    // MAIL_WORKER=off: this process queues emails and leaves sending them to others.
+    ...(process.env.MAIL_WORKER === 'off' ? [] : [EmailProcessor]),
+  ],
+  exports: [NotificationsService],
+})
+export class NotificationsModule {}

@@ -28,9 +28,15 @@ importers:
       '@nestjs/drizzle':
         specifier: ^0.0.2
         version: 0.0.2(@nestjs/common@12.7.1(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.1)(drizzle-orm@0.45.4(@electric-sql/pglite@0.6.3)(@types/pg@8.23.1)(pg@8.23.1))(reflect-metadata@0.2.2)
+      '@nestjs/mail':
+        specifier: ^1.0.0
+        version: 1.0.0(@nestjs/common@12.7.1(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@nestjs/observe':
         specifier: ^0.3.0
         version: 0.3.30(@nestjs/bullmq@12.0.2(@nestjs/common@12.7.1(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.1)(bullmq@6.7.15(ioredis@6.2.0)(pg@8.23.1)))(@nestjs/common@12.7.1(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.1)(bullmq@6.7.15(ioredis@6.2.0)(pg@8.23.1))(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/outbox':
+        specifier: ^1.0.0
+        version: 1.0.0(@nestjs/common@12.7.1(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.1)(drizzle-orm@0.45.4(@electric-sql/pglite@0.6.3)(@types/pg@8.23.1)(pg@8.23.1))(pg@8.23.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@nestjs/platform-express':
         specifier: ^12.0.1
         version: 12.7.1(@nestjs/common@12.7.1(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.1)(rxjs@7.8.2)
@@ -975,6 +981,15 @@ packages:
       drizzle-orm: '>=0.35.0 || >=1.0.0-0'
       reflect-metadata: ^0.1.13 || ^0.2.0
 
+  '@nestjs/mail@1.0.0':
+    resolution: {integrity: sha512-K+Hexwo6i7O7h4rT+/8eNzlBC32tVnHVGQLR6A0M56QrQ1WwYL2RI/oARkCkxhkkdo51UBC53UpLI6LYxFhNXQ==}
+    engines: {node: '>=20.19.0'}
+    peerDependencies:
+      '@nestjs/common': ^11.0.0 || ^12.0.0
+      '@nestjs/core': ^11.0.0 || ^12.0.0
+      reflect-metadata: ^0.1.13 || ^0.2.0
+      rxjs: ^7.1.0
+
   '@nestjs/mau@0.2.9':
     resolution: {integrity: sha512-VDrolWI8sAt1Z2HzQ+6uNtedK6+ZWmtp5bahuiu9HnJz9CgLUu5cN5WfR3kleMFPZWinSaExSFyUWtK8PBJp6Q==}
     engines: {node: '>= 20.0.0'}
@@ -1021,6 +1036,16 @@ packages:
       bullmq:
         optional: true
 
+  '@nestjs/outbox@1.0.0':
+    resolution: {integrity: sha512-eDG4wamZPy3QpOIUrIW3QzDoa7RE9oKXBaj4hqPL3nBmeIEGozTKdJI5oP2z51YpYk11l0l4RKK4JMaXNvHm8w==}
+    engines: {node: '>=20.19.0'}
+    hasBin: true
+    peerDependencies:
+      '@nestjs/common': ^11.0.0 || ^12.0.0
+      '@nestjs/core': ^11.0.0 || ^12.0.0
+      reflect-metadata: ^0.1.13 || ^0.2.0
+      rxjs: ^7.1.0
+
   '@nestjs/platform-express@12.7.1':
     resolution: {integrity: sha512-PNCi/UKSsUJ/cbhdPiZ/VjNnKqOIGK+D28eqppmnlQH6TP2hE+NT9ioBUdGypPqzi9Yq6z2OroAHZLeHhoq/NQ==}
     peerDependencies:
@@ -1045,6 +1070,24 @@ packages:
       '@nestjs/common': ^12.1.0
       '@nestjs/core': ^12.1.0
       reflect-metadata: ^0.1.13 || ^0.2.0
+
+  '@nestjs/store-kit@0.1.3':
+    resolution: {integrity: sha512-vNxc7wVIVVRI3xfbmADNqOCKDqBc01w839q7n/wlzKLoaZ33sJRqX+8D6P0hrZGlaGBQ1m5b1aGsBfV1tm73lw==}
+    engines: {node: '>=20.19.0'}
+    peerDependencies:
+      drizzle-orm: '>=0.29.0 || >=1.0.0-0'
+      kysely: '>=0.27.0'
+      mysql2: ^3.0.0
+      pg: ^8.0.0
+    peerDependenciesMeta:
+      drizzle-orm:
+        optional: true
+      kysely:
+        optional: true
+      mysql2:
+        optional: true
+      pg:
+        optional: true
 
   '@nestjs/testing@12.7.1':
     resolution: {integrity: sha512-GynqQuZFWLizqic849kDN8OT5/WbUb8t8s58aTRJBt1TA7CubCkBBfprMgMIrAVKJ9T9LdimhT6HMx1N9rKkog==}
@@ -3526,6 +3569,13 @@ snapshots:
       drizzle-orm: 0.45.4(@electric-sql/pglite@0.6.3)(@types/pg@8.23.1)(pg@8.23.1)
       reflect-metadata: 0.2.2
 
+  '@nestjs/mail@1.0.0(@nestjs/common@12.7.1(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)':
+    dependencies:
+      '@nestjs/common': 12.7.1(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/core': 12.7.1(@nestjs/common@12.7.1(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@12.7.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      reflect-metadata: 0.2.2
+      rxjs: 7.8.2
+
   '@nestjs/mau@0.2.9':
     dependencies:
       chalk: 4.1.2
@@ -3546,6 +3596,19 @@ snapshots:
     optionalDependencies:
       '@nestjs/bullmq': 12.0.2(@nestjs/common@12.7.1(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.1)(bullmq@6.7.15(ioredis@6.2.0)(pg@8.23.1))
       bullmq: 6.7.15(ioredis@6.2.0)(pg@8.23.1)
+
+  '@nestjs/outbox@1.0.0(@nestjs/common@12.7.1(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.1)(drizzle-orm@0.45.4(@electric-sql/pglite@0.6.3)(@types/pg@8.23.1)(pg@8.23.1))(pg@8.23.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)':
+    dependencies:
+      '@nestjs/common': 12.7.1(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/core': 12.7.1(@nestjs/common@12.7.1(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@12.7.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/store-kit': 0.1.3(drizzle-orm@0.45.4(@electric-sql/pglite@0.6.3)(@types/pg@8.23.1)(pg@8.23.1))(pg@8.23.1)
+      reflect-metadata: 0.2.2
+      rxjs: 7.8.2
+    transitivePeerDependencies:
+      - drizzle-orm
+      - kysely
+      - mysql2
+      - pg
 
   '@nestjs/platform-express@12.7.1(@nestjs/common@12.7.1(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.1)(rxjs@7.8.2)':
     dependencies:
@@ -3578,6 +3641,11 @@ snapshots:
       '@nestjs/common': 12.7.1(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@nestjs/core': 12.7.1(@nestjs/common@12.7.1(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@12.7.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       reflect-metadata: 0.2.2
+
+  '@nestjs/store-kit@0.1.3(drizzle-orm@0.45.4(@electric-sql/pglite@0.6.3)(@types/pg@8.23.1)(pg@8.23.1))(pg@8.23.1)':
+    optionalDependencies:
+      drizzle-orm: 0.45.4(@electric-sql/pglite@0.6.3)(@types/pg@8.23.1)(pg@8.23.1)
+      pg: 8.23.1
 
   '@nestjs/testing@12.7.1(@nestjs/common@12.7.1(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.1)(@nestjs/platform-express@12.7.1)':
     dependencies:

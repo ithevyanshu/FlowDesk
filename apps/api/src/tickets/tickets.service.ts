@@ -20,6 +20,7 @@ import {
 } from '../database/schema.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { RoutingService } from '../routing/routing.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { SlaService, slaState } from '../sla/sla.service.js';
 import { isStaff, type User } from '../users/user.js';
 import { TicketPolicy } from './ticket.policy.js';
@@ -54,6 +55,7 @@ export class TicketsService {
     private readonly routingService: RoutingService,
     private readonly catalogService: CatalogService,
     private readonly slaService: SlaService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async create(user: User, input: CreateTicketDto) {
@@ -131,6 +133,12 @@ export class TicketsService {
           status: { from: 'new', to: 'assigned' },
         });
       }
+      await this.notifications.notify(
+        tx,
+        { type: 'created', ticketId: ticket.id },
+        ...(waiting ? [{ type: 'approval_needed' as const, ticketId: ticket.id, approverId: chain[0].id }] : []),
+        ...(group ? [{ type: 'assigned' as const, ticketId: ticket.id, actorId: null, groupId: group.id, assigneeId: null }] : []),
+      );
       return ticket.id;
     });
     return this.findOne(user, id);
@@ -296,7 +304,14 @@ export class TicketsService {
         .returning({ id: tickets.id });
       if (!updated.length) throw new ConflictException('The ticket changed meanwhile; reload and try again');
       if (check.rule.requires === 'comment') {
-        await tx.insert(ticketComments).values({ ticketId: ticket.id, authorId: user.id, body: text! });
+        const [comment] = await tx
+          .insert(ticketComments)
+          .values({ ticketId: ticket.id, authorId: user.id, body: text! })
+          .returning({ id: ticketComments.id });
+        await this.notifications.notify(tx, { type: 'reply', ticketId: ticket.id, actorId: user.id, commentId: comment.id });
+      }
+      if (to === 'resolved' || to === 'closed') {
+        await this.notifications.notify(tx, { type: 'status', ticketId: ticket.id, actorId: user.id, to, note: to === 'resolved' ? text : null });
       }
       if (set.assigneeId) {
         await this.audit(tx, ticket.id, user.id, 'updated', { assignee: { from: null, to: user.name } });
@@ -379,6 +394,17 @@ export class TicketsService {
       if (!updated.length) throw new ConflictException('The ticket changed meanwhile; reload and try again');
       if (set.priority) await this.slaService.reprioritise(tx, { id: ticket.id, priority: set.priority, type: ticket.type }, new Date());
       await this.audit(tx, ticket.id, user.id, 'updated', changes);
+      // A new assignee hears of it; with nobody assigned, a new group's queue does.
+      const assigneeNow = set.assigneeId !== undefined ? set.assigneeId : ticket.assigneeId;
+      if ((changes.assignee && assigneeNow) || (changes.group && !assigneeNow)) {
+        await this.notifications.notify(tx, {
+          type: 'assigned',
+          ticketId: ticket.id,
+          actorId: user.id,
+          groupId: groupId ?? null,
+          assigneeId: assigneeNow ?? null,
+        });
+      }
       if (assignedNow) {
         await this.audit(tx, ticket.id, user.id, 'status_changed', { status: { from: 'new', to: 'assigned' } });
       }

@@ -5,6 +5,7 @@ import { StorageDisk, type StoredUpload } from '@nestjs/storage';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../database/db.js';
 import { attachments, ticketComments, tickets, users } from '../database/schema.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { SlaService } from '../sla/sla.service.js';
 import { isStaff, type User } from '../users/user.js';
 import { INLINE_TYPES } from './attachment-rules.js';
@@ -32,6 +33,7 @@ export class CommentsService {
     private readonly ticketsService: TicketsService,
     private readonly disk: StorageDisk,
     private readonly slaService: SlaService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /**
@@ -49,6 +51,9 @@ export class CommentsService {
           .insert(ticketComments)
           .values({ ticketId: ticket.id, authorId: user.id, body: input.body, internal: input.internal })
           .returning({ id: ticketComments.id });
+        if (!input.internal) {
+          await this.notifications.notify(tx, { type: 'reply', ticketId: ticket.id, actorId: user.id, commentId: comment.id });
+        }
         if (files.length) {
           await tx.insert(attachments).values(
             files.map((f) => ({

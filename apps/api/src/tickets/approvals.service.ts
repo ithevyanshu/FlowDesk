@@ -6,6 +6,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../database/db.js';
 import { approvals, auditLog, catalogItems, groups, tickets, users } from '../database/schema.js';
 import { RoutingService } from '../routing/routing.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { SlaService } from '../sla/sla.service.js';
 import type { User } from '../users/user.js';
 import type { DecisionDto } from './approvals.schemas.js';
@@ -24,6 +25,7 @@ export class ApprovalsService {
     private readonly ticketsService: TicketsService,
     private readonly routingService: RoutingService,
     private readonly slaService: SlaService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Requests waiting for the caller's decision now (their step is next). */
@@ -110,6 +112,7 @@ export class ApprovalsService {
           .where(and(eq(approvals.ticketId, ticket.id), gt(approvals.step, current.step), eq(approvals.state, 'pending')));
         await this.setStatus(tx, ticket.id, { status: 'rejected', closedAt: now });
         await this.audit(tx, ticket.id, user.id, 'status_changed', { status: { from: 'pending_approval', to: 'rejected' } });
+        await this.notifications.notify(tx, { type: 'status', ticketId: ticket.id, actorId: user.id, to: 'rejected', note: comment || null });
       } else if (last) {
         // Fully approved: on to fulfilment, routed as any new request would be.
         const to = group ? 'assigned' : 'new';
@@ -118,6 +121,15 @@ export class ApprovalsService {
         await this.slaService.start(tx, ticket, now);
         await this.audit(tx, ticket.id, user.id, 'status_changed', { status: { from: 'pending_approval', to } });
         if (group) await this.audit(tx, ticket.id, null, 'routed', { group: { from: null, to: group.name } });
+        await this.notifications.notify(
+          tx,
+          { type: 'status', ticketId: ticket.id, actorId: user.id, to: 'approved', note: null },
+          ...(group ? [{ type: 'assigned' as const, ticketId: ticket.id, actorId: null, groupId: group.id, assigneeId: null }] : []),
+        );
+      } else {
+        // The next approver's turn.
+        const next = steps.find((s) => s.step > current.step && s.state === 'pending')!;
+        await this.notifications.notify(tx, { type: 'approval_needed', ticketId: ticket.id, approverId: next.approver.id });
       }
     });
     return this.chain(user, ticket.id);

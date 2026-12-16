@@ -15,6 +15,7 @@ import {
   type Priority,
   type TicketType,
 } from '../database/schema.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { addBusinessMinutes, businessMinutesBetween, type Calendar } from './business-time.js';
 
 /** Anything that runs queries: the database or a transaction. */
@@ -44,7 +45,10 @@ export function slaState(row: Pick<SlaRow, 'dueAt' | 'warnAt' | 'pausedAt' | 'st
 export class SlaService {
   private readonly calendars = new Map<string, { calendar: Calendar; loadedAt: number }>();
 
-  constructor(@InjectDrizzle() private readonly db: Db) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Db,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   /** Starts both clocks for a ticket entering fulfilment. No matching policy: no clocks. */
   async start(tx: Executor, ticket: { id: string; priority: Priority; type: TicketType }, now: Date) {
@@ -188,6 +192,13 @@ export class SlaService {
               ...(c.manager && { escalatedTo: { from: null, to: c.manager } }),
             },
           });
+          await this.notifications.notify(tx, {
+            type: 'sla',
+            ticketId: c.ticketId,
+            level: kind === 'warn' ? 'warning' : 'breach',
+            clock: c.kind,
+            dueAt: c.dueAt.toISOString(),
+          });
         });
       }
       return count;
@@ -245,6 +256,7 @@ export class SlaService {
             reason: { from: null, to: `No reply for ${AUTO_CLOSE_DAYS} days after it was resolved` },
           },
         });
+        await this.notifications.notify(tx, { type: 'status', ticketId: id, actorId: null, to: 'closed', note: null });
       });
     }
     return count;

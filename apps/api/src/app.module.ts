@@ -2,14 +2,20 @@ import { Module } from '@nestjs/common';
 import { AuthenticationModule } from '@nestjs/authentication';
 import { AuthorizationModule } from '@nestjs/authorization';
 import { BullModule } from '@nestjs/bullmq';
-import { DrizzleModule } from '@nestjs/drizzle';
+import { DrizzleModule, getDrizzleToken } from '@nestjs/drizzle';
+import { MailModule } from '@nestjs/mail';
 import { createObserveModule } from '@nestjs/observe';
+import { OutboxModule, OutboxStorage } from '@nestjs/outbox';
+import { fromDrizzle, PostgresOutboxStore } from '@nestjs/outbox/postgres';
 import { StorageModule } from '@nestjs/storage';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { AppController } from './app.controller.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
+import type { Db } from './database/db.js';
 import * as schema from './database/schema.js';
+import { mailOptions } from './notifications/mail.config.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 import { queueOptions } from './queue.config.js';
 import { createStorageOptions } from './storage/storage.config.js';
 import { RoutingModule } from './routing/routing.module.js';
@@ -42,6 +48,17 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     AuthorizationModule.forRoot(),
     StorageModule.forRootAsync({ useFactory: createStorageOptions }),
     BullModule.forRootAsync({ useFactory: queueOptions }),
+    // Runs at startup: a bad MAIL_TRANSPORT or a missing SMTP_URL stops the app there.
+    MailModule.forRootAsync({ useFactory: () => mailOptions() }),
+    OutboxModule.forRootAsync({
+      useFactory: () => ({
+        // OUTBOX_RELAY=off: this process records notifications and leaves handing them on to others.
+        relay: { enabled: process.env.OUTBOX_RELAY !== 'off' },
+        // Redis down for a while delays emails rather than losing them.
+        retry: { attempts: 20, backoff: { delay: '1s', maxDelay: '5m' } },
+      }),
+    }),
+    NotificationsModule,
     UsersModule,
     AuthModule,
     CatalogModule,
@@ -49,5 +66,13 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     TicketsModule,
   ],
   controllers: [AppController],
+  providers: [
+    {
+      // Outbox messages in our database, in a schema of their own (nest_outbox), committed with each change.
+      provide: PostgresOutboxStore,
+      inject: [getDrizzleToken(), OutboxStorage],
+      useFactory: (db: Db, outboxStorage: OutboxStorage) => new PostgresOutboxStore({ executor: fromDrizzle(db) }, outboxStorage),
+    },
+  ],
 })
 export class AppModule {}

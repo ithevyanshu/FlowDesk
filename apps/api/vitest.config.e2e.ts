@@ -22,7 +22,8 @@ export default defineConfig({
     globalSetup: ['./test/global-setup.ts'],
     // Tests run SLA sweeps themselves, and use their own queue keys so the
     // dev server's worker and theirs never pick up each other's jobs.
-    env: { DATABASE_URL: process.env.DATABASE_URL, SLA_SWEEP: 'off', QUEUE_PREFIX: 'flowdesk-test' },
+    // The outbox relay is off too: tests hand notifications on with deliverEmails().
+    env: { DATABASE_URL: process.env.DATABASE_URL, SLA_SWEEP: 'off', QUEUE_PREFIX: 'flowdesk-test', OUTBOX_RELAY: 'off' },
     // One file at a time: SLA tests sweep with a clock days ahead, which would
     // close or breach other files' tickets if they ran alongside.
     fileParallelism: false,

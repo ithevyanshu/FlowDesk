@@ -377,3 +377,17 @@ export const kbArticles = pgTable(
   },
   (t) => [index().on(t.status)],
 );
+
+/**
+ * Each notification email, by its key (one per event and recipient): claimed
+ * before it's sent, and marked sent once the mail server accepted it, so a job
+ * that runs twice doesn't email twice.
+ */
+export const sentEmails = pgTable('sent_emails', {
+  key: text('key').primaryKey(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  claimedAt: at('claimed_at').notNull().defaultNow(),
+  sentAt: at('sent_at'),
+});
