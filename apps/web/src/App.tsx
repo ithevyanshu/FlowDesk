@@ -1,9 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { BrowserRouter, Link, Navigate, NavLink, Route, Routes } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { api, ApiError, type User } from './api'
-import { Moon, Sun } from 'lucide-react'
 import { Logo } from './Logo'
-import { applyTheme, currentTheme, watchSystemTheme, type Theme } from './theme'
+import { TopBar } from './TopBar'
 import NewTicket from './pages/NewTicket'
 import TicketDetail from './pages/TicketDetail'
 import TicketList from './pages/TicketList'
@@ -25,26 +24,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <div className="shell">
-        <header className="topbar">
-          <Link to="/tickets" className="brand" aria-label="FlowDesk home">
-            <Logo />
-          </Link>
-          <nav>
-            <NavLink to="/tickets" end>
-              Tickets
-            </NavLink>
-            <NavLink to="/tickets/new">New ticket</NavLink>
-            {user.roles.includes('admin') && <NavLink to="/users">Users</NavLink>}
-            {user.roles.includes('admin') && <NavLink to="/routing">Groups</NavLink>}
-          </nav>
-          <span className="who">{user.name}</span>
-          <div className="actions-right">
-            <ThemeToggle />
-            <button className="secondary" onClick={() => api('/auth/sign-out', { method: 'POST' }).then(() => setUser(null))}>
-              Sign out
-            </button>
-          </div>
-        </header>
+        <TopBar user={user} onSignedOut={() => setUser(null)} />
         <main className="content">
           <Routes>
             <Route path="/" element={<Navigate to="/tickets" replace />} />
@@ -105,21 +85,3 @@ function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
   )
 }
 
-function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>(currentTheme)
-  useEffect(() => watchSystemTheme(setTheme), [])
-  const next: Theme = theme === 'dark' ? 'light' : 'dark'
-  return (
-    <button
-      className="secondary icon"
-      aria-label={`Switch to ${next} mode`}
-      title={`Switch to ${next} mode`}
-      onClick={() => {
-        applyTheme(next)
-        setTheme(next)
-      }}
-    >
-      {theme === 'dark' ? <Sun size={16} strokeWidth={1.5} /> : <Moon size={16} strokeWidth={1.5} />}
-    </button>
-  )
-}

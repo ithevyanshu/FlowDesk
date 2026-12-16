@@ -19,7 +19,7 @@ export default function Routing() {
         setCategories(c)
         setStaff(u.filter((p) => p.active && isStaffRoles(p.roles)))
       })
-      .catch(() => setError('Could not load groups and categories.'))
+      .catch(() => setError('Could not load groups and categories'))
   }, [version])
 
   async function call(path: string, method: string, body?: unknown) {
@@ -29,7 +29,7 @@ export default function Routing() {
       reload()
       return true
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not save the change.')
+      setError(e instanceof ApiError ? e.message : 'Could not save the change')
       return false
     }
   }
@@ -66,7 +66,7 @@ export default function Routing() {
       )}
 
       <h2>Category routing</h2>
-      <table className="tickets">
+      <table className="tickets admin">
         <thead>
           <tr>
             <th>Category</th>
@@ -170,7 +170,7 @@ function GroupCard({
             <li key={m.id} className={m.active ? undefined : 'inactive'}>
               <span>
                 {m.name}
-                {!m.active && <small className="muted"> (inactive)</small>}
+                {!m.active && <span className="muted"> (inactive)</span>}
               </span>
               <button
                 className="link"
@@ -183,7 +183,7 @@ function GroupCard({
           ))}
         </ul>
       ) : (
-        <p className="muted">No members yet. Tickets routed here wait unassigned.</p>
+        <p className="muted empty-members">No members yet, so tickets routed here wait unassigned</p>
       )}
       {candidates.length > 0 && (
         <select
@@ -191,7 +191,7 @@ function GroupCard({
           value=""
           onChange={(e) => e.target.value && call(`/groups/${group.id}/members/${e.target.value}`, 'PUT')}
         >
-          <option value="">Add a member…</option>
+          <option value="">Add a member</option>
           {candidates.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}

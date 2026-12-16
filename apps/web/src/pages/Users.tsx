@@ -3,6 +3,7 @@ import { api, ApiError, type Role, type User } from '../api'
 
 type Row = User & { active: boolean }
 const ROLES: Role[] = ['requester', 'agent', 'approver', 'manager', 'admin']
+const ROLE_LABEL: Record<Role, string> = { requester: 'Requester', agent: 'Agent', approver: 'Approver', manager: 'Manager', admin: 'Admin' }
 
 export default function Users({ me }: { me: User }) {
   const [users, setUsers] = useState<Row[]>([])
@@ -10,7 +11,7 @@ export default function Users({ me }: { me: User }) {
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const load = () => api<Row[]>('/users').then(setUsers).catch(() => setError('Could not load users.'))
+  const load = () => api<Row[]>('/users').then(setUsers).catch(() => setError('Could not load users'))
   useEffect(() => {
     load()
   }, [])
@@ -31,7 +32,7 @@ export default function Users({ me }: { me: User }) {
       formEl.reset()
       await load()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not add the user.')
+      setError(e instanceof ApiError ? e.message : 'Could not add the user')
     } finally {
       setBusy(false)
     }
@@ -43,7 +44,7 @@ export default function Users({ me }: { me: User }) {
       await api(`/users/${id}`, { method: 'PATCH', body: changes })
       await load()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not update the user.')
+      setError(e instanceof ApiError ? e.message : 'Could not update the user')
     }
   }
 
@@ -51,7 +52,7 @@ export default function Users({ me }: { me: User }) {
     <section>
       <h1>Users</h1>
       <form className="form" onSubmit={add}>
-        <h2 style={{ margin: 0 }}>Add a user</h2>
+        <h2 className="form-title">Add a user</h2>
         <div className="row3">
           <label>
             Name
@@ -70,7 +71,7 @@ export default function Users({ me }: { me: User }) {
           <legend>Roles</legend>
           {ROLES.map((r) => (
             <label key={r} className="check">
-              <input type="checkbox" name={`role.${r}`} defaultChecked={r === 'requester'} /> {r}
+              <input type="checkbox" name={`role.${r}`} defaultChecked={r === 'requester'} /> {ROLE_LABEL[r]}
             </label>
           ))}
         </fieldset>
@@ -81,7 +82,7 @@ export default function Users({ me }: { me: User }) {
         </div>
       </form>
 
-      <table className="tickets" style={{ marginTop: '1.5rem' }}>
+      <table className="tickets admin">
         <thead>
           <tr>
             <th>Name</th>
@@ -108,20 +109,22 @@ export default function Users({ me }: { me: User }) {
                           if (roles.length) update(u.id, { roles })
                         }}
                       />
-                      {r}
+                      {ROLE_LABEL[r]}
                     </label>
                   ))}
                 </div>
               </td>
               <td>
-                {u.id === me.id ? (
-                  <span className="muted">You</span>
-                ) : (
-                  <button className="secondary" onClick={() => update(u.id, { active: !u.active })}>
-                    {u.active ? 'Deactivate' : 'Reactivate'}
-                  </button>
-                )}
-                {!u.active && <small className="muted"> Inactive</small>}
+                <div className="status-cell">
+                  <span className={`state ${u.active ? 'active' : 'inactive'}`}>{u.active ? 'Active' : 'Inactive'}</span>
+                  {u.id === me.id ? (
+                    <span className="muted">You</span>
+                  ) : (
+                    <button className="link" onClick={() => update(u.id, { active: !u.active })}>
+                      {u.active ? 'Deactivate' : 'Reactivate'}
+                    </button>
+                  )}
+                </div>
               </td>
             </tr>
           ))}
