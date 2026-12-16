@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { BrowserRouter, Route, Routes } from 'react-router'
 import { api, ApiError, type User } from './api'
 import { Logo } from './Logo'
 import { TopBar } from './TopBar'
+import Dashboard from './pages/Dashboard'
 import NewTicket from './pages/NewTicket'
 import TicketDetail from './pages/TicketDetail'
 import TicketList from './pages/TicketList'
@@ -29,7 +30,7 @@ export default function App() {
         <TopBar user={user} onSignedOut={() => setUser(null)} />
         <main className="content">
           <Routes>
-            <Route path="/" element={<Navigate to="/tickets" replace />} />
+            <Route path="/" element={<Dashboard user={user} />} />
             <Route path="/tickets" element={<TicketList user={user} />} />
             <Route path="/tickets/new" element={<NewTicket user={user} />} />
             <Route path="/tickets/:ref" element={<TicketDetail user={user} />} />
