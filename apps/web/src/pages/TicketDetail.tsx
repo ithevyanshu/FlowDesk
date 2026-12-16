@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
+import { recordVisit } from '../nav/navStore'
 import {
   api,
   ApiError,
@@ -63,6 +64,11 @@ export default function TicketDetail({ user }: { user: User }) {
       current = false
     }
   }, [ref, version])
+
+  // Name this ticket in History and Favorites by its title once it has loaded.
+  useEffect(() => {
+    if (ticket) recordVisit({ path: `/tickets/${ticket.number}`, label: ticket.title, meta: ticket.number })
+  }, [ticket])
 
   if (error)
     return (

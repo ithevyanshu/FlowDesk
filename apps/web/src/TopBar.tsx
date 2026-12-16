@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, useLocation } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { ChevronDown, LogOut, Menu, Moon, Sun, X } from 'lucide-react'
 import { api, type User } from './api'
 import { Logo } from './Logo'
+import { NavMenus, NavPanel } from './nav/Navigator'
+import { useRecordVisits } from './nav/modules'
+import { initNav } from './nav/navStore'
 import { applyTheme, currentTheme, watchSystemTheme, type Theme } from './theme'
 
 const ICON = { size: 16, strokeWidth: 1.5 } as const
@@ -12,6 +15,8 @@ const ICON = { size: 16, strokeWidth: 1.5 } as const
  * Narrow screens: a hamburger on the left opens the links, and the avatar on the right opens an account menu.
  */
 export function TopBar({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
+  initNav(user.id)
+  useRecordVisits(user)
   const location = useLocation()
   // Remember the page a menu was opened on, so it reads as closed after navigating.
   const [menu, setMenu] = useState<{ which: 'nav' | 'account'; path: string } | null>(null)
@@ -43,7 +48,6 @@ export function TopBar({ user, onSignedOut }: { user: User; onSignedOut: () => v
     setTheme(next)
   }
   const signOut = () => api('/auth/sign-out', { method: 'POST' }).then(onSignedOut)
-  const isAdmin = user.roles.includes('admin')
 
   return (
     <header className="topbar" ref={bar}>
@@ -57,18 +61,14 @@ export function TopBar({ user, onSignedOut }: { user: User; onSignedOut: () => v
         {open === 'nav' ? <X {...ICON} /> : <Menu {...ICON} />}
       </button>
 
-      <nav id="main-nav" className={open === 'nav' ? 'topnav open' : 'topnav'} aria-label="Main">
-        <NavLink to="/tickets" className={({ isActive }) => (isActive && !location.pathname.startsWith('/tickets/new') ? 'active' : undefined)}>
-          Tickets
-        </NavLink>
-        <NavLink to="/tickets/new">New ticket</NavLink>
-        {isAdmin && <NavLink to="/users">Users</NavLink>}
-        {user.roles.includes('approver') && <NavLink to="/approvals">Approvals</NavLink>}
-        {isAdmin && <NavLink to="/routing">Groups</NavLink>}
-        {isAdmin && <NavLink to="/catalog">Catalog</NavLink>}
-      </nav>
+      <NavMenus user={user} />
+      {open === 'nav' && (
+        <div id="main-nav" className="nav-drawer">
+          <NavPanel user={user} mode="drawer" onNavigate={() => setMenu(null)} />
+        </div>
+      )}
 
-      <Link to="/" className="brand" aria-label="FlowDesk dashboard">
+      <Link to="/" className="brand" aria-label="FlowDesk home">
         <Logo />
       </Link>
 

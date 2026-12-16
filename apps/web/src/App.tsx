@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from 'react-router'
 import { api, ApiError, type User } from './api'
 import { Logo } from './Logo'
 import { TopBar } from './TopBar'
+import { PinnedNav } from './nav/Navigator'
 import Dashboard from './pages/Dashboard'
 import NewTicket from './pages/NewTicket'
 import TicketDetail from './pages/TicketDetail'
@@ -28,6 +29,7 @@ export default function App() {
     <BrowserRouter>
       <div className="shell">
         <TopBar user={user} onSignedOut={() => setUser(null)} />
+        <PinnedNav user={user} />
         <main className="content">
           <Routes>
             <Route path="/" element={<Dashboard user={user} />} />
