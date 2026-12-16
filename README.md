@@ -43,7 +43,7 @@ Open http://localhost:5173 and sign in with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PAS
 | `pnpm --filter api db:migrate` | Apply migrations |
 | `pnpm --filter api db:studio` | Browse the database |
 | `pnpm --filter api test` | Unit tests |
-| `pnpm --filter api test:e2e` | API tests against the local database (migrate and seed first) |
+| `pnpm --filter api test:e2e` | API tests; they create, migrate and seed their own `itsm_test` database and never touch `itsm` |
 | `pnpm lint` / `pnpm build` | Lint and build both apps |
 
 ## Sign-in and roles
@@ -53,10 +53,18 @@ Open http://localhost:5173 and sign in with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PAS
 - Admins create users (`POST /api/users`). Self sign-up for requesters is off unless `ALLOW_SIGNUP=true`.
 - **Adding SSO later:** `@nestjs/authentication` has a built-in OpenID Connect flow (Entra ID, Google, Okta). It creates the same session through `SignInService`, so `SessionAuth` and every policy stay unchanged. External accounts link to users through the `user_identities` table; `users.password_hash` is nullable for SSO-only accounts.
 
+## Tickets (ITSM-5)
+
+- `POST /api/tickets`: incidents, or service requests from a catalog item (its required fields are enforced). Numbers are `INC0001001` / `REQ0001002`. Staff may raise a ticket for another user (`requesterId`).
+- `GET /api/tickets`: filters `status` (comma-separated), `type`, `priority`, `requester`/`assignee` (`me` or an id), `q` (number or title), `page`, `pageSize` (max 100); newest first.
+- `GET /api/tickets/:idOrNumber`: requesters see tickets raised by or for them; agents, managers and admins see all. A ticket you can't see is a 404, so numbers can't be probed.
+- `GET /api/categories`, `GET /api/catalog-items`: lookups for the forms.
+
 ## Backlog status
 
 - [x] ITSM-1 Requirements draft (POA defaults, awaiting stakeholder sign-off)
 - [x] ITSM-2 Data model (`apps/api/src/database/schema.ts`) and seed
 - [x] ITSM-3 Repository, database, CI (deployment target still to be chosen)
 - [x] ITSM-4 Sign-in and role-based access
-- [ ] ITSM-5 onwards
+- [x] ITSM-5 Create, list and view tickets (API + web)
+- [ ] ITSM-6 onwards

@@ -1,17 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { AppModule } from '../src/app.module.js';
-
-/** Signs in and returns the session cookie to send back. */
-async function signIn(app: INestApplication<App>, email: string, password: string) {
-  const res = await request(app.getHttpServer()).post('/api/auth/sign-in').send({ email, password }).expect(200);
-  const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('__Host-sid='));
-  expect(cookie).toBeDefined();
-  return cookie!.split(';')[0];
-}
+import { createApp, signIn, signInAdmin } from './helpers.js';
 
 describe('Sign-in and roles (e2e)', () => {
   let app: INestApplication<App>;
@@ -19,13 +10,8 @@ describe('Sign-in and roles (e2e)', () => {
   const requester = { email: `req-${randomUUID()}@example.com`, name: 'Test Requester', password: 'requester-pass-123' };
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleRef.createNestApplication();
-    app.setGlobalPrefix('api');
-    app.useGlobalPipes(new StandardSchemaValidationPipe());
-    app.enableCsrfProtection();
-    await app.init();
-    admin = await signIn(app, process.env.SEED_ADMIN_EMAIL!, process.env.SEED_ADMIN_PASSWORD!);
+    app = await createApp();
+    admin = await signInAdmin(app);
   });
 
   afterAll(() => app?.close());

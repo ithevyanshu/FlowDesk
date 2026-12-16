@@ -31,3 +31,116 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   }
   return res.status === 204 ? (undefined as T) : res.json()
 }
+
+export type TicketType = 'incident' | 'service_request'
+export type TicketStatus =
+  | 'new'
+  | 'pending_approval'
+  | 'assigned'
+  | 'in_progress'
+  | 'on_hold'
+  | 'resolved'
+  | 'closed'
+  | 'rejected'
+export type Priority = 'P1' | 'P2' | 'P3' | 'P4'
+
+export interface TicketListItem {
+  id: string
+  number: string
+  type: TicketType
+  status: TicketStatus
+  priority: Priority
+  title: string
+  requesterName: string
+  assigneeName: string | null
+  groupName: string | null
+  categoryName: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Page<T> {
+  items: T[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+interface Ref {
+  id: string
+  name: string
+}
+
+export interface Ticket {
+  id: string
+  number: string
+  type: TicketType
+  status: TicketStatus
+  priority: Priority
+  title: string
+  description: string
+  formData: Record<string, unknown> | null
+  onHoldReason: string | null
+  resolutionNote: string | null
+  rejectionReason: string | null
+  firstRespondedAt: string | null
+  resolvedAt: string | null
+  closedAt: string | null
+  createdAt: string
+  updatedAt: string
+  requester: Ref & { email: string }
+  createdBy: Ref
+  assignee: Ref | null
+  group: Ref | null
+  category: Ref | null
+  catalogItem: (Ref & { formFields: CatalogField[] }) | null
+}
+
+export interface Category {
+  id: string
+  name: string
+  description: string | null
+}
+
+export interface CatalogField {
+  key: string
+  label: string
+  type: 'text' | 'textarea' | 'number' | 'select' | 'date' | 'checkbox'
+  required?: boolean
+  options?: string[]
+}
+
+export interface CatalogItem {
+  id: string
+  name: string
+  description: string | null
+  categoryId: string | null
+  defaultPriority: Priority
+  requiresApproval: boolean
+  formFields: CatalogField[]
+}
+
+export const STATUS_LABEL: Record<TicketStatus, string> = {
+  new: 'New',
+  pending_approval: 'Pending approval',
+  assigned: 'Assigned',
+  in_progress: 'In progress',
+  on_hold: 'On hold',
+  resolved: 'Resolved',
+  closed: 'Closed',
+  rejected: 'Rejected',
+}
+
+export const TYPE_LABEL: Record<TicketType, string> = { incident: 'Incident', service_request: 'Service request' }
+
+export const PRIORITY_LABEL: Record<Priority, string> = {
+  P1: 'P1 · Service down for many users',
+  P2: 'P2 · Major function impaired',
+  P3: 'P3 · One user or small group blocked',
+  P4: 'P4 · Minor issue or question',
+}
+
+export const isStaff = (user: User) => user.roles.some((r) => r === 'agent' || r === 'manager' || r === 'admin')
+
+const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+export const formatDate = (iso: string) => dateTime.format(new Date(iso))

@@ -7,6 +7,8 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { AppController } from './app.controller.js';
 import { AuthModule } from './auth/auth.module.js';
 import * as schema from './database/schema.js';
+import { ReferenceModule } from './reference/reference.module.js';
+import { TicketsModule } from './tickets/tickets.module.js';
 import { UsersModule } from './users/users.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -35,6 +37,8 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     AuthorizationModule.forRoot(),
     UsersModule,
     AuthModule,
+    ReferenceModule,
+    TicketsModule,
   ],
   controllers: [AppController],
 })

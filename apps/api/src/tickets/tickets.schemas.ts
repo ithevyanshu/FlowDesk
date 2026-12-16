@@ -1,0 +1,42 @@
+import { z } from 'zod';
+import { PRIORITIES, TICKET_STATUSES, TICKET_TYPES } from '../database/schema.js';
+
+export const createTicketSchema = z
+  .object({
+    type: z.enum(TICKET_TYPES),
+    title: z.string().trim().min(3).max(200),
+    description: z.string().trim().max(20_000).default(''),
+    /** Defaults to the catalog item's priority, else P3. */
+    priority: z.enum(PRIORITIES).optional(),
+    categoryId: z.uuid().optional(),
+    catalogItemId: z.uuid().optional(),
+    formData: z.record(z.string(), z.unknown()).optional(),
+    /** Staff only: raise the ticket for another user. */
+    requesterId: z.uuid().optional(),
+  })
+  .refine((t) => t.type === 'service_request' || !t.catalogItemId, {
+    message: 'Only service requests use a catalog item',
+    path: ['catalogItemId'],
+  });
+export type CreateTicketDto = z.infer<typeof createTicketSchema>;
+
+/** Query strings arrive as strings; repeated keys (?status=a&status=b) arrive as arrays. */
+const list = <T extends z.ZodType>(item: T) =>
+  z.preprocess((v) => (v === undefined ? undefined : Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : v), z.array(item).optional());
+
+export const listTicketsSchema = z.object({
+  status: list(z.enum(TICKET_STATUSES)),
+  type: z.enum(TICKET_TYPES).optional(),
+  priority: list(z.enum(PRIORITIES)),
+  /** Number or title contains this text. */
+  q: z.string().trim().max(200).optional(),
+  /** 'me' filters to the caller; staff may pass a user id. */
+  requester: z.union([z.literal('me'), z.uuid()]).optional(),
+  assignee: z.union([z.literal('me'), z.uuid()]).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+export type ListTicketsQuery = z.infer<typeof listTicketsSchema>;
+
+/** A ticket's id or its number (INC0001001). */
+export const ticketRefSchema = z.union([z.uuid(), z.string().regex(/^(INC|REQ)\d{7,}$/i)]);

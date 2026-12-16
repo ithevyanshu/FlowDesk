@@ -1,5 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes } from 'react-router'
 import { api, ApiError, type User } from './api'
+import NewTicket from './pages/NewTicket'
+import TicketDetail from './pages/TicketDetail'
+import TicketList from './pages/TicketList'
 
 export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
@@ -14,16 +18,36 @@ export default function App() {
   if (!user) return <SignIn onSignedIn={setUser} />
 
   return (
-    <main className="shell">
-      <header>
-        <strong>ITSM</strong>
-        <span>
-          {user.name} · {user.roles.join(', ')}
-        </span>
-        <button onClick={() => api('/auth/sign-out', { method: 'POST' }).then(() => setUser(null))}>Sign out</button>
-      </header>
-      <p>Signed in. Ticket screens arrive with ITSM-5.</p>
-    </main>
+    <BrowserRouter>
+      <div className="shell">
+        <header className="topbar">
+          <Link to="/tickets" className="brand">
+            ITSM
+          </Link>
+          <nav>
+            <NavLink to="/tickets" end>
+              Tickets
+            </NavLink>
+            <NavLink to="/tickets/new">New ticket</NavLink>
+          </nav>
+          <span className="who">
+            {user.name} · {user.roles.join(', ')}
+          </span>
+          <button className="secondary" onClick={() => api('/auth/sign-out', { method: 'POST' }).then(() => setUser(null))}>
+            Sign out
+          </button>
+        </header>
+        <main className="content">
+          <Routes>
+            <Route path="/" element={<Navigate to="/tickets" replace />} />
+            <Route path="/tickets" element={<TicketList user={user} />} />
+            <Route path="/tickets/new" element={<NewTicket user={user} />} />
+            <Route path="/tickets/:ref" element={<TicketDetail />} />
+            <Route path="*" element={<p>Page not found.</p>} />
+          </Routes>
+        </main>
+      </div>
+    </BrowserRouter>
   )
 }
 
@@ -57,7 +81,11 @@ function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
           Password
           <input name="password" type="password" autoComplete="current-password" required />
         </label>
-        {error && <p role="alert" className="error">{error}</p>}
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
         <button type="submit" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>

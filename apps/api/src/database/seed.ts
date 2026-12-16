@@ -1,5 +1,6 @@
 // Seeds the reference data agreed in docs/requirements.md (POA defaults) and a first admin.
 // Idempotent: run `pnpm db:seed` again after editing to add missing rows; existing rows are kept.
+import { pathToFileURL } from 'node:url';
 import { PasswordHasher } from '@nestjs/authentication';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -16,12 +17,19 @@ import {
   type Priority,
 } from './schema.js';
 
-const db = drizzle({ connection: process.env.DATABASE_URL!, schema });
-
 const HOUR = 60;
 const BUSINESS_DAY = 9 * HOUR; // Mon-Fri 09:00-18:00
 
-async function main() {
+export async function seed(databaseUrl: string) {
+  const db = drizzle({ connection: databaseUrl, schema });
+  try {
+    await seedWith(db);
+  } finally {
+    await db.$client.end();
+  }
+}
+
+async function seedWith(db: ReturnType<typeof drizzle<typeof schema>>) {
   const [calendar] = await db
     .insert(businessCalendars)
     .values({
@@ -151,10 +159,10 @@ async function main() {
   console.log(`Seed complete. Admin ${adminEmail} ${created.length ? 'created' : 'already existed'}.`);
 }
 
-main()
-  .then(() => db.$client.end())
-  .catch(async (error) => {
+// Run as a script: pnpm db:seed
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  seed(process.env.DATABASE_URL!).catch((error) => {
     console.error(error);
-    await db.$client.end();
     process.exit(1);
   });
+}
