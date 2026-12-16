@@ -57,6 +57,14 @@ export default function TicketList({ user }: { user: User }) {
         </Link>
       </div>
 
+      {(params.get('sla') === 'at_risk' || params.get('sla') === 'breached') && (
+        <p className="filter-note">
+          {params.get('sla') === 'at_risk' ? 'Showing open tickets close to an SLA target.' : 'Showing open tickets past an SLA target.'}{' '}
+          <button type="button" className="link" onClick={() => update({ sla: '' })}>
+            Show all
+          </button>
+        </p>
+      )}
       <div className="filters">
         <div className="tabs" role="tablist">
           {VIEWS.map((v) => (

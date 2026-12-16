@@ -154,7 +154,8 @@ describe('Email notifications (e2e)', () => {
     await deliverEmails(app);
     const subjects = inbox(manager)
       .map((m) => m.subject)
-      .filter((s) => s.startsWith(`[${ticket.number}]`));
+      .filter((s) => s.startsWith(`[${ticket.number}]`))
+      .sort(); // the queue sends several emails at once, so they may arrive in either order
     expect(subjects).toEqual([
       expect.stringMatching(new RegExp(`^\\[${ticket.number}\\] At risk: first response due `)),
       `[${ticket.number}] SLA breached: first response`,

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SLA_FLAGS } from '../sla/sla-flags.js';
 import { PRIORITIES, TICKET_STATUSES, TICKET_TYPES } from '../database/schema.js';
 
 export const createTicketSchema = z
@@ -40,6 +41,8 @@ export const listTicketsSchema = z.object({
   from: z.coerce.date().optional(),
   /** Created before this instant. */
   to: z.coerce.date().optional(),
+  /** Open tickets with a running clock past its warning (at_risk) or its target (breached). */
+  sla: z.enum(SLA_FLAGS).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });

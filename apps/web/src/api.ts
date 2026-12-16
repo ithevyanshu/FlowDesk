@@ -292,3 +292,23 @@ export interface KbArticle extends Omit<KbArticleSummary, 'excerpt'> {
   createdAt: string
   canEdit: boolean
 }
+
+/** Desk performance for tickets opened in a period (GET /reports/summary, staff only). */
+export interface SlaOutcome {
+  met: number
+  breached: number
+  running: number
+  /** Met as a whole percentage of met and breached; null until a clock has an outcome. */
+  compliance: number | null
+}
+export interface ReportSummary {
+  from: string
+  to: string
+  bucket: 'day' | 'week' | 'month'
+  timeZone: string
+  trend: { start: string; created: number; resolved: number }[]
+  sla: { response: SlaOutcome; resolution: SlaOutcome }
+  resolution: { resolved: number; medianHours: number | null; p90Hours: number | null }
+  atRisk: number
+  breachedOpen: number
+}

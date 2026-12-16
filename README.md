@@ -179,6 +179,25 @@ The new ticket form takes `?item=`, `?type=request`, `?category=` and `?title=`,
 - API: `GET /api/kb/articles?q=&categoryId=&status=&limit=`, `GET/PATCH /api/kb/articles/:slug`, `POST /api/kb/articles`.
 - Migration `0004_kb_search` adds the search index.
 
+## Dashboard (ITSM-13)
+
+The desk's home at `/` shows the work as it stands and how the desk is doing. Every figure links to the tickets behind it. Widgets can be moved and resized, and the layout is kept per user. The date range counts tickets *opened* in it.
+
+**Workload:**
+- tickets assigned to you, unassigned in your groups, and P1/P2
+- open tickets at each stage of the flow, by priority and by group
+- the latest tickets
+- approvals waiting, for approvers
+
+**Performance** (agents, managers and admins only):
+- **Opened and resolved:** per day, per week past two months, or per month past a year. Days start at midnight in `REPORT_TIME_ZONE` (default `Asia/Kolkata`). Below it: how long resolution took, counting all hours.
+- **SLA performance:** for first response and for resolution, how many clocks were met, breached or are still running, and the share met.
+- **Needs attention now:** open tickets whose clock is still running and has passed its warning (at risk) or its target (breached). Two links open them in the ticket list.
+
+API:
+- `GET /api/reports/summary?from=&to=`, for staff
+- the ticket list takes `sla=at_risk` or `sla=breached`
+
 ## Backlog status
 
 - [x] ITSM-1 Requirements draft (POA defaults, awaiting stakeholder sign-off)
@@ -193,4 +212,5 @@ The new ticket form takes `?item=`, `?type=request`, `?category=` and `?title=`,
 - [x] ITSM-10 SLA timers, pause and escalation
 - [x] ITSM-11 Email notifications
 - [x] ITSM-12 Requester portal and knowledge base
-- [ ] ITSM-13 onwards
+- [x] ITSM-13 Dashboard
+- [ ] ITSM-14 Test permissions, workflows and SLAs, then run the pilot

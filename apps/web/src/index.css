@@ -548,6 +548,46 @@ a.ask .ask-title { color: var(--accent-ink); }
   .shell:has(> .side-nav) { display: block; }
 }
 
+/* Desk performance (ITSM-13): the opened/resolved trend and SLA outcomes.
+   Series colors are checked for colorblind separation in each theme. */
+:root { --series-1: #1f5fbf; --series-2: #2aa596; }
+:root[data-theme='dark'] { --series-1: #5b8fe6; --series-2: #27ab9a; }
+.trend { position: relative; }
+.trend-legend { display: flex; gap: 16px; align-items: center; font-size: 13px; color: var(--text-2); margin-bottom: 4px; }
+.trend-legend span { display: inline-flex; gap: 6px; align-items: center; }
+.trend-legend line { stroke-width: 2px; }
+.trend-plot { position: relative; }
+.trend-plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.trend-plot svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.trend-grid line { stroke: var(--line); stroke-width: 1px; }
+.trend-grid text, .trend-axis { fill: var(--muted); font-size: 11px; }
+.trend-line { fill: none; stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; }
+.trend-opened line, .trend-line.trend-opened { stroke: var(--series-1); }
+.trend-resolved line, .trend-line.trend-resolved { stroke: var(--series-2); stroke-dasharray: 6 4; }
+.trend-dot { stroke: var(--surface); stroke-width: 2px; }
+.trend-dot.trend-opened { fill: var(--series-1); }
+.trend-dot.trend-resolved { fill: var(--series-2); }
+.trend-cross { stroke: var(--line-strong); stroke-width: 1px; }
+.trend-end { fill: var(--text-2); font-size: 12px; }
+.trend-tip { position: absolute; top: 0; display: grid; gap: 2px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 12px var(--menu-shadow); font-size: 13px; pointer-events: none; white-space: nowrap; }
+.trend-note { font-size: 13px; margin: 8px 0 0; }
+
+.sla-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.sla-row:first-of-type { padding-top: 0; }
+.sla-row-label { color: var(--text-2); font-size: 14px; }
+.sla-row-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.sla-row-meter { grid-column: 1 / -1; display: flex; gap: 2px; height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
+.sla-row-meter .met { background: var(--series-2); }
+.sla-row-meter .breached { background: var(--p1); }
+.sla-row-note { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+.sla-now { display: grid; gap: 6px; margin-top: 12px; }
+.sla-flag { display: flex; gap: 8px; align-items: baseline; padding: 6px 10px; margin: 0 -10px; border-radius: 8px; color: var(--text-2); font-size: 14px; }
+.sla-flag:hover { text-decoration: none; background: var(--raised); }
+.sla-flag-n { font-weight: 600; font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; min-width: 1.5ch; }
+.sla-flag.warn { background: var(--warn-soft); }
+.sla-flag.breach .sla-flag-n { color: var(--p1); }
+.filter-note { display: flex; align-items: center; gap: 4px; margin: -4px 0 12px; padding: 6px 12px; background: var(--warn-soft); border-radius: 8px; font-size: 14px; }
+
 /* ---- dashboards: picker, edit mode ---- */
 .dash-menu-box { position: relative; display: inline-block; }
 .dash-title { height: auto; padding: 2px 8px; margin-left: -8px; gap: 6px; background: transparent; color: var(--text); border-radius: 8px; }

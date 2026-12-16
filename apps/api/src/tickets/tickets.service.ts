@@ -23,6 +23,7 @@ import { RoutingService } from '../routing/routing.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { SlaService, slaState } from '../sla/sla.service.js';
 import { isStaff, type User } from '../users/user.js';
+import { ACTIVE_STATUSES, slaFlagged } from '../sla/sla-flags.js';
 import { TicketPolicy } from './ticket.policy.js';
 import type { CreateTicketDto, ListTicketsQuery, TransitionDto, UpdateTicketDto } from './tickets.schemas.js';
 import { availableTransitions, checkTransition, TRANSITIONS } from './workflow.js';
@@ -166,6 +167,7 @@ export class TicketsService {
     if (query.type) filters.push(eq(tickets.type, query.type));
     if (query.from) filters.push(gte(tickets.createdAt, query.from));
     if (query.to) filters.push(lt(tickets.createdAt, query.to));
+    if (query.sla) filters.push(inArray(tickets.status, [...ACTIVE_STATUSES]), slaFlagged(this.db, query.sla));
     if (query.requester) filters.push(eq(tickets.requesterId, query.requester === 'me' ? user.id : query.requester));
     if (query.assignee === 'none') filters.push(isNull(tickets.assigneeId));
     else if (query.assignee) filters.push(eq(tickets.assigneeId, query.assignee === 'me' ? user.id : query.assignee));

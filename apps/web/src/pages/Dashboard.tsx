@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { TrendChart } from '../TrendChart'
 import { WidgetGrid, type Widget } from '../WidgetGrid'
 import { DashboardPicker } from '../DashboardPicker'
 import { layoutKey, loadCustomWidgets, loadDashboards, saveCustomWidgets, saveDashboards, type Dashboards } from '../dashboards'
@@ -13,6 +14,8 @@ import {
   type Group,
   type Page,
   type Priority,
+  type ReportSummary,
+  type SlaOutcome,
   type TicketListItem,
   type TicketStatus,
   type User,
@@ -84,6 +87,8 @@ interface Data {
   byGroup: { id: string; name: string; value: number }[] | null
   recent: TicketListItem[]
   approvals: number | null
+  /** Desk performance: SLA outcomes and the opened/resolved trend. Staff only. */
+  report: ReportSummary | null
   /** The created-date filter these figures were counted with; links carry it on. */
   dates: Record<string, string>
 }
@@ -131,13 +136,14 @@ export default function Dashboard({ user }: { user: User }) {
 
     const load = async () => {
       const groups = staff ? await api<Group[]>('/groups') : null
-      const [stats, byStatus, byPriority, byGroup, recent, approvals] = await Promise.all([
+      const [stats, byStatus, byPriority, byGroup, recent, approvals, report] = await Promise.all([
         Promise.all(statFilters.map((s) => count({ ...s.filter, ...dated }))),
         Promise.all(OPEN_STATUSES.map((s) => count({ status: s, ...dated }))),
         Promise.all(PRIORITIES.map((p) => count({ status: OPEN, priority: p, ...dated }))),
         groups ? Promise.all(groups.map((g) => count({ status: OPEN, group: g.id, ...dated }))) : null,
         api<Page<TicketListItem>>(`/tickets?${new URLSearchParams({ pageSize: '6', ...dated })}`),
         user.roles.includes('approver') ? api<unknown[]>('/approvals').then((a) => a.length) : null,
+        staff ? api<ReportSummary>(`/reports/summary?${new URLSearchParams(dated)}`) : null,
       ])
       if (cancelled) return
       setData({
@@ -147,6 +153,7 @@ export default function Dashboard({ user }: { user: User }) {
         byGroup: groups && byGroup ? groups.map((g, i) => ({ id: g.id, name: g.name, value: byGroup[i] })).sort((a, b) => b.value - a.value) : null,
         recent: recent.items,
         approvals,
+        report,
         dates: dated,
       })
     }
@@ -421,7 +428,85 @@ function widgets(data: Data): Widget[] {
         </article>
       ),
     })
+  if (data.report) {
+    const r = data.report
+    panels.push(
+      {
+        id: 'trend',
+        title: 'Opened and resolved',
+        defaultW: 40,
+        minW: 25,
+        content: (
+          <article className="panel">
+            <h2>Opened and resolved</h2>
+            <TrendChart summary={r} />
+            <p className="muted trend-note">
+              {resolutionNote(r.resolution)}
+            </p>
+          </article>
+        ),
+      },
+      {
+        id: 'sla',
+        title: 'SLA performance',
+        defaultW: 20,
+        minW: 15,
+        content: (
+          <article className="panel">
+            <h2>SLA performance</h2>
+            <SlaRow label="First response" outcome={r.sla.response} />
+            <SlaRow label="Resolution" outcome={r.sla.resolution} />
+            <div className="sla-now">
+              <Link to={listLink({ status: OPEN, sla: 'at_risk' })} className={r.atRisk ? 'sla-flag warn' : 'sla-flag'}>
+                <span className="sla-flag-n">{r.atRisk}</span> at risk now
+              </Link>
+              <Link to={listLink({ status: OPEN, sla: 'breached' })} className={r.breachedOpen ? 'sla-flag breach' : 'sla-flag'}>
+                <span className="sla-flag-n">{r.breachedOpen}</span> breached and still open
+              </Link>
+            </div>
+          </article>
+        ),
+      },
+    )
+  }
   return [...stats, ...panels]
+}
+
+/** How long resolution took, in words that suit how many tickets there are. */
+function resolutionNote({ resolved, medianHours, p90Hours }: ReportSummary['resolution']) {
+  if (medianHours === null || p90Hours === null) return 'None of these tickets is resolved yet.'
+  if (resolved === 1) return `The one resolved ticket took ${duration(medianHours)}, counting all hours.`
+  if (resolved < 10) return `Half of the ${resolved} resolved took ${duration(medianHours)} or less, counting all hours.`
+  return `Half were resolved within ${duration(medianHours)}, and 9 in 10 within ${duration(p90Hours)}, counting all hours.`
+}
+
+/** Hours as "40 min", "3.5 h" or "2.1 days". */
+function duration(hours: number) {
+  if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} min`
+  if (hours < 48) return `${Math.round(hours * 10) / 10} h`
+  return `${Math.round((hours / 24) * 10) / 10} days`
+}
+
+/** One SLA clock: the share met, and the counts behind it. */
+function SlaRow({ label, outcome }: { label: string; outcome: SlaOutcome }) {
+  const { met, breached, running, compliance } = outcome
+  return (
+    <div className="sla-row">
+      <span className="sla-row-label">{label}</span>
+      <span className="sla-row-value">{compliance === null ? 'No outcome yet' : `${compliance}% met`}</span>
+      <span className="sla-row-meter" aria-hidden="true">
+        {met + breached > 0 && (
+          <>
+            <span className="met" style={{ flexGrow: met }} />
+            <span className="breached" style={{ flexGrow: breached }} />
+          </>
+        )}
+      </span>
+      <span className="sla-row-note">
+        {met} met, {breached} breached{running ? `, ${running} still running` : ''}
+      </span>
+    </div>
+  )
 }
 
 function Stat({ label, value, to, note }: { label: string; value: number; to: string; note?: string }) {
