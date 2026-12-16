@@ -43,6 +43,13 @@
       "when": 1797441633517,
       "tag": "0005_password_change_required",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797443003715,
+      "tag": "0006_user_settings",
+      "breakpoints": true
     }
   ]
 }

@@ -22,6 +22,7 @@ import { NotificationsModule } from './notifications/notifications.module.js';
 import { queueOptions } from './queue.config.js';
 import { createStorageOptions } from './storage/storage.config.js';
 import { RoutingModule } from './routing/routing.module.js';
+import { SettingsModule } from './settings/settings.module.js';
 import { TicketsModule } from './tickets/tickets.module.js';
 import { UsersModule } from './users/users.module.js';
 
@@ -72,6 +73,7 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     }),
     NotificationsModule,
     UsersModule,
+    SettingsModule,
     AuthModule,
     CatalogModule,
     RoutingModule,

@@ -401,3 +401,20 @@ export const sentEmails = pgTable('sent_emails', {
   claimedAt: at('claimed_at').notNull().defaultNow(),
   sentAt: at('sent_at'),
 });
+
+/**
+ * A user's own preferences for the web app, such as their dashboards and the widgets they made.
+ * One JSON value per name; only the user it belongs to can read or write it.
+ */
+export const userSettings = pgTable(
+  'user_settings',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    value: jsonb('value').notNull(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.key] })],
+);

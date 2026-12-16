@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { getSetting, setSetting } from './dashboards'
 
 export interface Widget {
   id: string
@@ -31,14 +32,7 @@ const MIN_H = 96
 const SNAP_PX = 20 // a resize this close to a neighbour's height or edge snaps to it
 const SNAP_COLS = 3
 
-function loadLayout(key: string): Layout | null {
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? (JSON.parse(raw) as Layout) : null
-  } catch {
-    return null
-  }
-}
+const loadLayout = (key: string): Layout | null => getSetting<Layout>(key) ?? null
 
 /**
  * Lays widgets out in reading order. Each one takes the highest free spot that is not above the
@@ -68,7 +62,7 @@ function place(order: string[], sizes: Map<string, { w: number; h: number }>): P
 /**
  * A grid of widgets the user can rearrange. Drag the grip at the top of a widget to move it
  * anywhere, up, down or sideways, and drag its corner to resize; near a neighbour's size or edge
- * the resize snaps to match. Both work from the keyboard too. The layout is saved under `storageKey`.
+ * the resize snaps to match. Both work from the keyboard too. The layout is saved as the user setting `storageKey`.
  */
 /**
  * Lays out the widgets. The layout can only be changed in edit mode, where each widget also gets
@@ -112,7 +106,7 @@ export function WidgetGrid({
 
   const save = (next: Layout) => {
     setSaved(next)
-    localStorage.setItem(storageKey, JSON.stringify(next))
+    setSetting(storageKey, next)
   }
   const snapshot = (nextOrder = savedOrder): Layout => ({ order: nextOrder, size: Object.fromEntries(ids.map((id) => [id, sizeOf(id)])) })
   const colWidth = () => ((grid.current?.clientWidth ?? 0) + GAP) / COLS
@@ -335,7 +329,7 @@ export function WidgetGrid({
           <button
             className="link"
             onClick={() => {
-              localStorage.removeItem(storageKey)
+              setSetting(storageKey, null)
               setSaved(null)
             }}
           >

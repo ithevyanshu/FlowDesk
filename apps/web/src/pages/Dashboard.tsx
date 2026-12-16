@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { TrendChart } from '../TrendChart'
 import { WidgetGrid, type Widget } from '../WidgetGrid'
 import { DashboardPicker } from '../DashboardPicker'
-import { layoutKey, loadCustomWidgets, loadDashboards, saveCustomWidgets, saveDashboards, type Dashboards } from '../dashboards'
+import { layoutKey, loadCustomWidgets, loadDashboards, loadUserSettings, saveCustomWidgets, saveDashboards, type Dashboards } from '../dashboards'
 import { CustomWidgetView, WidgetBuilder, type CustomWidgetDef } from '../CustomWidget'
 import { Pencil } from 'lucide-react'
 import {
@@ -94,7 +94,24 @@ interface Data {
 }
 
 /** Home: a read of the desk right now. Every figure links to the tickets behind it. */
+/** Waits for the user's saved dashboards and widgets before showing them. */
 export default function Dashboard({ user }: { user: User }) {
+  const [ready, setReady] = useState<{ userId: string; error: boolean } | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    loadUserSettings(user.id)
+      .then(() => !cancelled && setReady({ userId: user.id, error: false }))
+      .catch(() => !cancelled && setReady({ userId: user.id, error: true }))
+    return () => {
+      cancelled = true
+    }
+  }, [user.id])
+  if (ready?.userId !== user.id) return <p className="muted">Loading…</p>
+  if (ready.error) return <p className="error">Could not load your dashboards. Reload the page to try again.</p>
+  return <DashboardView user={user} />
+}
+
+function DashboardView({ user }: { user: User }) {
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState('')
   const staff = isStaff(user)
@@ -165,14 +182,14 @@ export default function Dashboard({ user }: { user: User }) {
 
 
   // Saved dashboards: which widgets each shows. The layout can only change in edit mode.
-  const [boards, setBoards] = useState<Dashboards>(() => loadDashboards(user.id, 'Service desk'))
+  const [boards, setBoards] = useState<Dashboards>(() => loadDashboards('Service desk'))
   const [editing, setEditing] = useState(false)
   const updateBoards = (next: Dashboards) => {
     setBoards(next)
-    saveDashboards(user.id, next)
+    saveDashboards(next)
   }
   const board = boards.list.find((d) => d.id === boards.active) ?? boards.list[0]
-  const [customs, setCustoms] = useState<CustomWidgetDef[]>(() => loadCustomWidgets(user.id))
+  const [customs, setCustoms] = useState<CustomWidgetDef[]>(() => loadCustomWidgets())
   // true for a new widget, or the widget being changed
   const [building, setBuilding] = useState<boolean | CustomWidgetDef>(false)
   const builtIn = data ? widgets(data) : []
@@ -200,7 +217,7 @@ export default function Dashboard({ user }: { user: User }) {
             onDeleteWidget={(id) => {
               const next = customs.filter((c) => c.id !== id)
               setCustoms(next)
-              saveCustomWidgets(user.id, next)
+              saveCustomWidgets(next)
             }}
           />
           {building && (
@@ -212,7 +229,7 @@ export default function Dashboard({ user }: { user: User }) {
                 const changing = customs.some((c) => c.id === def.id)
                 const next = changing ? customs.map((c) => (c.id === def.id ? def : c)) : [...customs, def]
                 setCustoms(next)
-                saveCustomWidgets(user.id, next)
+                saveCustomWidgets(next)
                 if (!changing) setBoardWidgets([...shown.map((w) => w.id), def.id])
                 setBuilding(false)
               }}
@@ -262,7 +279,7 @@ export default function Dashboard({ user }: { user: User }) {
       {data && shown.length > 0 && (
         <WidgetGrid
           key={board.id}
-          storageKey={layoutKey(user.id, board.id)}
+          storageKey={layoutKey(board.id)}
           widgets={shown}
           editing={editing}
           onRemove={(id) => setBoardWidgets(shown.filter((w) => w.id !== id).map((w) => w.id))}
