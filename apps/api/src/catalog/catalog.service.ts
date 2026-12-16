@@ -1,0 +1,165 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectDrizzle } from '@nestjs/drizzle';
+import { asc, eq, inArray } from 'drizzle-orm';
+import type { Db } from '../database/db.js';
+import { auditLog, catalogItemApprovers, catalogItems, categories, groups, users } from '../database/schema.js';
+import type { CreateCatalogItemDto, UpdateCatalogItemDto } from './catalog.schemas.js';
+
+type Changes = Record<string, { from: unknown; to: unknown }>;
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+const isUniqueViolation = (e: unknown) =>
+  (e as { code?: string })?.code === '23505' || (e as { cause?: { code?: string } })?.cause?.code === '23505';
+
+const publicColumns = {
+  id: catalogItems.id,
+  name: catalogItems.name,
+  description: catalogItems.description,
+  categoryId: catalogItems.categoryId,
+  defaultPriority: catalogItems.defaultPriority,
+  requiresApproval: catalogItems.requiresApproval,
+  formFields: catalogItems.formFields,
+};
+
+@Injectable()
+export class CatalogService {
+  constructor(@InjectDrizzle() private readonly db: Db) {}
+
+  /** What requesters can order. */
+  listActive() {
+    return this.db.select(publicColumns).from(catalogItems).where(eq(catalogItems.active, true)).orderBy(asc(catalogItems.name));
+  }
+
+  /** Every item with its fulfilment group, state and approval chain, for admins. */
+  async listAll() {
+    const [items, chains] = await Promise.all([
+      this.db
+        .select({ ...publicColumns, fulfilmentGroupId: catalogItems.fulfilmentGroupId, active: catalogItems.active })
+        .from(catalogItems)
+        .orderBy(asc(catalogItems.name)),
+      this.db
+        .select({ catalogItemId: catalogItemApprovers.catalogItemId, id: users.id, name: users.name, active: users.active })
+        .from(catalogItemApprovers)
+        .innerJoin(users, eq(users.id, catalogItemApprovers.userId))
+        .orderBy(asc(catalogItemApprovers.step)),
+    ]);
+    return items.map((item) => ({
+      ...item,
+      approvers: chains.filter((a) => a.catalogItemId === item.id).map(({ id, name, active }) => ({ id, name, active })),
+    }));
+  }
+
+  /**
+   * The approvers a new request goes to, in order. Approvers who were
+   * deactivated or lost the Approver role since the chain was set are left
+   * out; with nobody left, the request is approved automatically.
+   */
+  async activeChain(catalogItemId: string) {
+    const rows = await this.db
+      .select({ id: users.id, name: users.name, active: users.active, roles: users.roles })
+      .from(catalogItemApprovers)
+      .innerJoin(users, eq(users.id, catalogItemApprovers.userId))
+      .where(eq(catalogItemApprovers.catalogItemId, catalogItemId))
+      .orderBy(asc(catalogItemApprovers.step));
+    return rows.filter((u) => u.active && u.roles.includes('approver')).map(({ id, name }) => ({ id, name }));
+  }
+
+  async create(actorId: string, input: CreateCatalogItemDto) {
+    const { approverIds = [], ...values } = input;
+    await this.check(values, approverIds, !!values.requiresApproval);
+    try {
+      return await this.db.transaction(async (tx) => {
+        const [item] = await tx.insert(catalogItems).values(values).returning();
+        await this.setChain(tx, item.id, approverIds);
+        await this.audit(tx, item.id, actorId, 'created', { name: { from: null, to: item.name } });
+        return item;
+      });
+    } catch (e) {
+      if (isUniqueViolation(e)) throw new ConflictException('A catalog item with that name already exists');
+      throw e;
+    }
+  }
+
+  async update(actorId: string, id: string, input: UpdateCatalogItemDto) {
+    const before = await this.db.query.catalogItems.findFirst({ where: eq(catalogItems.id, id) });
+    if (!before) throw new NotFoundException('Catalog item not found');
+    const { approverIds, ...values } = input;
+    const chainBefore = (
+      await this.db
+        .select({ userId: catalogItemApprovers.userId })
+        .from(catalogItemApprovers)
+        .where(eq(catalogItemApprovers.catalogItemId, id))
+        .orderBy(asc(catalogItemApprovers.step))
+    ).map((r) => r.userId);
+    const chain = approverIds ?? chainBefore;
+    await this.check(values, approverIds ?? [], values.requiresApproval ?? before.requiresApproval, chain);
+
+    try {
+      return await this.db.transaction(async (tx) => {
+        const [after] = Object.keys(values).length
+          ? await tx.update(catalogItems).set(values).where(eq(catalogItems.id, id)).returning()
+          : [before];
+        const changes: Changes = {};
+        for (const key of Object.keys(values) as (keyof typeof values)[]) {
+          const [from, to] = [before[key], after[key]];
+          if (JSON.stringify(from) !== JSON.stringify(to)) changes[key] = { from: from ?? null, to: to ?? null };
+        }
+        if (approverIds && approverIds.join() !== chainBefore.join()) {
+          await this.setChain(tx, id, approverIds);
+          const names = await this.names([...chainBefore, ...approverIds]);
+          changes.approvers = { from: chainBefore.map((u) => names.get(u)), to: approverIds.map((u) => names.get(u)) };
+        }
+        await this.audit(tx, id, actorId, 'updated', changes);
+        return after;
+      });
+    } catch (e) {
+      if (isUniqueViolation(e)) throw new ConflictException('A catalog item with that name already exists');
+      throw e;
+    }
+  }
+
+  /** References exist, approvers are active Approvers, and approval has an approver. */
+  private async check(
+    values: Pick<CreateCatalogItemDto, 'categoryId' | 'fulfilmentGroupId'>,
+    newApprovers: string[],
+    requiresApproval: boolean,
+    chain = newApprovers,
+  ) {
+    if (values.categoryId && !(await this.db.query.categories.findFirst({ where: eq(categories.id, values.categoryId) }))) {
+      throw new BadRequestException('Category not found');
+    }
+    if (values.fulfilmentGroupId && !(await this.db.query.groups.findFirst({ where: eq(groups.id, values.fulfilmentGroupId) }))) {
+      throw new BadRequestException('Fulfilment group not found');
+    }
+    if (newApprovers.length) {
+      const found = await this.db.select().from(users).where(inArray(users.id, newApprovers));
+      const bad = newApprovers.filter((id) => {
+        const u = found.find((f) => f.id === id);
+        return !u?.active || !u.roles.includes('approver');
+      });
+      if (bad.length) throw new BadRequestException('Approvers must be active users with the Approver role');
+    }
+    if (requiresApproval && !chain.length) {
+      throw new BadRequestException('Pick at least one approver for an item that needs approval');
+    }
+  }
+
+  private async setChain(tx: Tx, catalogItemId: string, approverIds: string[]) {
+    await tx.delete(catalogItemApprovers).where(eq(catalogItemApprovers.catalogItemId, catalogItemId));
+    if (approverIds.length) {
+      await tx.insert(catalogItemApprovers).values(approverIds.map((userId, i) => ({ catalogItemId, userId, step: i + 1 })));
+    }
+  }
+
+  private async names(ids: string[]) {
+    if (!ids.length) return new Map<string, string>();
+    const rows = await this.db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids));
+    return new Map(rows.map((r) => [r.id, r.name]));
+  }
+
+  private async audit(tx: Tx, entityId: string, actorId: string, action: string, changes: Changes) {
+    if (!Object.keys(changes).length) return;
+    await tx.insert(auditLog).values({ entityType: 'catalog_item', entityId, actorId, action, changes });
+  }
+}
+

@@ -6,6 +6,8 @@ import { TopBar } from './TopBar'
 import NewTicket from './pages/NewTicket'
 import TicketDetail from './pages/TicketDetail'
 import TicketList from './pages/TicketList'
+import Approvals from './pages/Approvals'
+import Catalog from './pages/Catalog'
 import Routing from './pages/Routing'
 import Users from './pages/Users'
 
@@ -33,6 +35,8 @@ export default function App() {
             <Route path="/tickets/:ref" element={<TicketDetail user={user} />} />
             {user.roles.includes('admin') && <Route path="/users" element={<Users me={user} />} />}
             {user.roles.includes('admin') && <Route path="/routing" element={<Routing />} />}
+            {user.roles.includes('admin') && <Route path="/catalog" element={<Catalog />} />}
+            {user.roles.includes('approver') && <Route path="/approvals" element={<Approvals />} />}
             <Route path="*" element={<p>Page not found</p>} />
           </Routes>
         </main>

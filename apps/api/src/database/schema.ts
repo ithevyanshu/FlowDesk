@@ -54,7 +54,10 @@ export const PRIORITIES = ['P1', 'P2', 'P3', 'P4'] as const;
 export type Priority = (typeof PRIORITIES)[number];
 export const priorityEnum = pgEnum('priority', PRIORITIES);
 
-export const approvalStateEnum = pgEnum('approval_state', ['pending', 'approved', 'rejected']);
+/** `skipped`: a later step that never ran because an earlier approver rejected. */
+export const APPROVAL_STATES = ['pending', 'approved', 'rejected', 'skipped'] as const;
+export type ApprovalState = (typeof APPROVAL_STATES)[number];
+export const approvalStateEnum = pgEnum('approval_state', APPROVAL_STATES);
 export const slaKindEnum = pgEnum('sla_kind', ['response', 'resolution']);
 export const kbStatusEnum = pgEnum('kb_status', ['draft', 'published', 'archived']);
 
@@ -187,14 +190,28 @@ export const catalogItems = pgTable('catalog_items', {
   categoryId: uuid('category_id').references(() => categories.id, { onDelete: 'set null' }),
   fulfilmentGroupId: uuid('fulfilment_group_id').references(() => groups.id, { onDelete: 'set null' }),
   defaultPriority: priorityEnum('default_priority').notNull().default('P3'),
+  /** Approvers are listed in catalog_item_approvers; with none, requests are approved automatically. */
   requiresApproval: boolean('requires_approval').notNull().default(false),
-  /** Who approves: a named user, else the requester's manager group (resolved in ITSM-9). */
-  approverId: uuid('approver_id').references(() => users.id, { onDelete: 'set null' }),
   formFields: jsonb('form_fields').$type<CatalogField[]>().notNull().default([]),
   active: boolean('active').notNull().default(true),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/** An item's approval chain, in order: step 1 decides first. */
+export const catalogItemApprovers = pgTable(
+  'catalog_item_approvers',
+  {
+    catalogItemId: uuid('catalog_item_id')
+      .notNull()
+      .references(() => catalogItems.id, { onDelete: 'cascade' }),
+    step: integer('step').notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.catalogItemId, t.step] })],
+);
 
 // ---------------------------------------------------------------- tickets
 
@@ -288,6 +305,8 @@ export const approvals = pgTable(
     approverId: uuid('approver_id')
       .notNull()
       .references(() => users.id),
+    /** Position in the chain, copied from the catalog item when the request was raised. */
+    step: integer('step').notNull().default(1),
     state: approvalStateEnum('state').notNull().default('pending'),
     comment: text('comment'),
     decidedAt: at('decided_at'),

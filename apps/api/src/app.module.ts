@@ -7,9 +7,9 @@ import { StorageModule } from '@nestjs/storage';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { AppController } from './app.controller.js';
 import { AuthModule } from './auth/auth.module.js';
+import { CatalogModule } from './catalog/catalog.module.js';
 import * as schema from './database/schema.js';
 import { createStorageOptions } from './storage/storage.config.js';
-import { ReferenceModule } from './reference/reference.module.js';
 import { RoutingModule } from './routing/routing.module.js';
 import { TicketsModule } from './tickets/tickets.module.js';
 import { UsersModule } from './users/users.module.js';
@@ -41,7 +41,7 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     StorageModule.forRootAsync({ useFactory: createStorageOptions }),
     UsersModule,
     AuthModule,
-    ReferenceModule,
+    CatalogModule,
     RoutingModule,
     TicketsModule,
   ],

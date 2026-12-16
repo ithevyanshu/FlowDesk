@@ -8,6 +8,8 @@ export interface TicketAccess {
   requesterId: string;
   createdById: string;
   status: TicketStatus;
+  /** Everyone in the ticket's approval chain, at any step. */
+  approverIds?: readonly string[];
 }
 
 /** Closed and rejected tickets are the record: nothing more is added. */
@@ -20,9 +22,19 @@ export class TicketPolicy {
     return isStaff(user);
   }
 
-  /** Requesters see tickets raised by or for them; staff see all. Approvers gain access in ITSM-9. */
+  /** Requesters see tickets raised by or for them, approvers the requests in their chain; staff see all. */
   view(user: User, ticket: TicketAccess) {
-    return isStaff(user) || ticket.requesterId === user.id || ticket.createdById === user.id;
+    return (
+      isStaff(user) ||
+      ticket.requesterId === user.id ||
+      ticket.createdById === user.id ||
+      !!ticket.approverIds?.includes(user.id)
+    );
+  }
+
+  /** Only the approver whose step is next decides, and only while the request waits. */
+  decideApproval(user: User, ticket: TicketAccess, approval: { approverId: string }) {
+    return ticket.status === 'pending_approval' && approval.approverId === user.id;
   }
 
   /** Staff change priority, category and assignment while the ticket is open. */

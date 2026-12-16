@@ -101,6 +101,19 @@ The ticket page shows one conversation: replies, work notes and the ticket's his
 - Files are stored with `@nestjs/storage` on a private disk in `apps/api/storage/` (`STORAGE_ROOT`, git-ignored). They're downloaded through the API, which checks access first, so there are no public links. For a deployment with several instances, switch the disk to S3 or R2 in `src/storage/storage.config.ts`.
 - API: `GET/POST /api/tickets/:ref/comments` (JSON, or multipart with `body`, `internal` and `files`), and `GET /api/tickets/:ref/attachments/:id`.
 
+## Service catalog and approvals (ITSM-9)
+
+Admins manage the catalog under **Catalog** (`/catalog`): each item's description, category, fulfilment group, default priority, the questions on its request form, and its approval chain.
+
+- **Approval chains:** an item that needs approval has an ordered list of up to 5 approvers, who must have the Approver role. A new request goes to *Pending approval*, and the approvers decide one after another.
+  - Every approver must approve. One rejection ends the request as *Rejected*; it needs a reason, and the later steps are marked as not needed.
+  - When the last approver approves, the request is routed like any other: to the item's fulfilment group, else its category's group.
+- **No approver, no wait:** if an item names no approvers, or none of them is still an active Approver, the request is approved automatically. The ticket's history shows this, and the Catalog page flags these items.
+- **Requests keep their chain:** a request keeps the chain it was raised with, so later catalog changes don't affect requests already in flight.
+- **Approvers:** they see the requests in their chain (in the ticket list as well) and have an **Approvals** inbox showing requests whose next step is theirs. Approvers decide on the ticket page.
+- API: `GET /api/approvals` (inbox), `GET/POST /api/tickets/:ref/approvals` (chain; `{ decision: 'approve' | 'reject', comment }`), `GET /api/catalog-items[?all=true]`, `POST/PATCH /api/catalog-items/:id`. Catalog changes and decisions are audited.
+- Migration `0001_approval_chains` adds `catalog_item_approvers` and `approvals.step`, and replaces the single `catalog_items.approver_id`.
+
 ## Backlog status
 
 - [x] ITSM-1 Requirements draft (POA defaults, awaiting stakeholder sign-off)
@@ -111,4 +124,5 @@ The ticket page shows one conversation: replies, work notes and the ticket's his
 - [x] ITSM-6 Status changes and audit trail
 - [x] ITSM-7 Assignment groups and auto-routing
 - [x] ITSM-8 Comments, work notes and attachments
-- [ ] ITSM-9 onwards
+- [x] ITSM-9 Service catalog and approvals
+- [ ] ITSM-10 onwards

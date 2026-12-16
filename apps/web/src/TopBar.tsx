@@ -63,7 +63,9 @@ export function TopBar({ user, onSignedOut }: { user: User; onSignedOut: () => v
         </NavLink>
         <NavLink to="/tickets/new">New ticket</NavLink>
         {isAdmin && <NavLink to="/users">Users</NavLink>}
+        {user.roles.includes('approver') && <NavLink to="/approvals">Approvals</NavLink>}
         {isAdmin && <NavLink to="/routing">Groups</NavLink>}
+        {isAdmin && <NavLink to="/catalog">Catalog</NavLink>}
       </nav>
 
       <Link to="/tickets" className="brand" aria-label="FlowDesk home">

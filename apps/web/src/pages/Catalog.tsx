@@ -1,0 +1,377 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import {
+  api,
+  ApiError,
+  PRIORITY_LABEL,
+  type CatalogField,
+  type CatalogItemAdmin,
+  type Category,
+  type Group,
+  type Priority,
+  type Role,
+} from '../api'
+
+type Person = { id: string; name: string; active: boolean; roles: Role[] }
+
+interface Draft {
+  id?: string
+  name: string
+  description: string
+  categoryId: string
+  fulfilmentGroupId: string
+  defaultPriority: Priority
+  requiresApproval: boolean
+  approverIds: string[]
+  /** isNew: the key still follows the label (existing keys never change: answers are stored by key). */
+  formFields: (CatalogField & { optionsText?: string; isNew?: boolean })[]
+  active: boolean
+}
+
+const BLANK: Draft = {
+  name: '',
+  description: '',
+  categoryId: '',
+  fulfilmentGroupId: '',
+  defaultPriority: 'P3',
+  requiresApproval: false,
+  approverIds: [],
+  formFields: [],
+  active: true,
+}
+
+const FIELD_TYPES: { value: CatalogField['type']; label: string }[] = [
+  { value: 'text', label: 'Short text' },
+  { value: 'textarea', label: 'Long text' },
+  { value: 'number', label: 'Number' },
+  { value: 'select', label: 'List' },
+  { value: 'date', label: 'Date' },
+  { value: 'checkbox', label: 'Yes / no' },
+]
+
+/** A field key from its label: "Cost centre" -> "cost_centre". */
+const keyFrom = (label: string) =>
+  label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .replace(/^(\d)/, 'f_$1')
+    .slice(0, 40) || 'field'
+
+const toDraft = (item: CatalogItemAdmin): Draft => ({
+  id: item.id,
+  name: item.name,
+  description: item.description ?? '',
+  categoryId: item.categoryId ?? '',
+  fulfilmentGroupId: item.fulfilmentGroupId ?? '',
+  defaultPriority: item.defaultPriority,
+  requiresApproval: item.requiresApproval,
+  approverIds: item.approvers.map((a) => a.id),
+  formFields: item.formFields.map((f) => ({ ...f, optionsText: f.options?.join(', ') })),
+  active: item.active,
+})
+
+/** Admin: what people can request, the form they fill in, and who approves it. */
+export default function Catalog() {
+  const [items, setItems] = useState<CatalogItemAdmin[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
+  const [groups, setGroups] = useState<Group[]>([])
+  const [people, setPeople] = useState<Person[]>([])
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [version, setVersion] = useState(0)
+
+  useEffect(() => {
+    Promise.all([
+      api<CatalogItemAdmin[]>('/catalog-items?all=true'),
+      api<Category[]>('/categories?all=true'),
+      api<Group[]>('/groups'),
+      api<Person[]>('/users'),
+    ])
+      .then(([i, c, g, u]) => {
+        setItems(i)
+        setCategories(c)
+        setGroups(g)
+        setPeople(u)
+      })
+      .catch(() => setError('Could not load the catalog'))
+  }, [version])
+
+  const approvers = people.filter((p) => p.active && p.roles.includes('approver'))
+  const name = (id: string) => people.find((p) => p.id === id)?.name ?? 'Unknown'
+  const set = (patch: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...patch } : d))
+  const setField = (i: number, patch: Partial<Draft['formFields'][number]>) =>
+    setDraft((d) => (d ? { ...d, formFields: d.formFields.map((f, j) => (j === i ? { ...f, ...patch } : f)) } : d))
+
+  function move<T>(list: T[], from: number, to: number) {
+    const next = [...list]
+    const [x] = next.splice(from, 1)
+    next.splice(to, 0, x)
+    return next
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    if (!draft) return
+    if (draft.requiresApproval && !draft.approverIds.length) return setError('Pick at least one approver, or turn approval off')
+    setBusy(true)
+    setError('')
+    const body = {
+      name: draft.name,
+      description: draft.description || null,
+      categoryId: draft.categoryId || null,
+      fulfilmentGroupId: draft.fulfilmentGroupId || null,
+      defaultPriority: draft.defaultPriority,
+      requiresApproval: draft.requiresApproval,
+      approverIds: draft.requiresApproval ? draft.approverIds : [],
+      formFields: draft.formFields.map(({ optionsText, isNew: _n, ...f }) => ({
+        ...f,
+        options:
+          f.type === 'select'
+            ? (optionsText ?? '')
+                .split(',')
+                .map((o) => o.trim())
+                .filter(Boolean)
+            : undefined,
+      })),
+      active: draft.active,
+    }
+    try {
+      await api(draft.id ? `/catalog-items/${draft.id}` : '/catalog-items', { method: draft.id ? 'PATCH' : 'POST', body })
+      setDraft(null)
+      setVersion((v) => v + 1)
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not save the item')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="catalog-admin">
+      <div className="toolbar">
+        <h1>Service catalog</h1>
+        {!draft && <button onClick={() => setDraft({ ...BLANK })}>New item</button>}
+      </div>
+      {error && !draft && <p className="error">{error}</p>}
+
+      {draft ? (
+        <form className="form" onSubmit={save}>
+          <h2>{draft.id ? `Edit ${draft.name}` : 'New catalog item'}</h2>
+          <label>
+            Name
+            <input required minLength={2} maxLength={100} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
+          </label>
+          <label>
+            Description
+            <textarea rows={2} maxLength={1000} value={draft.description} onChange={(e) => set({ description: e.target.value })} />
+          </label>
+          <div className="row3">
+            <label>
+              Category
+              <select value={draft.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
+                <option value="">None</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Fulfilled by
+              <select value={draft.fulfilmentGroupId} onChange={(e) => set({ fulfilmentGroupId: e.target.value })}>
+                <option value="">The category's group</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Default priority
+              <select value={draft.defaultPriority} onChange={(e) => set({ defaultPriority: e.target.value as Priority })}>
+                {Object.entries(PRIORITY_LABEL).map(([p, label]) => (
+                  <option key={p} value={p}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <fieldset>
+            <legend>Approval</legend>
+            <label className="check">
+              <input type="checkbox" checked={draft.requiresApproval} onChange={(e) => set({ requiresApproval: e.target.checked })} />
+              Requests need approval before they are fulfilled
+            </label>
+            {draft.requiresApproval && (
+              <>
+                <p className="hint">Approvers decide in this order. Every one must approve; one rejection ends the request.</p>
+                {draft.approverIds.length > 0 && (
+                  <ol className="chain-edit">
+                    {draft.approverIds.map((id, i) => (
+                      <li key={id}>
+                        <span>{name(id)}</span>
+                        <button type="button" className="link" disabled={i === 0} onClick={() => set({ approverIds: move(draft.approverIds, i, i - 1) })}>
+                          Move up
+                        </button>
+                        <button
+                          type="button"
+                          className="link"
+                          disabled={i === draft.approverIds.length - 1}
+                          onClick={() => set({ approverIds: move(draft.approverIds, i, i + 1) })}
+                        >
+                          Move down
+                        </button>
+                        <button type="button" className="link" onClick={() => set({ approverIds: draft.approverIds.filter((x) => x !== id) })}>
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                {draft.approverIds.length < 5 && (
+                  <select
+                    aria-label="Add an approver"
+                    value=""
+                    onChange={(e) => e.target.value && set({ approverIds: [...draft.approverIds, e.target.value] })}
+                  >
+                    <option value="">{approvers.length ? 'Add an approver…' : 'No users have the Approver role yet'}</option>
+                    {approvers
+                      .filter((p) => !draft.approverIds.includes(p.id))
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                  </select>
+                )}
+              </>
+            )}
+          </fieldset>
+
+          <fieldset>
+            <legend>Questions on the request form</legend>
+            {draft.formFields.length === 0 && <p className="hint">No questions: requesters only give a title and description.</p>}
+            {draft.formFields.map((f, i) => (
+              <div key={i} className="field-edit">
+                <label>
+                  Question
+                  <input
+                    required
+                    maxLength={100}
+                    value={f.label}
+                    onChange={(e) => setField(i, { label: e.target.value, ...(f.isNew && { key: keyFrom(e.target.value) }) })}
+                  />
+                </label>
+                <label>
+                  Answer type
+                  <select value={f.type} onChange={(e) => setField(i, { type: e.target.value as CatalogField['type'] })}>
+                    {FIELD_TYPES.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {f.type === 'select' && (
+                  <label>
+                    Choices, separated by commas
+                    <input required value={f.optionsText ?? ''} onChange={(e) => setField(i, { optionsText: e.target.value })} />
+                  </label>
+                )}
+                <label className="check">
+                  <input type="checkbox" checked={!!f.required} onChange={(e) => setField(i, { required: e.target.checked })} />
+                  Required
+                </label>
+                <button type="button" className="link" onClick={() => set({ formFields: draft.formFields.filter((_, j) => j !== i) })}>
+                  Remove question
+                </button>
+              </div>
+            ))}
+            {draft.formFields.length < 20 && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => set({ formFields: [...draft.formFields, { key: 'field', label: '', type: 'text', isNew: true }] })}
+              >
+                Add a question
+              </button>
+            )}
+          </fieldset>
+
+          <label className="check">
+            <input type="checkbox" checked={draft.active} onChange={(e) => set({ active: e.target.checked })} />
+            Shown in the catalog
+          </label>
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <div className="actions">
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setDraft(null)
+                setError('')
+              }}
+            >
+              Cancel
+            </button>
+            <button type="submit" disabled={busy}>
+              {busy ? 'Saving…' : draft.id ? 'Save changes' : 'Add to catalog'}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <table className="tickets">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Fulfilled by</th>
+              <th>Approval</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => {
+              const missing = item.requiresApproval && !item.approvers.some((a) => a.active)
+              return (
+                <tr key={item.id} className={item.active ? undefined : 'inactive'}>
+                  <td>
+                    {item.name}
+                    <span className="meta">
+                      <span>{categories.find((c) => c.id === item.categoryId)?.name ?? 'No category'}</span>
+                      <span>{item.formFields.length === 1 ? '1 question' : `${item.formFields.length} questions`}</span>
+                      {!item.active && <span>Hidden</span>}
+                    </span>
+                  </td>
+                  <td>{groups.find((g) => g.id === item.fulfilmentGroupId)?.name ?? <span className="muted">Category's group</span>}</td>
+                  <td>
+                    {!item.requiresApproval ? (
+                      <span className="muted">None</span>
+                    ) : missing ? (
+                      <span className="warn">No approver: approved automatically</span>
+                    ) : (
+                      item.approvers.map((a) => a.name).join(', then ')
+                    )}
+                  </td>
+                  <td>
+                    <button className="secondary" onClick={() => setDraft(toDraft(item))}>
+                      Edit
+                    </button>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
+    </section>
+  )
+}

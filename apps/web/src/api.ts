@@ -181,6 +181,40 @@ export interface CatalogItem {
   formFields: CatalogField[]
 }
 
+/** A catalog item as admins edit it: with its fulfilment group, state and approval chain. */
+export interface CatalogItemAdmin extends CatalogItem {
+  fulfilmentGroupId: string | null
+  active: boolean
+  approvers: { id: string; name: string; active: boolean }[]
+}
+
+export type ApprovalState = 'pending' | 'approved' | 'rejected' | 'skipped'
+
+export interface ApprovalStep {
+  id: string
+  step: number
+  state: ApprovalState
+  comment: string | null
+  decidedAt: string | null
+  approver: Ref
+}
+
+export interface ApprovalChain {
+  steps: ApprovalStep[]
+  /** The caller's step is next. */
+  canDecide: boolean
+}
+
+export interface ApprovalInboxItem {
+  id: string
+  step: number
+  steps: number
+  waitingSince: string
+  ticket: { id: string; number: string; title: string; priority: Priority; createdAt: string }
+  requester: Ref
+  catalogItem: Ref | null
+}
+
 export const STATUS_LABEL: Record<TicketStatus, string> = {
   new: 'New',
   pending_approval: 'Pending approval',

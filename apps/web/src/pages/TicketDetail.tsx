@@ -14,6 +14,7 @@ import {
   STATUS_LABEL,
   TYPE_LABEL,
   type Activity,
+  type ApprovalChain,
   type Category,
   type Comment,
   type Group,
@@ -29,6 +30,7 @@ export default function TicketDetail({ user }: { user: User }) {
   const [ticket, setTicket] = useState<Ticket | null>(null)
   const [activity, setActivity] = useState<Activity[]>([])
   const [comments, setComments] = useState<Comment[]>([])
+  const [chain, setChain] = useState<ApprovalChain | null>(null)
   const [error, setError] = useState('')
 
   const [version, setVersion] = useState(0)
@@ -37,13 +39,19 @@ export default function TicketDetail({ user }: { user: User }) {
   useEffect(() => {
     let current = true
     const path = `/tickets/${encodeURIComponent(ref)}`
-    Promise.all([api<Ticket>(path), api<Activity[]>(`${path}/activity`), api<Comment[]>(`${path}/comments`)])
-      .then(([t, a, c]) => {
+    Promise.all([
+      api<Ticket>(path),
+      api<Activity[]>(`${path}/activity`),
+      api<Comment[]>(`${path}/comments`),
+      api<ApprovalChain>(`${path}/approvals`),
+    ])
+      .then(([t, a, c, ch]) => {
         if (!current) return
         setError('')
         setTicket(t)
         setActivity(a)
         setComments(c)
+        setChain(ch)
       })
       .catch((e) => {
         if (current) setError(e instanceof ApiError && e.status !== 500 ? 'Ticket not found' : 'Could not load the ticket')
@@ -90,6 +98,7 @@ export default function TicketDetail({ user }: { user: User }) {
               <strong>On hold:</strong> {ticket.onHoldReason}
             </p>
           )}
+          {chain && chain.steps.length > 0 && <Approval ticket={ticket} chain={chain} onDecided={reload} />}
           {ticket.resolutionNote && (
             <p className="callout ok">
               <strong>Resolution:</strong> {ticket.resolutionNote}
@@ -332,6 +341,10 @@ const FIELD_LABEL: Record<string, string> = {
 function describe(a: Activity): string {
   const c = a.changes ?? {}
   if (a.action === 'created') return 'created the ticket'
+  if (a.action === 'approval_requested') return `asked for approval from ${((c.approvers?.to as string[] | undefined) ?? []).join(', then ')}`
+  if (a.action === 'auto_approved') return 'approved the request automatically: the item has no approver'
+  if (a.action === 'approved' || a.action === 'rejected')
+    return `${a.action} step ${String(c.step?.to)}${c.comment ? `: “${String(c.comment.to)}”` : ''}`
   if (a.action === 'status_changed' && c.status) {
     const to = STATUS_LABEL[c.status.to as TicketStatus]
     // A reopen's comment appears in the conversation itself.
@@ -519,5 +532,71 @@ function Composer({ ticket, staff, onSent }: { ticket: Ticket; staff: boolean; o
         </button>
       </div>
     </form>
+  )
+}
+
+const STEP_LABEL: Record<ApprovalChain['steps'][number]['state'], string> = {
+  pending: 'Waiting',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  skipped: 'Not needed',
+}
+
+/** The request's approval chain, and the decision form for whoever's step is next. */
+function Approval({ ticket, chain, onDecided }: { ticket: Ticket; chain: ApprovalChain; onDecided: () => void }) {
+  const [comment, setComment] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const next = chain.steps.find((s) => s.state === 'pending')
+
+  async function decide(decision: 'approve' | 'reject') {
+    if (decision === 'reject' && !comment.trim()) return setError('Give a reason for rejecting')
+    setBusy(true)
+    setError('')
+    try {
+      await api(`/tickets/${ticket.number}/approvals`, { body: { decision, comment: comment.trim() || undefined } })
+      onDecided()
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not save your decision')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="approval" aria-labelledby="approval-title">
+      <h2 id="approval-title">Approval</h2>
+      <ol className="chain">
+        {chain.steps.map((s) => (
+          <li key={s.id} className={s === next ? `${s.state} current` : s.state}>
+            <span className="approver-name">{s.approver.name}</span>
+            <span className="step-state">
+              {s === next && ticket.status === 'pending_approval' ? 'Deciding now' : STEP_LABEL[s.state]}
+              {s.decidedAt && <time className="when"> {formatDate(s.decidedAt)}</time>}
+            </span>
+            {s.comment && <p className="prewrap">{s.comment}</p>}
+          </li>
+        ))}
+      </ol>
+      {chain.canDecide && (
+        <div className="decide">
+          <label htmlFor="approval-comment">Comment (required to reject)</label>
+          <textarea id="approval-comment" rows={2} maxLength={2000} value={comment} onChange={(e) => setComment(e.target.value)} />
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <div className="composer-actions">
+            <button type="button" className="secondary danger" disabled={busy} onClick={() => decide('reject')}>
+              Reject
+            </button>
+            <button type="button" disabled={busy} onClick={() => decide('approve')}>
+              Approve
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
   )
 }

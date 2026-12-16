@@ -50,7 +50,7 @@ describe('Assignment groups and auto-routing (e2e)', () => {
     });
   });
 
-  it('routes a request without approval to the catalog item fulfilment group; approval requests wait', async () => {
+  it('routes a request without approval to the catalog item fulfilment group', async () => {
     const { body: items } = await http().get('/api/catalog-items').set('Cookie', requester.cookie).expect(200);
     const reset = items.find((i: { name: string }) => i.name === 'Password reset');
     const laptop = items.find((i: { name: string }) => i.name === 'New laptop');
@@ -58,8 +58,9 @@ describe('Assignment groups and auto-routing (e2e)', () => {
     const routed = await raise({ type: 'service_request', catalogItemId: reset.id, formData: { system: 'VPN' } });
     expect(routed).toMatchObject({ status: 'assigned', group: { name: 'Service Desk' } });
 
-    const waiting = await raise({ type: 'service_request', catalogItemId: laptop.id, formData: { model: 'Standard', justification: 'x' } });
-    expect(waiting).toMatchObject({ status: 'new', group: null });
+    // Needs approval but names no approver: approved automatically, then routed.
+    const auto = await raise({ type: 'service_request', catalogItemId: laptop.id, formData: { model: 'Standard', justification: 'x' } });
+    expect(auto).toMatchObject({ status: 'assigned', group: { name: 'Desktop Support' } });
   });
 
   it('leaves uncategorised tickets New, and routes them when triaged into a category', async () => {

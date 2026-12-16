@@ -1,10 +1,11 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuthorizationService } from '@nestjs/authorization';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../database/db.js';
 import {
+  approvals,
   auditLog,
   catalogItems,
   categories,
@@ -15,6 +16,7 @@ import {
   users,
   type TicketType,
 } from '../database/schema.js';
+import { CatalogService } from '../catalog/catalog.service.js';
 import { RoutingService } from '../routing/routing.service.js';
 import { isStaff, type User } from '../users/user.js';
 import { TicketPolicy } from './ticket.policy.js';
@@ -47,6 +49,7 @@ export class TicketsService {
     @InjectDrizzle() private readonly db: Db,
     private readonly authorizationService: AuthorizationService,
     private readonly routingService: RoutingService,
+    private readonly catalogService: CatalogService,
   ) {}
 
   async create(user: User, input: CreateTicketDto) {
@@ -58,7 +61,8 @@ export class TicketsService {
     }
 
     let { categoryId, priority } = input;
-    let needsApproval = false;
+    let chain: { id: string; name: string }[] = [];
+    let autoApproved = false;
     if (input.catalogItemId) {
       const item = await this.db.query.catalogItems.findFirst({ where: eq(catalogItems.id, input.catalogItemId) });
       if (!item?.active) throw new BadRequestException('Catalog item not found');
@@ -67,16 +71,21 @@ export class TicketsService {
       categoryId ??= item.categoryId ?? undefined;
       // The catalog item's priority applies unless the caller chose one.
       priority ??= item.defaultPriority;
-      needsApproval = item.requiresApproval;
+      if (item.requiresApproval) {
+        chain = await this.catalogService.activeChain(item.id);
+        // No (active) approver set for the item: approved automatically.
+        autoApproved = !chain.length;
+      }
     }
     if (categoryId) {
       const category = await this.db.query.categories.findFirst({ where: eq(categories.id, categoryId) });
       if (!category?.active) throw new BadRequestException('Category not found');
     }
 
-    // Auto-routing (New -> Assigned by the system). Requests that need approval
-    // wait in New until approvals arrive (ITSM-9); unrouted tickets wait for triage.
-    const groupId = needsApproval ? null : await this.routingService.routeFor({ categoryId, catalogItemId: input.catalogItemId });
+    // Requests with an approval chain wait in Pending approval. Everything else is
+    // routed now (New -> Assigned by the system); unrouted tickets wait for triage.
+    const waiting = chain.length > 0;
+    const groupId = waiting ? null : await this.routingService.routeFor({ categoryId, catalogItemId: input.catalogItemId });
     const group = groupId ? await this.db.query.groups.findFirst({ where: eq(groups.id, groupId) }) : undefined;
 
     const id = await this.db.transaction(async (tx) => {
@@ -95,10 +104,20 @@ export class TicketsService {
           categoryId,
           catalogItemId: input.catalogItemId,
           formData: input.formData,
+          ...(waiting && { status: 'pending_approval' as const }),
           ...(group && { assignedGroupId: group.id, status: 'assigned' as const }),
         })
         .returning({ id: tickets.id });
       await this.audit(tx, ticket.id, user.id, 'created');
+      if (waiting) {
+        // A snapshot of the chain: later catalog edits don't change requests in flight.
+        await tx.insert(approvals).values(chain.map((a, i) => ({ ticketId: ticket.id, approverId: a.id, step: i + 1 })));
+        await this.audit(tx, ticket.id, null, 'approval_requested', {
+          status: { from: 'new', to: 'pending_approval' },
+          approvers: { from: null, to: chain.map((a) => a.name) },
+        });
+      }
+      if (autoApproved) await this.audit(tx, ticket.id, null, 'auto_approved');
       if (group) {
         await this.audit(tx, ticket.id, null, 'routed', {
           group: { from: null, to: group.name },
@@ -114,7 +133,18 @@ export class TicketsService {
     const filters: SQL[] = [];
     if (!(await this.authorizationService.can(TicketPolicy, 'viewAll', user))) {
       // Filter in the query: the policy's `view` rule, expressed in SQL.
-      filters.push(or(eq(tickets.requesterId, user.id), eq(tickets.createdById, user.id))!);
+      filters.push(
+        or(
+          eq(tickets.requesterId, user.id),
+          eq(tickets.createdById, user.id),
+          exists(
+            this.db
+              .select({ one: sql`1` })
+              .from(approvals)
+              .where(and(eq(approvals.ticketId, tickets.id), eq(approvals.approverId, user.id))),
+          ),
+        )!,
+      );
     }
     if (query.status?.length) filters.push(inArray(tickets.status, query.status));
     if (query.priority?.length) filters.push(inArray(tickets.priority, query.priority));
@@ -185,7 +215,10 @@ export class TicketsService {
           ? eq(tickets.number, idOrNumber.toUpperCase())
           : eq(tickets.id, idOrNumber),
       );
-    if (!row || !(await this.authorizationService.can(TicketPolicy, 'view', user, row.ticket))) {
+    const approverIds = row
+      ? (await this.db.select({ id: approvals.approverId }).from(approvals).where(eq(approvals.ticketId, row.ticket.id))).map((a) => a.id)
+      : [];
+    if (!row || !(await this.authorizationService.can(TicketPolicy, 'view', user, { ...row.ticket, approverIds }))) {
       throw new NotFoundException('Ticket not found');
     }
     const { ticket, ...related } = row;
