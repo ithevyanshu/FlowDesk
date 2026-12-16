@@ -6,6 +6,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../database/db.js';
 import { approvals, auditLog, catalogItems, groups, tickets, users } from '../database/schema.js';
 import { RoutingService } from '../routing/routing.service.js';
+import { SlaService } from '../sla/sla.service.js';
 import type { User } from '../users/user.js';
 import type { DecisionDto } from './approvals.schemas.js';
 import { TicketPolicy } from './ticket.policy.js';
@@ -22,6 +23,7 @@ export class ApprovalsService {
     private readonly authorizationService: AuthorizationService,
     private readonly ticketsService: TicketsService,
     private readonly routingService: RoutingService,
+    private readonly slaService: SlaService,
   ) {}
 
   /** Requests waiting for the caller's decision now (their step is next). */
@@ -112,6 +114,8 @@ export class ApprovalsService {
         // Fully approved: on to fulfilment, routed as any new request would be.
         const to = group ? 'assigned' : 'new';
         await this.setStatus(tx, ticket.id, { status: to, ...(group && { assignedGroupId: group.id }) });
+        // Fulfilment starts now, and so do the SLA clocks.
+        await this.slaService.start(tx, ticket, now);
         await this.audit(tx, ticket.id, user.id, 'status_changed', { status: { from: 'pending_approval', to } });
         if (group) await this.audit(tx, ticket.id, null, 'routed', { group: { from: null, to: group.name } });
       }

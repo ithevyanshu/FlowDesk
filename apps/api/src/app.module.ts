@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthenticationModule } from '@nestjs/authentication';
 import { AuthorizationModule } from '@nestjs/authorization';
+import { BullModule } from '@nestjs/bullmq';
 import { DrizzleModule } from '@nestjs/drizzle';
 import { createObserveModule } from '@nestjs/observe';
 import { StorageModule } from '@nestjs/storage';
@@ -9,6 +10,7 @@ import { AppController } from './app.controller.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import * as schema from './database/schema.js';
+import { queueOptions } from './queue.config.js';
 import { createStorageOptions } from './storage/storage.config.js';
 import { RoutingModule } from './routing/routing.module.js';
 import { TicketsModule } from './tickets/tickets.module.js';
@@ -39,6 +41,7 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     }),
     AuthorizationModule.forRoot(),
     StorageModule.forRootAsync({ useFactory: createStorageOptions }),
+    BullModule.forRootAsync({ useFactory: queueOptions }),
     UsersModule,
     AuthModule,
     CatalogModule,

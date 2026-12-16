@@ -15,6 +15,13 @@
       "when": 1797428185952,
       "tag": "0001_approval_chains",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797428895751,
+      "tag": "0002_sla_warn_at",
+      "breakpoints": true
     }
   ]
 }

@@ -95,7 +95,7 @@ The ticket page shows one conversation: replies, work notes and the ticket's his
 
 - **Replies** are visible to everyone who can see the ticket. A requester can reply on their own tickets.
 - **Work notes** are visible to agents, managers and admins only, and so are the files attached to them. To a requester, a work note's file doesn't exist (404).
-- The desk's first public reply sets the ticket's **first response** time, which SLAs will use (ITSM-10). Work notes don't count.
+- The desk's first public reply sets the ticket's **first response** time and stops its response SLA. Work notes don't count.
 - Closed and rejected tickets take no new replies or notes.
 - **Attachments:** up to 5 files of 10 MB each per reply or note. Allowed: images (PNG, JPEG, GIF, WebP), PDF, plain text and logs, CSV, and Word/Excel/PowerPoint (.docx, .xlsx, .pptx). The type is checked from the file's bytes, not its name, and anything else is refused with 415. A refused note leaves no file behind.
 - Files are stored with `@nestjs/storage` on a private disk in `apps/api/storage/` (`STORAGE_ROOT`, git-ignored). They're downloaded through the API, which checks access first, so there are no public links. For a deployment with several instances, switch the disk to S3 or R2 in `src/storage/storage.config.ts`.
@@ -114,6 +114,28 @@ Admins manage the catalog under **Catalog** (`/catalog`): each item's descriptio
 - API: `GET /api/approvals` (inbox), `GET/POST /api/tickets/:ref/approvals` (chain; `{ decision: 'approve' | 'reject', comment }`), `GET /api/catalog-items[?all=true]`, `POST/PATCH /api/catalog-items/:id`. Catalog changes and decisions are audited.
 - Migration `0001_approval_chains` adds `catalog_item_approvers` and `approvals.step`, and replaces the single `catalog_items.approver_id`.
 
+## SLA timers, pause and escalation (ITSM-10)
+
+Every ticket gets two clocks when it's ready to be worked: **first response** and **resolution**. A request waiting for approval gets them when it's approved.
+
+| Priority | First response | Resolution | Counted |
+|---|---|---|---|
+| P1 | 15 minutes | 4 hours | 24x7 |
+| P2 | 30 minutes | 8 hours | 24x7 |
+| P3 | 4 working hours | 3 working days | Mon–Fri 9:00–18:00 IST |
+| P4 | 1 working day | 5 working days | Mon–Fri 9:00–18:00 IST |
+
+A working day is 9 hours. Holidays in the `holidays` table don't count; none are seeded yet.
+
+- **Response** stops when work starts, at the desk's first public reply, or at resolution, whichever is first.
+- **Resolution pauses** while a ticket is *On hold*, and while it's *Resolved* and waiting for the requester. If they reopen it, the clock resumes with the time that was left. It stops when the ticket closes.
+- **A priority change** moves both clocks to the new target. Time already used still counts.
+- **Escalation:** a BullMQ job runs every minute. At 80% of a target it records *at risk*, and at the target a *breach*. Each event goes in the ticket's history with the group's manager as the person escalated to. ITSM-11 will email them.
+- **Auto-close:** a ticket left *Resolved* for 3 days with no reply from the requester closes itself. The history records the system as the actor.
+- **Where it shows:** the ticket page has a *Service level* panel with each clock's state and time left. Staff see a *Resolve by* column in the ticket list.
+- The job needs Redis (`REDIS_URL`), and CI now starts it too. `SLA_SWEEP=off` stops the schedule (the e2e tests run sweeps themselves). `QUEUE_PREFIX` keeps environments that share a Redis apart.
+- Migration `0002_sla_warn_at` adds `ticket_slas.warn_at`. Tickets raised before this change have no clocks.
+
 ## Backlog status
 
 - [x] ITSM-1 Requirements draft (POA defaults, awaiting stakeholder sign-off)
@@ -125,4 +147,5 @@ Admins manage the catalog under **Catalog** (`/catalog`): each item's descriptio
 - [x] ITSM-7 Assignment groups and auto-routing
 - [x] ITSM-8 Comments, work notes and attachments
 - [x] ITSM-9 Service catalog and approvals
-- [ ] ITSM-10 onwards
+- [x] ITSM-10 SLA timers, pause and escalation
+- [ ] ITSM-11 onwards

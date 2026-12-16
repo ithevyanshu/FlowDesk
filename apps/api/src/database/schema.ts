@@ -331,13 +331,15 @@ export const ticketSlas = pgTable(
     calendarId: uuid('calendar_id').references(() => businessCalendars.id),
     startedAt: at('started_at').notNull(),
     dueAt: at('due_at').notNull(),
-    /** Set while paused (On hold); resuming pushes dueAt out by the paused time. */
+    /** When the warning (escalation) is due: warnAtPercent of the target, moved like dueAt. */
+    warnAt: at('warn_at'),
+    /** Set while paused (On hold, Resolved); resuming pushes dueAt out by the paused time. */
     pausedAt: at('paused_at'),
     stoppedAt: at('stopped_at'),
     warnedAt: at('warned_at'),
     breachedAt: at('breached_at'),
   },
-  (t) => [uniqueIndex('ticket_slas_ticket_kind_uq').on(t.ticketId, t.kind), index().on(t.dueAt)],
+  (t) => [uniqueIndex('ticket_slas_ticket_kind_uq').on(t.ticketId, t.kind), index().on(t.dueAt), index().on(t.warnAt)],
 );
 
 export const auditLog = pgTable(

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { api, formatDate, isStaff, STATUS_LABEL, TYPE_LABEL, type Page, type TicketListItem, type User } from '../api'
+import { api, formatDate, isStaff, SLA_LABEL, STATUS_LABEL, TYPE_LABEL, type Page, type TicketListItem, type User } from '../api'
 
 const OPEN = 'new,pending_approval,assigned,in_progress,on_hold'
 /** Staff queues: which slice of the desk to look at. */
@@ -114,6 +114,7 @@ export default function TicketList({ user }: { user: User }) {
               {isStaff(user) && <th>Requester</th>}
               <th>Assigned to</th>
               <th>Opened</th>
+              {isStaff(user) && <th>Resolve by</th>}
             </tr>
           </thead>
           <tbody>
@@ -138,6 +139,17 @@ export default function TicketList({ user }: { user: User }) {
                 {isStaff(user) && <td>{t.requesterName}</td>}
                 <td>{t.assigneeName ?? t.groupName ?? <span className="muted">Unassigned</span>}</td>
                 <td className="when">{formatDate(t.createdAt)}</td>
+                {isStaff(user) && (
+                  <td className="when">
+                    {t.sla ? (
+                      <span className={`sla-due ${t.sla.state}`} title={SLA_LABEL[t.sla.state]}>
+                        {t.sla.state === 'met' ? 'Met' : formatDate(t.sla.dueAt)}
+                      </span>
+                    ) : (
+                      <span className="muted">None</span>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

@@ -13,11 +13,14 @@ import {
   ticketComments,
   ticketNumberSeq,
   tickets,
+  ticketSlas,
   users,
+  type TicketStatus,
   type TicketType,
 } from '../database/schema.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { RoutingService } from '../routing/routing.service.js';
+import { SlaService, slaState } from '../sla/sla.service.js';
 import { isStaff, type User } from '../users/user.js';
 import { TicketPolicy } from './ticket.policy.js';
 import type { CreateTicketDto, ListTicketsQuery, TransitionDto, UpdateTicketDto } from './tickets.schemas.js';
@@ -50,6 +53,7 @@ export class TicketsService {
     private readonly authorizationService: AuthorizationService,
     private readonly routingService: RoutingService,
     private readonly catalogService: CatalogService,
+    private readonly slaService: SlaService,
   ) {}
 
   async create(user: User, input: CreateTicketDto) {
@@ -88,6 +92,7 @@ export class TicketsService {
     const groupId = waiting ? null : await this.routingService.routeFor({ categoryId, catalogItemId: input.catalogItemId });
     const group = groupId ? await this.db.query.groups.findFirst({ where: eq(groups.id, groupId) }) : undefined;
 
+    const now = new Date();
     const id = await this.db.transaction(async (tx) => {
       const { rows } = await tx.execute<{ n: string }>(sql`select nextval(${ticketNumberSeq.seqName}) as n`);
       const n = rows[0].n;
@@ -118,6 +123,8 @@ export class TicketsService {
         });
       }
       if (autoApproved) await this.audit(tx, ticket.id, null, 'auto_approved');
+      // SLA clocks run from the moment the ticket is to be worked; requests awaiting approval start when approved.
+      if (!waiting) await this.slaService.start(tx, { id: ticket.id, priority: priority ?? 'P3', type: input.type }, now);
       if (group) {
         await this.audit(tx, ticket.id, null, 'routed', {
           group: { from: null, to: group.name },
@@ -176,9 +183,17 @@ export class TicketsService {
           categoryName: categories.name,
           createdAt: tickets.createdAt,
           updatedAt: tickets.updatedAt,
+          resolutionSla: {
+            dueAt: ticketSlas.dueAt,
+            warnAt: ticketSlas.warnAt,
+            pausedAt: ticketSlas.pausedAt,
+            stoppedAt: ticketSlas.stoppedAt,
+            breachedAt: ticketSlas.breachedAt,
+          },
         })
         .from(tickets)
         .innerJoin(requester, eq(requester.id, tickets.requesterId))
+        .leftJoin(ticketSlas, and(eq(ticketSlas.ticketId, tickets.id), eq(ticketSlas.kind, 'resolution')))
         .leftJoin(assignee, eq(assignee.id, tickets.assigneeId))
         .leftJoin(groups, eq(groups.id, tickets.assignedGroupId))
         .leftJoin(categories, eq(categories.id, tickets.categoryId))
@@ -188,7 +203,17 @@ export class TicketsService {
         .offset((query.page - 1) * query.pageSize),
       this.db.select({ total: count() }).from(tickets).where(where),
     ]);
-    return { items, total, page: query.page, pageSize: query.pageSize };
+    const now = new Date();
+    return {
+      items: items.map(({ resolutionSla: s, ...item }) => ({
+        ...item,
+        // The list shows the resolution clock: when it's due and how it stands.
+        sla: s?.dueAt ? { dueAt: s.dueAt, state: slaState({ ...s, dueAt: s.dueAt }, now) } : null,
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
   /** By id or by number (INC0001001). 404 when missing or not visible, so numbers can't be probed. */
@@ -228,6 +253,7 @@ export class TicketsService {
       ...related,
       allowedTransitions: availableTransitions(user, ticket),
       canEdit: await this.authorizationService.can(TicketPolicy, 'update', user, ticket),
+      slas: await this.slaService.forTicket(ticket.id),
     };
   }
 
@@ -273,6 +299,7 @@ export class TicketsService {
       if (set.assigneeId) {
         await this.audit(tx, ticket.id, user.id, 'updated', { assignee: { from: null, to: user.name } });
       }
+      await this.moveClocks(tx, ticket, to, set, now);
       await this.audit(tx, ticket.id, user.id, 'status_changed', {
         status: { from: ticket.status, to },
         ...(text && check.rule.requires && { [check.rule.requires]: { from: null, to: text } }),
@@ -348,12 +375,28 @@ export class TicketsService {
         .where(and(eq(tickets.id, ticket.id), eq(tickets.status, ticket.status)))
         .returning({ id: tickets.id });
       if (!updated.length) throw new ConflictException('The ticket changed meanwhile; reload and try again');
+      if (set.priority) await this.slaService.reprioritise(tx, { id: ticket.id, priority: set.priority, type: ticket.type }, new Date());
       await this.audit(tx, ticket.id, user.id, 'updated', changes);
       if (assignedNow) {
         await this.audit(tx, ticket.id, user.id, 'status_changed', { status: { from: 'new', to: 'assigned' } });
       }
     });
     return this.findOne(user, ticket.id);
+  }
+
+  /** SLA clocks follow the status: see docs/requirements.md. */
+  private async moveClocks(tx: Pick<Db, 'select' | 'insert' | 'update'>, ticket: TicketRow, to: TicketStatus, set: Partial<TicketRow>, now: Date) {
+    if (set.firstRespondedAt && !ticket.firstRespondedAt) await this.slaService.stopResponse(tx, ticket.id, now);
+    if (to === 'on_hold') await this.slaService.pauseResolution(tx, ticket.id, now);
+    if (to === 'resolved') {
+      // Resolving answers the requester, and waits for them: the resolution clock pauses until they close or reopen.
+      await this.slaService.stopResponse(tx, ticket.id, now);
+      await this.slaService.pauseResolution(tx, ticket.id, now);
+    }
+    if (to === 'in_progress' && (ticket.status === 'on_hold' || ticket.status === 'resolved')) {
+      await this.slaService.resumeResolution(tx, ticket.id, now);
+    }
+    if (to === 'closed' || to === 'rejected') await this.slaService.stopAll(tx, ticket.id, now);
   }
 
   /** The ticket's audit trail, oldest first. */

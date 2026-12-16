@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { RoutingModule } from '../routing/routing.module.js';
+import { SlaModule } from '../sla/sla.module.js';
 import { ApprovalsController } from './approvals.controller.js';
 import { ApprovalsService } from './approvals.service.js';
 import { CommentsController } from './comments.controller.js';
@@ -10,7 +11,7 @@ import { TicketsController } from './tickets.controller.js';
 import { TicketsService } from './tickets.service.js';
 
 @Module({
-  imports: [RoutingModule, CatalogModule],
+  imports: [RoutingModule, CatalogModule, SlaModule],
   controllers: [TicketsController, CommentsController, ApprovalsController],
   providers: [TicketsService, CommentsService, ApprovalsService, TicketPolicy],
 })

@@ -5,6 +5,7 @@ import { StorageDisk, type StoredUpload } from '@nestjs/storage';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../database/db.js';
 import { attachments, ticketComments, tickets, users } from '../database/schema.js';
+import { SlaService } from '../sla/sla.service.js';
 import { isStaff, type User } from '../users/user.js';
 import { INLINE_TYPES } from './attachment-rules.js';
 import type { CreateCommentDto } from './comments.schemas.js';
@@ -30,6 +31,7 @@ export class CommentsService {
     private readonly authorizationService: AuthorizationService,
     private readonly ticketsService: TicketsService,
     private readonly disk: StorageDisk,
+    private readonly slaService: SlaService,
   ) {}
 
   /**
@@ -62,10 +64,13 @@ export class CommentsService {
         }
         // The desk's first public reply is the first response (measured by SLAs, ITSM-10).
         if (!input.internal && isStaff(user) && !ticket.firstRespondedAt) {
-          await tx
+          const now = new Date();
+          const first = await tx
             .update(tickets)
-            .set({ firstRespondedAt: new Date() })
-            .where(and(eq(tickets.id, ticket.id), isNull(tickets.firstRespondedAt)));
+            .set({ firstRespondedAt: now })
+            .where(and(eq(tickets.id, ticket.id), isNull(tickets.firstRespondedAt)))
+            .returning({ id: tickets.id });
+          if (first.length) await this.slaService.stopResponse(tx, ticket.id, now);
         }
         return comment.id;
       });

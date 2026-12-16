@@ -59,6 +59,37 @@ export interface TicketListItem {
   categoryName: string | null
   createdAt: string
   updatedAt: string
+  /** The resolution clock; null when none runs (awaiting approval, or no SLA policy). */
+  sla: { dueAt: string; state: SlaState } | null
+}
+
+export type SlaState = 'on_track' | 'at_risk' | 'breached' | 'paused' | 'met'
+export interface Sla {
+  kind: 'response' | 'resolution'
+  state: SlaState
+  targetMinutes: number
+  /** Counted in working hours (Mon–Fri 9–18 IST) rather than around the clock. */
+  businessHours: boolean
+  startedAt: string
+  dueAt: string
+  pausedAt: string | null
+  stoppedAt: string | null
+  /** Working minutes to go; negative once overdue, null once stopped. */
+  minutesLeft: number | null
+}
+export const SLA_LABEL: Record<SlaState, string> = {
+  on_track: 'On track',
+  at_risk: 'At risk',
+  breached: 'Breached',
+  paused: 'Paused',
+  met: 'Met',
+}
+
+/** 95 -> '1h 35m'. Working time stays in hours: a working day isn't 24 of them. */
+export function formatMinutes(minutes: number) {
+  const m = Math.round(Math.abs(minutes))
+  const h = Math.floor(m / 60)
+  return h ? (m % 60 ? `${h}h ${m % 60}m` : `${h}h`) : `${m}m`
 }
 
 export interface Page<T> {
@@ -98,6 +129,7 @@ export interface Ticket {
   catalogItem: (Ref & { formFields: CatalogField[] }) | null
   allowedTransitions: { to: TicketStatus; requires?: NoteKind }[]
   canEdit: boolean
+  slas: Sla[]
 }
 
 export type NoteKind = 'reason' | 'resolution' | 'comment'

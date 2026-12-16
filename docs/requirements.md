@@ -43,7 +43,7 @@ A user can hold several roles (e.g. Agent + Approver).
 
 - P1/P2 run on 24×7 clock time. P3/P4 run on the business calendar.
 - **Business calendar:** Mon–Fri 09:00–18:00, Asia/Kolkata (IST). 1 business day = 9 business hours. Holidays are entered as data.
-- Resolution SLA pauses while the ticket is **On hold**.
+- Resolution SLA pauses while the ticket is **On hold**, and while it is **Resolved** awaiting the requester (a reopen resumes it with the time left).
 - Escalation: notify the assignment group's manager at 80% of target and on breach.
 
 ## Status workflows

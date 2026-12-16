@@ -20,7 +20,12 @@ export default defineConfig({
     root: './',
     include: ['**/*.e2e-spec.ts'],
     globalSetup: ['./test/global-setup.ts'],
-    env: { DATABASE_URL: process.env.DATABASE_URL },
+    // Tests run SLA sweeps themselves, and use their own queue keys so the
+    // dev server's worker and theirs never pick up each other's jobs.
+    env: { DATABASE_URL: process.env.DATABASE_URL, SLA_SWEEP: 'off', QUEUE_PREFIX: 'flowdesk-test' },
+    // One file at a time: SLA tests sweep with a clock days ahead, which would
+    // close or breach other files' tickets if they ran alongside.
+    fileParallelism: false,
     testTimeout: 30_000,
     hookTimeout: 60_000,
   },

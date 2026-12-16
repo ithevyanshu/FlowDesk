@@ -5,12 +5,14 @@ import {
   ApiError,
   ATTACHMENT_ACCEPT,
   formatDate,
+  formatMinutes,
   formatSize,
   isStaff,
   isStaffRoles,
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS,
   PRIORITY_LABEL,
+  SLA_LABEL,
   STATUS_LABEL,
   TYPE_LABEL,
   type Activity,
@@ -20,6 +22,7 @@ import {
   type Group,
   type NoteKind,
   type Priority,
+  type Sla,
   type Ticket,
   type TicketStatus,
   type User,
@@ -132,6 +135,7 @@ export default function TicketDetail({ user }: { user: User }) {
         </article>
 
         <aside>
+          {ticket.slas.length > 0 && <SlaPanel slas={ticket.slas} />}
           {ticket.canEdit ? (
             <EditPanel key={ticket.updatedAt} ticket={ticket} onChanged={reload} />
           ) : (
@@ -288,7 +292,8 @@ function EditPanel({ ticket, onChanged }: { ticket: Ticket; onChanged: () => voi
       </label>
       <label>
         Category
-        <select name="categoryId" defaultValue={ticket.category?.id ?? ''}>
+        {/* Keyed on the options: a default set before they load would select the first one. */}
+        <select name="categoryId" key={categories.length} defaultValue={ticket.category?.id ?? ''}>
           {!ticket.category && <option value="">Not set</option>}
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
@@ -345,6 +350,11 @@ function describe(a: Activity): string {
   if (a.action === 'auto_approved') return 'approved the request automatically: the item has no approver'
   if (a.action === 'approved' || a.action === 'rejected')
     return `${a.action} step ${String(c.step?.to)}${c.comment ? `: “${String(c.comment.to)}”` : ''}`
+  if (a.action === 'sla_warning' || a.action === 'sla_breached') {
+    const clock = c.sla?.to === 'response' ? 'first response' : 'resolution'
+    const what = a.action === 'sla_warning' ? `flagged the ${clock} target as at risk` : `recorded a breach of the ${clock} target`
+    return `${what}${c.escalatedTo ? `, and escalated to ${String(c.escalatedTo.to)}` : ''}`
+  }
   if (a.action === 'status_changed' && c.status) {
     const to = STATUS_LABEL[c.status.to as TicketStatus]
     // A reopen's comment appears in the conversation itself.
@@ -364,6 +374,39 @@ function Fact({ label, value }: { label: string; value?: string | null }) {
       <dd>{value ?? <span className="muted">—</span>}</dd>
     </div>
   )
+}
+
+const CLOCK_LABEL: Record<Sla['kind'], string> = { response: 'First response', resolution: 'Resolution' }
+
+/** Where each SLA clock stands: what's left, or how it ended. */
+function SlaPanel({ slas }: { slas: Sla[] }) {
+  return (
+    <section className="sla" aria-labelledby="sla-title">
+      <h2 id="sla-title">Service level</h2>
+      <ul>
+        {slas.map((s) => (
+          <li key={s.kind} className={s.state}>
+            <span className="sla-kind">{CLOCK_LABEL[s.kind]}</span>
+            <span className="sla-state">{SLA_LABEL[s.state]}</span>
+            <span className="sla-detail">{slaDetail(s)}</span>
+          </li>
+        ))}
+      </ul>
+      {slas.some((s) => s.businessHours) && <p className="muted small">Counted in working hours, Mon–Fri 9:00–18:00 IST.</p>}
+    </section>
+  )
+}
+
+function slaDetail(s: Sla) {
+  const target = formatMinutes(s.targetMinutes)
+  if (s.stoppedAt) {
+    const late = new Date(s.stoppedAt) > new Date(s.dueAt)
+    return `${late ? 'Missed' : 'Within'} the ${target} target`
+  }
+  const left = s.minutesLeft ?? 0
+  if (left < 0) return `Overdue by ${formatMinutes(left)} (was due ${formatDate(s.dueAt)})`
+  if (s.pausedAt) return `${formatMinutes(left)} left when work resumes`
+  return `${formatMinutes(left)} left, due ${formatDate(s.dueAt)}`
 }
 
 const STOPS: TicketStatus[] = ['new', 'assigned', 'in_progress', 'resolved', 'closed']
