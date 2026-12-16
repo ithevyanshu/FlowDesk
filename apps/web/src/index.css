@@ -619,6 +619,11 @@ a.ask .ask-title { color: var(--accent-ink); }
   background: var(--raised); color: var(--muted); border: 1px solid var(--line);
 }
 .widget-remove:hover { filter: none; color: var(--error); }
+.widget-edit {
+  position: absolute; top: 6px; right: 34px; z-index: 2; width: 24px; height: 24px; padding: 0; border-radius: 6px;
+  background: var(--raised); color: var(--muted); border: 1px solid var(--line);
+}
+.widget-edit:hover { filter: none; color: var(--text); }
 
 /* custom widgets: the builder dialog and the filter note */
 .custom-note { margin: 12px 0 0; font-size: 13px; }

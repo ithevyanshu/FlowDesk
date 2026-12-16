@@ -72,18 +72,21 @@ function place(order: string[], sizes: Map<string, { w: number; h: number }>): P
  */
 /**
  * Lays out the widgets. The layout can only be changed in edit mode, where each widget also gets
- * a remove button (when `onRemove` is given).
+ * a remove button (when `onRemove` is given) and, where `onEdit` returns a handler, an edit button.
  */
 export function WidgetGrid({
   widgets,
   storageKey,
   editing = false,
   onRemove,
+  onEdit,
 }: {
   widgets: Widget[]
   storageKey: string
   editing?: boolean
   onRemove?: (id: string) => void
+  /** The handler that edits this widget, if it can be edited. */
+  onEdit?: (id: string) => (() => void) | undefined
 }) {
   const [saved, setSaved] = useState<Layout | null>(() => loadLayout(storageKey))
   const [measured, setMeasured] = useState<Record<string, number>>({})
@@ -306,6 +309,13 @@ export function WidgetGrid({
                   {[2, 8, 14].flatMap((cx) => [2, 6].map((cy) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="1.25" fill="currentColor" />))}
                 </svg>
               </button>
+              {onEdit?.(id) && (
+                <button className="widget-edit" aria-label={`Edit ${w.title}`} title="Edit this widget" onClick={onEdit(id)}>
+                  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                    <path d="M8 1.5l2.5 2.5L4 10.5H1.5V8z" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" fill="none" />
+                  </svg>
+                </button>
+              )}
               {onRemove && (
                 <button className="widget-remove" aria-label={`Remove ${w.title}`} title="Remove from this dashboard" onClick={() => onRemove(id)}>
                   <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">

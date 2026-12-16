@@ -173,7 +173,8 @@ export default function Dashboard({ user }: { user: User }) {
   }
   const board = boards.list.find((d) => d.id === boards.active) ?? boards.list[0]
   const [customs, setCustoms] = useState<CustomWidgetDef[]>(() => loadCustomWidgets(user.id))
-  const [building, setBuilding] = useState(false)
+  // true for a new widget, or the widget being changed
+  const [building, setBuilding] = useState<boolean | CustomWidgetDef>(false)
   const builtIn = data ? widgets(data) : []
   const custom: Widget[] = data
     ? customs.map((def) => ({ id: def.id, title: def.title, defaultW: def.kind === 'number' ? 15 : 30, minW: 10, content: <CustomWidgetView def={def} dates={data.dates} /> }))
@@ -204,12 +205,15 @@ export default function Dashboard({ user }: { user: User }) {
           />
           {building && (
             <WidgetBuilder
+              key={building === true ? 'new' : building.id}
+              initial={building === true ? undefined : building}
               onClose={() => setBuilding(false)}
               onSave={(def) => {
-                const next = [...customs, def]
+                const changing = customs.some((c) => c.id === def.id)
+                const next = changing ? customs.map((c) => (c.id === def.id ? def : c)) : [...customs, def]
                 setCustoms(next)
                 saveCustomWidgets(user.id, next)
-                setBoardWidgets([...shown.map((w) => w.id), def.id])
+                if (!changing) setBoardWidgets([...shown.map((w) => w.id), def.id])
                 setBuilding(false)
               }}
             />
@@ -262,6 +266,10 @@ export default function Dashboard({ user }: { user: User }) {
           widgets={shown}
           editing={editing}
           onRemove={(id) => setBoardWidgets(shown.filter((w) => w.id !== id).map((w) => w.id))}
+          onEdit={(id) => {
+            const def = customs.find((c) => c.id === id)
+            return def ? () => setBuilding(def) : undefined
+          }}
         />
       )}
       {data && !shown.length && (
