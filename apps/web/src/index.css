@@ -1,0 +1,17 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #1c2430;
+  background: #f4f6f8;
+}
+body { margin: 0; }
+.center { min-height: 100vh; display: grid; place-items: center; }
+.card { background: #fff; padding: 2rem; border-radius: 8px; width: min(360px, 90vw); display: grid; gap: 1rem; box-shadow: 0 1px 3px rgb(0 0 0 / 0.1); }
+.card h1 { font-size: 1.25rem; margin: 0; }
+label { display: grid; gap: 0.35rem; font-size: 0.9rem; }
+input { font: inherit; padding: 0.55rem 0.65rem; border: 1px solid #c5ccd5; border-radius: 6px; }
+button { font: inherit; padding: 0.55rem 0.9rem; border: 0; border-radius: 6px; background: #1f5fbf; color: #fff; cursor: pointer; }
+button:disabled { opacity: 0.6; }
+.error { color: #b3261e; margin: 0; }
+.shell header { display: flex; gap: 1rem; align-items: center; padding: 0.75rem 1.25rem; background: #fff; border-bottom: 1px solid #dde2e8; }
+.shell header span { margin-left: auto; color: #556; }
+.shell p { padding: 1.25rem; }

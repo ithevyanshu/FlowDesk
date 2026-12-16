@@ -1,0 +1,358 @@
+// ITSM data model (ITSM-2). drizzle-kit generates the migrations from this file.
+// Authentication state for @nestjs/authentication lives in ./auth-schema.ts.
+import {
+  bigserial,
+  boolean,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgSequence,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+export * from './auth-schema.js';
+
+const at = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+const createdAt = () => at('created_at').notNull().defaultNow();
+const updatedAt = () =>
+  at('updated_at')
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+// ---------------------------------------------------------------- enums
+
+export const ROLES = ['requester', 'agent', 'approver', 'manager', 'admin'] as const;
+export type Role = (typeof ROLES)[number];
+export const roleEnum = pgEnum('role', ROLES);
+
+export const TICKET_TYPES = ['incident', 'service_request'] as const;
+export type TicketType = (typeof TICKET_TYPES)[number];
+export const ticketTypeEnum = pgEnum('ticket_type', TICKET_TYPES);
+
+export const TICKET_STATUSES = [
+  'new',
+  'pending_approval',
+  'assigned',
+  'in_progress',
+  'on_hold',
+  'resolved',
+  'closed',
+  'rejected',
+] as const;
+export type TicketStatus = (typeof TICKET_STATUSES)[number];
+export const ticketStatusEnum = pgEnum('ticket_status', TICKET_STATUSES);
+
+export const PRIORITIES = ['P1', 'P2', 'P3', 'P4'] as const;
+export type Priority = (typeof PRIORITIES)[number];
+export const priorityEnum = pgEnum('priority', PRIORITIES);
+
+export const approvalStateEnum = pgEnum('approval_state', ['pending', 'approved', 'rejected']);
+export const slaKindEnum = pgEnum('sla_kind', ['response', 'resolution']);
+export const kbStatusEnum = pgEnum('kb_status', ['draft', 'published', 'archived']);
+
+// ---------------------------------------------------------------- people
+
+export const users = pgTable('users', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  email: text('email').notNull().unique(), // stored normalized (trim, NFC, lower case)
+  name: text('name').notNull(),
+  /** Null for accounts that only sign in through SSO. */
+  passwordHash: text('password_hash'),
+  emailVerified: boolean('email_verified').notNull().default(false),
+  roles: roleEnum('roles').array().notNull().default(['requester']),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/**
+ * Links a user to an external identity provider (OIDC: Entra ID, Google, Okta...).
+ * Empty in v1; SSO sign-in adds rows here without changing `users`.
+ */
+export const userIdentities = pgTable(
+  'user_identities',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(), // e.g. 'entra', 'google'
+    subject: text('subject').notNull(), // the provider's stable user id (`sub`)
+    email: text('email'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('user_identities_provider_subject_uq').on(t.provider, t.subject), index().on(t.userId)],
+);
+
+export const groups = pgTable('groups', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull().unique(),
+  description: text('description'),
+  email: text('email'),
+  managerId: uuid('manager_id').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const groupMembers = pgTable(
+  'group_members',
+  {
+    groupId: uuid('group_id')
+      .notNull()
+      .references(() => groups.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.groupId, t.userId] }), index().on(t.userId)],
+);
+
+// ---------------------------------------------------------------- configuration
+
+export const categories = pgTable('categories', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull().unique(),
+  description: text('description'),
+  /** Auto-routing target for New -> Assigned. */
+  defaultGroupId: uuid('default_group_id').references(() => groups.id, { onDelete: 'set null' }),
+  active: boolean('active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+});
+
+export interface WorkingHours {
+  /** 0 = Sunday ... 6 = Saturday. */
+  day: number;
+  /** 'HH:mm' in the calendar's time zone. */
+  start: string;
+  end: string;
+}
+
+export const businessCalendars = pgTable('business_calendars', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull().unique(),
+  timeZone: text('time_zone').notNull(), // IANA, e.g. 'Asia/Kolkata'
+  workingHours: jsonb('working_hours').$type<WorkingHours[]>().notNull(),
+});
+
+export const holidays = pgTable(
+  'holidays',
+  {
+    calendarId: uuid('calendar_id')
+      .notNull()
+      .references(() => businessCalendars.id, { onDelete: 'cascade' }),
+    date: date('date').notNull(),
+    name: text('name').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.calendarId, t.date] })],
+);
+
+export const slaPolicies = pgTable(
+  'sla_policies',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    priority: priorityEnum('priority').notNull(),
+    /** Null applies to both ticket types. */
+    ticketType: ticketTypeEnum('ticket_type'),
+    responseMinutes: integer('response_minutes').notNull(),
+    resolutionMinutes: integer('resolution_minutes').notNull(),
+    /** Null means 24x7 wall-clock time. */
+    calendarId: uuid('calendar_id').references(() => businessCalendars.id),
+    /** Percentage of the target at which to warn (escalate). */
+    warnAtPercent: integer('warn_at_percent').notNull().default(80),
+    active: boolean('active').notNull().default(true),
+  },
+  (t) => [uniqueIndex('sla_policies_priority_type_uq').on(t.priority, t.ticketType)],
+);
+
+export interface CatalogField {
+  key: string;
+  label: string;
+  type: 'text' | 'textarea' | 'number' | 'select' | 'date' | 'checkbox';
+  required?: boolean;
+  options?: string[];
+}
+
+export const catalogItems = pgTable('catalog_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull().unique(),
+  description: text('description'),
+  categoryId: uuid('category_id').references(() => categories.id, { onDelete: 'set null' }),
+  fulfilmentGroupId: uuid('fulfilment_group_id').references(() => groups.id, { onDelete: 'set null' }),
+  defaultPriority: priorityEnum('default_priority').notNull().default('P3'),
+  requiresApproval: boolean('requires_approval').notNull().default(false),
+  /** Who approves: a named user, else the requester's manager group (resolved in ITSM-9). */
+  approverId: uuid('approver_id').references(() => users.id, { onDelete: 'set null' }),
+  formFields: jsonb('form_fields').$type<CatalogField[]>().notNull().default([]),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+// ---------------------------------------------------------------- tickets
+
+/** Feeds human-readable numbers: INC0001001, REQ0001002. */
+export const ticketNumberSeq = pgSequence('ticket_number_seq', { startWith: 1001 });
+
+export const tickets = pgTable(
+  'tickets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    number: text('number').notNull().unique(),
+    type: ticketTypeEnum('type').notNull(),
+    status: ticketStatusEnum('status').notNull().default('new'),
+    priority: priorityEnum('priority').notNull(),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    requesterId: uuid('requester_id')
+      .notNull()
+      .references(() => users.id),
+    createdById: uuid('created_by_id')
+      .notNull()
+      .references(() => users.id),
+    categoryId: uuid('category_id').references(() => categories.id),
+    catalogItemId: uuid('catalog_item_id').references(() => catalogItems.id),
+    formData: jsonb('form_data').$type<Record<string, unknown>>(),
+    assignedGroupId: uuid('assigned_group_id').references(() => groups.id),
+    assigneeId: uuid('assignee_id').references(() => users.id),
+    onHoldReason: text('on_hold_reason'),
+    resolutionNote: text('resolution_note'),
+    rejectionReason: text('rejection_reason'),
+    firstRespondedAt: at('first_responded_at'),
+    resolvedAt: at('resolved_at'),
+    closedAt: at('closed_at'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index().on(t.status),
+    index().on(t.requesterId),
+    index().on(t.assignedGroupId, t.status),
+    index().on(t.assigneeId, t.status),
+    index().on(t.createdAt),
+  ],
+);
+
+export const ticketComments = pgTable(
+  'ticket_comments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ticketId: uuid('ticket_id')
+      .notNull()
+      .references(() => tickets.id, { onDelete: 'cascade' }),
+    authorId: uuid('author_id')
+      .notNull()
+      .references(() => users.id),
+    body: text('body').notNull(),
+    /** Work notes are visible to agents only. */
+    internal: boolean('internal').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.ticketId, t.createdAt)],
+);
+
+export const attachments = pgTable(
+  'attachments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ticketId: uuid('ticket_id')
+      .notNull()
+      .references(() => tickets.id, { onDelete: 'cascade' }),
+    commentId: uuid('comment_id').references(() => ticketComments.id, { onDelete: 'set null' }),
+    fileName: text('file_name').notNull(),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    storageKey: text('storage_key').notNull(),
+    uploadedById: uuid('uploaded_by_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.ticketId)],
+);
+
+export const approvals = pgTable(
+  'approvals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ticketId: uuid('ticket_id')
+      .notNull()
+      .references(() => tickets.id, { onDelete: 'cascade' }),
+    approverId: uuid('approver_id')
+      .notNull()
+      .references(() => users.id),
+    state: approvalStateEnum('state').notNull().default('pending'),
+    comment: text('comment'),
+    decidedAt: at('decided_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.ticketId), index().on(t.approverId, t.state)],
+);
+
+/** One response clock and one resolution clock per ticket. */
+export const ticketSlas = pgTable(
+  'ticket_slas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ticketId: uuid('ticket_id')
+      .notNull()
+      .references(() => tickets.id, { onDelete: 'cascade' }),
+    kind: slaKindEnum('kind').notNull(),
+    policyId: uuid('policy_id')
+      .notNull()
+      .references(() => slaPolicies.id),
+    targetMinutes: integer('target_minutes').notNull(),
+    calendarId: uuid('calendar_id').references(() => businessCalendars.id),
+    startedAt: at('started_at').notNull(),
+    dueAt: at('due_at').notNull(),
+    /** Set while paused (On hold); resuming pushes dueAt out by the paused time. */
+    pausedAt: at('paused_at'),
+    stoppedAt: at('stopped_at'),
+    warnedAt: at('warned_at'),
+    breachedAt: at('breached_at'),
+  },
+  (t) => [uniqueIndex('ticket_slas_ticket_kind_uq').on(t.ticketId, t.kind), index().on(t.dueAt)],
+);
+
+export const auditLog = pgTable(
+  'audit_log',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    entityType: text('entity_type').notNull(), // 'ticket', 'user', 'catalog_item', ...
+    entityId: uuid('entity_id').notNull(),
+    /** Null for system actions (auto-routing, auto-close, SLA breach). */
+    actorId: uuid('actor_id').references(() => users.id),
+    action: text('action').notNull(), // 'created', 'status_changed', 'assigned', ...
+    changes: jsonb('changes').$type<Record<string, { from: unknown; to: unknown }>>(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.entityType, t.entityId, t.createdAt)],
+);
+
+// ---------------------------------------------------------------- knowledge base
+
+export const kbArticles = pgTable(
+  'kb_articles',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    title: text('title').notNull(),
+    slug: text('slug').notNull().unique(),
+    body: text('body').notNull(),
+    categoryId: uuid('category_id').references(() => categories.id, { onDelete: 'set null' }),
+    status: kbStatusEnum('status').notNull().default('draft'),
+    authorId: uuid('author_id')
+      .notNull()
+      .references(() => users.id),
+    publishedAt: at('published_at'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.status)],
+);

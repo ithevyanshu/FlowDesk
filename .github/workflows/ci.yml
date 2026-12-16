@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: itsm
+          POSTGRES_PASSWORD: itsm_dev_password
+          POSTGRES_DB: itsm
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U itsm" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://itsm:itsm_dev_password@localhost:5432/itsm
+      SEED_ADMIN_EMAIL: admin@itsm.local
+      SEED_ADMIN_PASSWORD: ci-only-admin-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: cp apps/api/.env.example apps/api/.env
+      - run: pnpm lint
+      - run: pnpm build
+      - run: pnpm --filter api test
+      - run: pnpm --filter api db:migrate
+      - run: pnpm --filter api db:seed
+      - run: pnpm --filter api test:e2e

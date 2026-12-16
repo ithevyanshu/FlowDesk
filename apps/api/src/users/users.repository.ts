@@ -1,0 +1,75 @@
+import { Injectable } from '@nestjs/common';
+import { InjectDrizzle } from '@nestjs/drizzle';
+import { asc, eq } from 'drizzle-orm';
+import type { Db } from '../database/db.js';
+import { users } from '../database/schema.js';
+import { normalizeEmail } from './normalize-email.js';
+import type { Role, User } from './user.js';
+
+type UserRow = typeof users.$inferSelect;
+
+/** Only `User` objects leave this class: password hashes stay inside. */
+@Injectable()
+export class UsersRepository {
+  constructor(@InjectDrizzle() private readonly db: Db) {}
+
+  async create(input: {
+    email: string;
+    name: string;
+    roles?: Role[];
+    passwordHash?: string | null;
+    emailVerified?: boolean;
+  }): Promise<User> {
+    const [row] = await this.db
+      .insert(users)
+      .values({
+        email: normalizeEmail(input.email),
+        name: input.name.trim(),
+        roles: input.roles ?? ['requester'],
+        passwordHash: input.passwordHash ?? null,
+        emailVerified: input.emailVerified ?? false,
+      })
+      .returning();
+    return toUser(row);
+  }
+
+  /** Active users only: a deactivated user loses access on their next request. */
+  async findById(id: string): Promise<User | null> {
+    const [row] = await this.db.select().from(users).where(eq(users.id, id));
+    return row?.active ? toUser(row) : null;
+  }
+
+  async findByEmail(email: string): Promise<User | null> {
+    const [row] = await this.db.select().from(users).where(eq(users.email, normalizeEmail(email)));
+    return row ? toUser(row) : null;
+  }
+
+  /** For password sign-in only. Inactive users get no hash, so they cannot sign in. */
+  async findCredentials(email: string): Promise<{ user: User; passwordHash: string | null } | null> {
+    const [row] = await this.db.select().from(users).where(eq(users.email, normalizeEmail(email)));
+    if (!row) return null;
+    return { user: toUser(row), passwordHash: row.active ? row.passwordHash : null };
+  }
+
+  async list(): Promise<(User & { active: boolean })[]> {
+    const rows = await this.db.select().from(users).orderBy(asc(users.name));
+    return rows.map((row) => ({ ...toUser(row), active: row.active }));
+  }
+
+  async update(id: string, changes: { name?: string; roles?: Role[]; active?: boolean }): Promise<User | null> {
+    const [row] = await this.db.update(users).set(changes).where(eq(users.id, id)).returning();
+    return row ? toUser(row) : null;
+  }
+
+  async updatePasswordHash(id: string, passwordHash: string): Promise<void> {
+    await this.db.update(users).set({ passwordHash }).where(eq(users.id, id));
+  }
+}
+
+const toUser = ({ id, email, name, emailVerified, roles }: UserRow): User => ({
+  id,
+  email,
+  name,
+  emailVerified,
+  roles: [...roles],
+});
