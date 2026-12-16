@@ -1,6 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { WidgetGrid, type Widget } from '../WidgetGrid'
+import { DashboardPicker } from '../DashboardPicker'
+import { layoutKey, loadCustomWidgets, loadDashboards, saveCustomWidgets, saveDashboards, type Dashboards } from '../dashboards'
+import { CustomWidgetView, WidgetBuilder, type CustomWidgetDef } from '../CustomWidget'
+import { Pencil } from 'lucide-react'
 import {
   api,
   formatDate,
@@ -153,16 +157,69 @@ export default function Dashboard({ user }: { user: User }) {
   }, [staff, user.roles, datesKey])
 
 
+  // Saved dashboards: which widgets each shows. The layout can only change in edit mode.
+  const [boards, setBoards] = useState<Dashboards>(() => loadDashboards(user.id, 'Service desk'))
+  const [editing, setEditing] = useState(false)
+  const updateBoards = (next: Dashboards) => {
+    setBoards(next)
+    saveDashboards(user.id, next)
+  }
+  const board = boards.list.find((d) => d.id === boards.active) ?? boards.list[0]
+  const [customs, setCustoms] = useState<CustomWidgetDef[]>(() => loadCustomWidgets(user.id))
+  const [building, setBuilding] = useState(false)
+  const builtIn = data ? widgets(data) : []
+  const custom: Widget[] = data
+    ? customs.map((def) => ({ id: def.id, title: def.title, defaultW: def.kind === 'number' ? 15 : 30, minW: 10, content: <CustomWidgetView def={def} dates={data.dates} /> }))
+    : []
+  const all = [...builtIn, ...custom]
+  // A dashboard that never chose its widgets shows every built-in one; made widgets are added by hand.
+  const shown = board.widgets ? board.widgets.map((id) => all.find((w) => w.id === id)).filter((w): w is Widget => !!w) : builtIn
+  const setBoardWidgets = (ids: string[]) => updateBoards({ ...boards, list: boards.list.map((d) => (d.id === board.id ? { ...d, widgets: ids } : d)) })
+
   return (
     <section className="dashboard">
       <div className="toolbar">
         <div>
-          <h1>Service desk</h1>
+          <DashboardPicker
+            dashboards={boards}
+            onChange={updateBoards}
+            editing={editing}
+            setEditing={setEditing}
+            available={all.filter((w) => !shown.includes(w)).map((w) => ({ id: w.id, title: w.title }))}
+            onAdd={(id) => setBoardWidgets([...shown.map((w) => w.id), id])}
+            customIds={customs.map((c) => c.id)}
+            onCreate={() => setBuilding(true)}
+            onDeleteWidget={(id) => {
+              const next = customs.filter((c) => c.id !== id)
+              setCustoms(next)
+              saveCustomWidgets(user.id, next)
+            }}
+          />
+          {building && (
+            <WidgetBuilder
+              onClose={() => setBuilding(false)}
+              onSave={(def) => {
+                const next = [...customs, def]
+                setCustoms(next)
+                saveCustomWidgets(user.id, next)
+                setBoardWidgets([...shown.map((w) => w.id), def.id])
+                setBuilding(false)
+              }}
+            />
+          )}
           <p className="muted dash-date">{today}</p>
         </div>
-        <Link className="button" to="/tickets/new">
-          New ticket
-        </Link>
+        {!editing && (
+          <div className="dash-actions">
+            <button className="secondary" onClick={() => setEditing(true)}>
+              <Pencil size={16} strokeWidth={1.5} />
+              Edit
+            </button>
+            <Link className="button" to="/tickets/new">
+              New ticket
+            </Link>
+          </div>
+        )}
       </div>
 
       <div className="range-bar">
@@ -191,7 +248,27 @@ export default function Dashboard({ user }: { user: User }) {
       {error && <p className="error">{error}</p>}
       {!data && !error && <p className="muted">Loading…</p>}
 
-      {data && <WidgetGrid storageKey={`flowdesk.dashboard.${user.id}`} widgets={widgets(data)} />}
+      {data && shown.length > 0 && (
+        <WidgetGrid
+          key={board.id}
+          storageKey={layoutKey(user.id, board.id)}
+          widgets={shown}
+          editing={editing}
+          onRemove={(id) => setBoardWidgets(shown.filter((w) => w.id !== id).map((w) => w.id))}
+        />
+      )}
+      {data && !shown.length && (
+        <div className="panel dash-empty">
+          <p>This dashboard has no widgets yet</p>
+          {editing ? (
+            <p className="muted">Use Add widget above to put figures and charts on it</p>
+          ) : (
+            <button className="secondary" onClick={() => setEditing(true)}>
+              Add widgets
+            </button>
+          )}
+        </div>
+      )}
     </section>
   )
 }

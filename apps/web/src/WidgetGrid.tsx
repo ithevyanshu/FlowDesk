@@ -70,7 +70,21 @@ function place(order: string[], sizes: Map<string, { w: number; h: number }>): P
  * anywhere, up, down or sideways, and drag its corner to resize; near a neighbour's size or edge
  * the resize snaps to match. Both work from the keyboard too. The layout is saved under `storageKey`.
  */
-export function WidgetGrid({ widgets, storageKey }: { widgets: Widget[]; storageKey: string }) {
+/**
+ * Lays out the widgets. The layout can only be changed in edit mode, where each widget also gets
+ * a remove button (when `onRemove` is given).
+ */
+export function WidgetGrid({
+  widgets,
+  storageKey,
+  editing = false,
+  onRemove,
+}: {
+  widgets: Widget[]
+  storageKey: string
+  editing?: boolean
+  onRemove?: (id: string) => void
+}) {
   const [saved, setSaved] = useState<Layout | null>(() => loadLayout(storageKey))
   const [measured, setMeasured] = useState<Record<string, number>>({})
   const [drag, setDrag] = useState<{ id: string; order: string[] } | null>(null)
@@ -241,7 +255,7 @@ export function WidgetGrid({ widgets, storageKey }: { widgets: Widget[]; storage
 
   return (
     <>
-      <div className={`widget-grid${drag ? ' is-dragging' : ''}${resizing ? ' is-resizing' : ''}`} ref={grid}>
+      <div className={`widget-grid${editing ? ' editing' : ''}${drag ? ' is-dragging' : ''}${resizing ? ' is-resizing' : ''}`} ref={grid}>
         {/* Rendered in a fixed order so React keeps each widget's element while its place changes. */}
         {ids.map((id) => {
           const p = at.get(id)!
@@ -255,21 +269,12 @@ export function WidgetGrid({ widgets, storageKey }: { widgets: Widget[]; storage
           }
           return (
             <div key={id} className={`widget${drag?.id === id ? ' dragging' : ''}${isResizing ? ' resizing' : ''}`} style={style}>
-              <Measure id={id} minHeight={isResizing ? resizing.size.h : own.h} onHeight={onHeight}>
-                {w.content}
-              </Measure>
-              <button
-                className="widget-grip"
-                aria-label={`Move ${w.title}. Arrow keys move it earlier or later on the page.`}
-                title="Drag to move"
-                onPointerDown={(e) => startMove(id, e)}
-                onKeyDown={(e) => moveKeys(id, e)}
-              >
-                {/* six dots in a row of three, two deep */}
-                <svg width="16" height="8" viewBox="0 0 16 8" aria-hidden="true">
-                  {[2, 8, 14].flatMap((cx) => [2, 6].map((cy) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="1.25" fill="currentColor" />))}
-                </svg>
-              </button>
+              <Measure
+                id={id}
+                minHeight={isResizing ? resizing.size.h : own.h}
+                onHeight={onHeight}
+                corner={
+                  editing && (
               <button
                 className="widget-resize"
                 aria-label={`Resize ${w.title}: ${Math.round((p.w / COLS) * 100)}% wide. Arrow keys change width and height; double-click fits the height to the content.`}
@@ -282,12 +287,40 @@ export function WidgetGrid({ widgets, storageKey }: { widgets: Widget[]; storage
                   <path d="M9 1 1 9M9 5 5 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" fill="none" />
                 </svg>
               </button>
+                  )
+                }
+              >
+                {w.content}
+              </Measure>
+              {editing && (
+                <>
+              <button
+                className="widget-grip"
+                aria-label={`Move ${w.title}. Arrow keys move it earlier or later on the page.`}
+                title="Drag to move"
+                onPointerDown={(e) => startMove(id, e)}
+                onKeyDown={(e) => moveKeys(id, e)}
+              >
+                {/* six dots in a row of three, two deep */}
+                <svg width="16" height="8" viewBox="0 0 16 8" aria-hidden="true">
+                  {[2, 8, 14].flatMap((cx) => [2, 6].map((cy) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="1.25" fill="currentColor" />))}
+                </svg>
+              </button>
+              {onRemove && (
+                <button className="widget-remove" aria-label={`Remove ${w.title}`} title="Remove from this dashboard" onClick={() => onRemove(id)}>
+                  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                    <path d="M2 2l6 6M8 2 2 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                  </svg>
+                </button>
+              )}
+                </>
+              )}
               {isResizing && resizing.hint && <span className="widget-hint">{resizing.hint}</span>}
             </div>
           )
         })}
       </div>
-      {saved && (
+      {editing && saved && (
         <p className="widget-reset">
           <button
             className="link"
@@ -305,7 +338,7 @@ export function WidgetGrid({ widgets, storageKey }: { widgets: Widget[]; storage
 }
 
 /** The widget's box. Reports its real height, which is at least `minHeight` and grows to fit the content. */
-function Measure({ id, minHeight, onHeight, children }: { id: string; minHeight: number | null; onHeight: (id: string, px: number) => void; children: ReactNode }) {
+function Measure({ id, minHeight, onHeight, corner, children }: { id: string; minHeight: number | null; onHeight: (id: string, px: number) => void; corner?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = ref.current
@@ -319,6 +352,8 @@ function Measure({ id, minHeight, onHeight, children }: { id: string; minHeight:
   return (
     <div className="widget-box" ref={ref} style={minHeight ? { minHeight } : undefined}>
       <div className="widget-content">{children}</div>
+      {/* Inside the box, so it sits the same distance from the card's bottom and right edges. */}
+      {corner}
     </div>
   )
 }
