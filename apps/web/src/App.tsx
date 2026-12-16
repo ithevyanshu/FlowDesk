@@ -4,6 +4,7 @@ import { api, ApiError, type User } from './api'
 import NewTicket from './pages/NewTicket'
 import TicketDetail from './pages/TicketDetail'
 import TicketList from './pages/TicketList'
+import Users from './pages/Users'
 
 export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
@@ -29,6 +30,7 @@ export default function App() {
               Tickets
             </NavLink>
             <NavLink to="/tickets/new">New ticket</NavLink>
+            {user.roles.includes('admin') && <NavLink to="/users">Users</NavLink>}
           </nav>
           <span className="who">
             {user.name} · {user.roles.join(', ')}
@@ -43,6 +45,7 @@ export default function App() {
             <Route path="/tickets" element={<TicketList user={user} />} />
             <Route path="/tickets/new" element={<NewTicket user={user} />} />
             <Route path="/tickets/:ref" element={<TicketDetail />} />
+            {user.roles.includes('admin') && <Route path="/users" element={<Users me={user} />} />}
             <Route path="*" element={<p>Page not found.</p>} />
           </Routes>
         </main>
