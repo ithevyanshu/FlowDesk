@@ -146,10 +146,10 @@ export const STATUS_LABEL: Record<TicketStatus, string> = {
 export const TYPE_LABEL: Record<TicketType, string> = { incident: 'Incident', service_request: 'Service request' }
 
 export const PRIORITY_LABEL: Record<Priority, string> = {
-  P1: 'P1 · Service down for many users',
-  P2: 'P2 · Major function impaired',
-  P3: 'P3 · One user or small group blocked',
-  P4: 'P4 · Minor issue or question',
+  P1: 'P1 – Service down for many users',
+  P2: 'P2 – Major function impaired',
+  P3: 'P3 – One user or small group blocked',
+  P4: 'P4 – Minor issue or question',
 }
 
 export const isStaff = (user: User) => user.roles.some((r) => r === 'agent' || r === 'manager' || r === 'admin')

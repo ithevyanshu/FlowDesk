@@ -118,7 +118,7 @@ export default function NewTicket({ user }: { user: User }) {
                 required={kind === 'incident'}
                 minLength={3}
                 maxLength={200}
-                placeholder={kind === 'incident' ? 'e.g. Outlook keeps crashing on start' : item?.name}
+                placeholder={kind === 'incident' ? 'Outlook keeps crashing on start' : item?.name}
               />
             </label>
 
@@ -161,7 +161,7 @@ export default function NewTicket({ user }: { user: User }) {
             )}
             <div className="actions">
               <button type="submit" disabled={busy}>
-                {busy ? 'Submitting…' : 'Submit'}
+                {busy ? 'Sending…' : kind === 'incident' ? 'Raise ticket' : 'Send request'}
               </button>
             </div>
           </>

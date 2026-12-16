@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes } from 'react-router'
 import { api, ApiError, type User } from './api'
+import { Moon, Sun } from 'lucide-react'
 import { Logo } from './Logo'
+import { applyTheme, currentTheme, watchSystemTheme, type Theme } from './theme'
 import NewTicket from './pages/NewTicket'
 import TicketDetail from './pages/TicketDetail'
 import TicketList from './pages/TicketList'
@@ -33,12 +35,13 @@ export default function App() {
             <NavLink to="/tickets/new">New ticket</NavLink>
             {user.roles.includes('admin') && <NavLink to="/users">Users</NavLink>}
           </nav>
-          <span className="who">
-            {user.name} · {user.roles.join(', ')}
-          </span>
-          <button className="secondary" onClick={() => api('/auth/sign-out', { method: 'POST' }).then(() => setUser(null))}>
-            Sign out
-          </button>
+          <span className="who">{user.name}</span>
+          <div className="actions-right">
+            <ThemeToggle />
+            <button className="secondary" onClick={() => api('/auth/sign-out', { method: 'POST' }).then(() => setUser(null))}>
+              Sign out
+            </button>
+          </div>
         </header>
         <main className="content">
           <Routes>
@@ -47,7 +50,7 @@ export default function App() {
             <Route path="/tickets/new" element={<NewTicket user={user} />} />
             <Route path="/tickets/:ref" element={<TicketDetail />} />
             {user.roles.includes('admin') && <Route path="/users" element={<Users me={user} />} />}
-            <Route path="*" element={<p>Page not found.</p>} />
+            <Route path="*" element={<p>Page not found</p>} />
           </Routes>
         </main>
       </div>
@@ -96,5 +99,24 @@ function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
         </button>
       </form>
     </main>
+  )
+}
+
+function ThemeToggle() {
+  const [theme, setTheme] = useState<Theme>(currentTheme)
+  useEffect(() => watchSystemTheme(setTheme), [])
+  const next: Theme = theme === 'dark' ? 'light' : 'dark'
+  return (
+    <button
+      className="secondary icon"
+      aria-label={`Switch to ${next} mode`}
+      title={`Switch to ${next} mode`}
+      onClick={() => {
+        applyTheme(next)
+        setTheme(next)
+      }}
+    >
+      {theme === 'dark' ? <Sun size={16} strokeWidth={1.5} /> : <Moon size={16} strokeWidth={1.5} />}
+    </button>
   )
 }

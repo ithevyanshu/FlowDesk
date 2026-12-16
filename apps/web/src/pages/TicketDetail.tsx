@@ -37,7 +37,7 @@ export default function TicketDetail() {
         setActivity(a)
       })
       .catch((e) => {
-        if (current) setError(e instanceof ApiError && e.status !== 500 ? 'Ticket not found.' : 'Could not load the ticket.')
+        if (current) setError(e instanceof ApiError && e.status !== 500 ? 'Ticket not found' : 'Could not load the ticket')
       })
     return () => {
       current = false
@@ -58,18 +58,19 @@ export default function TicketDetail() {
 
   return (
     <section className="detail">
-      <p>
-        <Link to="/tickets">← Tickets</Link>
-      </p>
+      <Link className="back" to="/tickets">
+        Back to tickets
+      </Link>
       <div className="detail-head">
         <span className="number">{ticket.number}</span>
         <h1>{ticket.title}</h1>
         <div className="badges">
-          <span className={`status ${ticket.status}`}>{STATUS_LABEL[ticket.status]}</span>
-          <span className={`pill ${ticket.priority}`}>{ticket.priority}</span>
+          <span className={`prio ${ticket.priority}`}>{ticket.priority}</span>
           <span className="muted">{TYPE_LABEL[ticket.type]}</span>
         </div>
       </div>
+
+      <Journey status={ticket.status} />
 
       <Actions ticket={ticket} onChanged={reload} />
 
@@ -338,5 +339,26 @@ function Fact({ label, value }: { label: string; value?: string | null }) {
       <dt>{label}</dt>
       <dd>{value ?? <span className="muted">—</span>}</dd>
     </div>
+  )
+}
+
+const STOPS: TicketStatus[] = ['new', 'assigned', 'in_progress', 'resolved', 'closed']
+const STOP_OF: Partial<Record<TicketStatus, TicketStatus>> = { pending_approval: 'new', on_hold: 'in_progress', rejected: 'closed' }
+
+/** The ticket's position along the flow: the one rich element on this page. */
+function Journey({ status }: { status: TicketStatus }) {
+  const at = STOPS.indexOf(STOP_OF[status] ?? status)
+  return (
+    <ol className="journey" aria-label={`Status: ${STATUS_LABEL[status]}`}>
+      {STOPS.map((s, i) => {
+        const now = i === at
+        const cls = now ? (status === 'rejected' ? 'off' : 'now') : i < at ? 'done' : ''
+        return (
+          <li key={s} className={cls} aria-current={now ? 'step' : undefined}>
+            <span>{now ? STATUS_LABEL[status] : STATUS_LABEL[s]}</span>
+          </li>
+        )
+      })}
+    </ol>
   )
 }

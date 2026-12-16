@@ -77,7 +77,7 @@ export default function TicketList({ user }: { user: User }) {
       </div>
 
       {error && <p className="error">{error}</p>}
-      {data && data.items.length === 0 && <p className="empty">No tickets here.</p>}
+      {data && data.items.length === 0 && <p className="empty">No tickets in this view</p>}
       {data && data.items.length > 0 && (
         <table className="tickets">
           <thead>
@@ -94,25 +94,25 @@ export default function TicketList({ user }: { user: User }) {
           <tbody>
             {data.items.map((t) => (
               <tr key={t.id}>
-                <td>
+                <td className="num">
                   <Link to={`/tickets/${t.number}`}>{t.number}</Link>
                 </td>
                 <td>
                   {t.title}
-                  <small>
-                    {TYPE_LABEL[t.type]}
-                    {t.categoryName && ` · ${t.categoryName}`}
-                  </small>
+                  <span className="meta">
+                    <span>{TYPE_LABEL[t.type]}</span>
+                    {t.categoryName && <span>{t.categoryName}</span>}
+                  </span>
                 </td>
                 <td>
-                  <span className={`pill ${t.priority}`}>{t.priority}</span>
+                  <span className={`prio ${t.priority}`}>{t.priority}</span>
                 </td>
                 <td>
-                  <span className={`status ${t.status}`}>{STATUS_LABEL[t.status]}</span>
+                  <span className={`state ${t.status}`}>{STATUS_LABEL[t.status]}</span>
                 </td>
                 {isStaff(user) && <td>{t.requesterName}</td>}
                 <td>{t.assigneeName ?? t.groupName ?? <span className="muted">Unassigned</span>}</td>
-                <td>{formatDate(t.createdAt)}</td>
+                <td className="when">{formatDate(t.createdAt)}</td>
               </tr>
             ))}
           </tbody>
@@ -125,7 +125,7 @@ export default function TicketList({ user }: { user: User }) {
             Previous
           </button>
           <span>
-            Page {page} of {pages} · {data.total} tickets
+            Page {page} of {pages}, {data.total} tickets
           </span>
           <button className="secondary" disabled={page >= pages} onClick={() => update({ page: String(page + 1) })}>
             Next
