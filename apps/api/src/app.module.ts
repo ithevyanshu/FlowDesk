@@ -14,6 +14,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import type { Db } from './database/db.js';
 import * as schema from './database/schema.js';
+import { KbModule } from './kb/kb.module.js';
 import { mailOptions } from './notifications/mail.config.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { queueOptions } from './queue.config.js';
@@ -64,6 +65,7 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     CatalogModule,
     RoutingModule,
     TicketsModule,
+    KbModule,
   ],
   controllers: [AppController],
   providers: [

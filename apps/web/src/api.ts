@@ -273,3 +273,22 @@ const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeS
 export const formatDate = (iso: string) => dateTime.format(new Date(iso))
 
 export const isStaffRoles = (roles: Role[]) => roles.some((r) => r === 'agent' || r === 'manager' || r === 'admin')
+
+export type KbStatus = 'draft' | 'published' | 'archived'
+export const KB_STATUS_LABEL: Record<KbStatus, string> = { draft: 'Draft', published: 'Published', archived: 'Archived' }
+export interface KbArticleSummary {
+  id: string
+  slug: string
+  title: string
+  excerpt: string
+  status: KbStatus
+  category: { id: string; name: string } | null
+  publishedAt: string | null
+  updatedAt: string
+}
+export interface KbArticle extends Omit<KbArticleSummary, 'excerpt'> {
+  body: string
+  authorName: string
+  createdAt: string
+  canEdit: boolean
+}

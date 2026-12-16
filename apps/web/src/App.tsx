@@ -1,11 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router'
-import { api, ApiError, type User } from './api'
+import { api, ApiError, isStaff, type User } from './api'
 import { Logo } from './Logo'
 import { TopBar } from './TopBar'
 import { PinnedNav } from './nav/Navigator'
+import Article from './pages/Article'
+import ArticleEditor from './pages/ArticleEditor'
 import Dashboard from './pages/Dashboard'
+import Knowledge from './pages/Knowledge'
 import NewTicket from './pages/NewTicket'
+import Portal from './pages/Portal'
 import TicketDetail from './pages/TicketDetail'
 import TicketList from './pages/TicketList'
 import Approvals from './pages/Approvals'
@@ -32,7 +36,12 @@ export default function App() {
         <PinnedNav user={user} />
         <main className="content">
           <Routes>
-            <Route path="/" element={<Dashboard user={user} />} />
+            {/* Requesters land on the self-service portal; the desk on the dashboard. */}
+            <Route path="/" element={isStaff(user) ? <Dashboard user={user} /> : <Portal user={user} />} />
+            <Route path="/kb" element={<Knowledge user={user} />} />
+            {isStaff(user) && <Route path="/kb/new" element={<ArticleEditor />} />}
+            {isStaff(user) && <Route path="/kb/:slug/edit" element={<ArticleEditor />} />}
+            <Route path="/kb/:slug" element={<Article />} />
             <Route path="/tickets" element={<TicketList user={user} />} />
             <Route path="/tickets/new" element={<NewTicket user={user} />} />
             <Route path="/tickets/:ref" element={<TicketDetail user={user} />} />

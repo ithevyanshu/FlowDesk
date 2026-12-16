@@ -160,6 +160,25 @@ How it's sent:
 - **Production:** set `SMTP_URL` (STARTTLS on 587), `MAIL_FROM` and `APP_URL`. Apply the outbox's schema on deploy with `npx @nestjs/outbox migrate`, next to the Drizzle migrations. `OUTBOX_RELAY=off` and `MAIL_WORKER=off` turn off handing on and sending in a process that shouldn't do them.
 - Migration `0003_sent_emails` adds `sent_emails`. The outbox keeps its own tables in the `nest_outbox` schema.
 
+## Requester portal and knowledge base (ITSM-12)
+
+**Portal.** Requesters land on a self-service home at `/` instead of the dashboard, which stays for the desk. It has:
+- a "How can we help?" search over the knowledge base, with answers shown as they type
+- *Report a problem*, and *Request something* with each catalog item one click away
+- their open tickets, with a nudge when a resolved ticket waits for them to close or reopen
+- the latest help articles
+
+The new ticket form takes `?item=`, `?type=request`, `?category=` and `?title=`, so the portal and articles open it ready to fill in. While a requester describes a problem, it suggests up to three articles that might already answer it.
+
+**Knowledge base** (`/kb`).
+- Anyone can search and read published articles. Agents, managers and admins also write, edit, publish and archive them, and see drafts.
+- Search is PostgreSQL full text (English), over the title and body, with title words weighted higher. It matches word prefixes and any of the words typed, ranking articles that match more of them first.
+- Articles are written in a small Markdown subset: headings, lists, quotes, **bold**, `code` and links. It's rendered without HTML, so an article can't inject markup. The editor has a preview.
+- A slug is made from the title when an article is created and doesn't change, so links keep working. Article changes are audited (`kb_article`).
+- The seed adds four starter articles: raising a good ticket, Wi-Fi/VPN, printers, and email sync. Edit or archive them freely.
+- API: `GET /api/kb/articles?q=&categoryId=&status=&limit=`, `GET/PATCH /api/kb/articles/:slug`, `POST /api/kb/articles`.
+- Migration `0004_kb_search` adds the search index.
+
 ## Backlog status
 
 - [x] ITSM-1 Requirements draft (POA defaults, awaiting stakeholder sign-off)
@@ -173,4 +192,5 @@ How it's sent:
 - [x] ITSM-9 Service catalog and approvals
 - [x] ITSM-10 SLA timers, pause and escalation
 - [x] ITSM-11 Email notifications
-- [ ] ITSM-12 onwards
+- [x] ITSM-12 Requester portal and knowledge base
+- [ ] ITSM-13 onwards

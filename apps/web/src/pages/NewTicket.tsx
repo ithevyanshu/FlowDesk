@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import {
   api,
   ApiError,
@@ -12,19 +12,26 @@ import {
   type Ticket,
   type User,
 } from '../api'
+import { useArticles } from '../useArticles'
 
 type Kind = 'incident' | 'request'
 
 export default function NewTicket({ user }: { user: User }) {
   const navigate = useNavigate()
-  const [kind, setKind] = useState<Kind>('incident')
+  // The portal and articles link here with ?item=, ?type=request, ?category= and ?title=.
+  const [params] = useSearchParams()
+  const [kind, setKind] = useState<Kind>(params.get('item') || params.get('type') === 'request' ? 'request' : 'incident')
+  const [title, setTitle] = useState(params.get('title') ?? '')
   const [categories, setCategories] = useState<Category[]>([])
   const [catalog, setCatalog] = useState<CatalogItem[]>([])
   const [people, setPeople] = useState<User[]>([])
-  const [itemId, setItemId] = useState('')
+  const [itemId, setItemId] = useState(params.get('item') ?? '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const item = catalog.find((i) => i.id === itemId)
+  // While a problem is described, articles that might already answer it.
+  const describing = kind === 'incident' && title.trim().length >= 4
+  const suggestions = useArticles(title, { limit: '3' }, { delay: 400, enabled: describing })
 
   useEffect(() => {
     api<Category[]>('/categories').then(setCategories)
@@ -115,6 +122,8 @@ export default function NewTicket({ user }: { user: User }) {
               {kind === 'incident' ? 'Summary' : 'Title'}
               <input
                 name="title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
                 required={kind === 'incident'}
                 minLength={3}
                 maxLength={200}
@@ -122,10 +131,26 @@ export default function NewTicket({ user }: { user: User }) {
               />
             </label>
 
+            {describing && suggestions && suggestions.length > 0 && (
+              <div className="suggestions" aria-live="polite">
+                <p>These articles might already have the answer:</p>
+                <ul>
+                  {suggestions.map((a) => (
+                    <li key={a.id}>
+                      <Link to={`/kb/${a.slug}`} target="_blank" rel="noreferrer">
+                        {a.title}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {kind === 'incident' && (
               <label>
                 Category
-                <select name="categoryId" defaultValue="">
+                {/* Keyed on the options: a default set before they load would select the first one. */}
+                <select name="categoryId" key={categories.length} defaultValue={params.get('category') ?? ''}>
                   <option value="">Not sure</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>

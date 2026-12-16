@@ -15,7 +15,9 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
+import { sql, type SQL } from 'drizzle-orm';
 
 export * from './auth-schema.js';
 
@@ -59,7 +61,8 @@ export const APPROVAL_STATES = ['pending', 'approved', 'rejected', 'skipped'] as
 export type ApprovalState = (typeof APPROVAL_STATES)[number];
 export const approvalStateEnum = pgEnum('approval_state', APPROVAL_STATES);
 export const slaKindEnum = pgEnum('sla_kind', ['response', 'resolution']);
-export const kbStatusEnum = pgEnum('kb_status', ['draft', 'published', 'archived']);
+export const KB_STATUSES = ['draft', 'published', 'archived'] as const;
+export const kbStatusEnum = pgEnum('kb_status', KB_STATUSES);
 
 // ---------------------------------------------------------------- people
 
@@ -375,8 +378,13 @@ export const kbArticles = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index().on(t.status)],
+  (t) => [index().on(t.status), index('kb_articles_search_index').using('gin', kbSearchVector(t.title, t.body))],
 );
+
+/** Title words weigh more than body words. The search query must use this same expression to use the index. */
+export function kbSearchVector(title: AnyPgColumn | SQL, body: AnyPgColumn | SQL) {
+  return sql`(setweight(to_tsvector('english', ${title}), 'A') || setweight(to_tsvector('english', ${body}), 'B'))`;
+}
 
 /**
  * Each notification email, by its key (one per event and recipient): claimed

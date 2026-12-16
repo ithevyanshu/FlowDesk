@@ -15,6 +15,7 @@ import {
   users,
   type CatalogField,
   type Priority,
+  kbArticles,
 } from './schema.js';
 
 const HOUR = 60;
@@ -156,8 +157,93 @@ async function seedWith(db: ReturnType<typeof drizzle<typeof schema>>) {
     .onConflictDoNothing()
     .returning({ id: users.id });
 
+  // Starter knowledge base articles, so the portal's search has answers on day one. Edit or archive them freely.
+  const admin = (await db.query.users.findFirst({ where: eq(users.email, adminEmail) }))!;
+  for (const article of STARTER_ARTICLES) {
+    await db
+      .insert(kbArticles)
+      .values({
+        title: article.title,
+        slug: article.slug,
+        body: article.body,
+        categoryId: await categoryId(article.category),
+        status: 'published',
+        authorId: admin.id,
+        publishedAt: new Date(),
+      })
+      .onConflictDoNothing();
+  }
+
   console.log(`Seed complete. Admin ${adminEmail} ${created.length ? 'created' : 'already existed'}.`);
 }
+
+const STARTER_ARTICLES = [
+  {
+    slug: 'raise-a-ticket-that-gets-solved-quickly',
+    title: 'Raise a ticket that gets solved quickly',
+    category: 'Other',
+    body: `A good ticket saves a round of questions. When you report a problem:
+
+- **Say what you were doing** and what happened instead.
+- **Copy the exact error message**, or attach a screenshot.
+- **Say who is affected**: just you, your team, or everyone. This sets the priority.
+- **Say when it started**, and whether anything changed just before.
+
+## Request something instead
+
+If you need something new, such as a laptop or access to an application, use **Request something** on the new ticket page. Some requests need approval first; you'll get an email when they're decided.
+
+## After you raise it
+
+You'll get an email when someone replies, and when the ticket is resolved. If the fix didn't work, reopen the ticket from its page within 3 days.`,
+  },
+  {
+    slug: 'wi-fi-or-vpn-will-not-connect',
+    title: "Wi-Fi or VPN won't connect",
+    category: 'Network',
+    body: `Most connection problems clear with these steps, in order:
+
+1. Turn Wi-Fi off and on again, or restart your computer.
+2. Check whether others nearby have the same problem. If they do, report it as a problem affecting several people.
+3. Forget the Wi-Fi network and join it again with your usual sign-in.
+4. For the VPN, sign out of the VPN client, quit it, and start it again.
+5. Check the date and time on your computer: a wrong clock stops secure connections.
+
+## Still not working?
+
+Raise a ticket in the **Network** category. Include the network or VPN name, the error message, and where you are (office, floor, or home).`,
+  },
+  {
+    slug: 'printer-shows-offline',
+    title: 'Printer shows offline or prints nothing',
+    category: 'Hardware',
+    body: `Before raising a ticket:
+
+1. Check the printer's screen for paper jams, empty trays or low toner.
+2. Turn the printer off, wait 30 seconds, and turn it on again.
+3. On your computer, open the print queue and cancel stuck jobs, then print again.
+4. Make sure you picked the right printer: the name is on a label on the printer.
+
+## Still offline?
+
+Raise a ticket in the **Hardware** category with the printer's name and location, and a photo of any message on its screen.`,
+  },
+  {
+    slug: 'email-or-calendar-not-syncing',
+    title: 'Email or calendar not syncing',
+    category: 'Email & Collaboration',
+    body: `If new mail or meetings don't appear:
+
+1. Check that you're online: open a website to be sure.
+2. Close the mail app completely and open it again.
+3. Check your mailbox in a web browser. If the mail is there, the problem is the app on your device.
+4. On a phone, remove the account and add it again.
+
+## Still not syncing?
+
+Raise a ticket in the **Email & Collaboration** category. Say which app and device you use, and whether the web version works.`,
+  },
+];
 
 // Run as a script: pnpm db:seed
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

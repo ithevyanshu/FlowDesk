@@ -1,0 +1,72 @@
+import { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router'
+import { api, ApiError, formatDate, KB_STATUS_LABEL, type KbArticle } from '../api'
+import { Markdown } from '../Markdown'
+
+export default function Article() {
+  const { slug = '' } = useParams()
+  // What was loaded, and for which slug: following a link to another article shows Loading, not the old one.
+  const [loaded, setLoaded] = useState<{ slug: string; article?: KbArticle; error?: string } | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    api<KbArticle>(`/kb/articles/${slug}`)
+      .then((article) => !cancelled && setLoaded({ slug, article }))
+      .catch(
+        (e) =>
+          !cancelled &&
+          setLoaded({
+            slug,
+            error: e instanceof ApiError && e.status === 404 ? 'This article does not exist, or is no longer published.' : 'Could not load the article.',
+          }),
+      )
+    return () => {
+      cancelled = true
+    }
+  }, [slug])
+
+  const current = loaded?.slug === slug ? loaded : null
+  const article = current?.article
+  const error = current?.error
+
+  if (error)
+    return (
+      <section className="narrow">
+        <p>
+          <Link to="/kb">Back to the knowledge base</Link>
+        </p>
+        <p role="alert" className="error">
+          {error}
+        </p>
+      </section>
+    )
+  if (!article) return <p className="muted">Loading…</p>
+
+  const raise = new URLSearchParams(article.category ? { category: article.category.id } : {})
+  return (
+    <article className="narrow kb-article">
+      <p>
+        <Link to="/kb">Back to the knowledge base</Link>
+      </p>
+      <div className="toolbar">
+        <h1>{article.title}</h1>
+        {article.canEdit && (
+          <Link to={`/kb/${article.slug}/edit`} className="button secondary">
+            Edit
+          </Link>
+        )}
+      </div>
+      <p className="article-meta">
+        {article.status !== 'published' && <span className={`kb-status ${article.status}`}>{KB_STATUS_LABEL[article.status]}</span>}
+        {article.category?.name ?? 'General'}, updated {formatDate(article.updatedAt)}
+      </p>
+      <Markdown source={article.body} />
+      <aside className="kb-next">
+        <p>Didn't solve it?</p>
+        <Link to={`/tickets/new?${raise}`} className="button">
+          Raise a ticket
+        </Link>
+      </aside>
+    </article>
+  )
+}
