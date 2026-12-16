@@ -1,28 +1,35 @@
-/* FlowDesk. 4px grid, hairlines over shadows, 400/500/600 type, teal dot for state only. */
+/* FlowDesk. Ink-navy night and porcelain day; requests flow, the teal dot means resolved.
+   4px grid, hairlines over shadows. Bricolage for titles and figures, Hanken for everything else. */
 :root {
-  font-family: system-ui, sans-serif;
+  --font-ui: 'Hanken Grotesk Variable', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Hanken Grotesk Variable', system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 15px;
   line-height: 1.5;
   color-scheme: light;
-  --bg: #f4f6f8; --surface: #fff; --raised: #f8f9fb; --text: #1c2430; --text-2: #4a5562; --muted: #6f7986;
-  --line: rgb(28 36 48 / 0.1); --line-strong: rgb(28 36 48 / 0.18);
-  --accent: #1f5fbf; --accent-ink: #1f5fbf; --accent-soft: #e8effa; --on-accent: #fff;
-  --error: #b3261e; --warn-soft: #fff4d6; --ok-soft: #e3f3f1;
-  --teal: #2aa596; --p1: #b3261e; --p2: #9a5410; --menu-shadow: rgb(28 36 48 / 0.08); --bar: #9db8e3;
+  --bg: #eef2f6; --surface: #fff; --raised: #f5f7fa; --text: #0f1b2a; --text-2: #3f4c5c; --muted: #637083;
+  --line: rgb(15 27 42 / 0.1); --line-strong: rgb(15 27 42 / 0.18);
+  --accent: #1f5fbf; --accent-ink: #1a55ad; --accent-soft: #e6eefb; --on-accent: #fff;
+  --error: #b3261e; --warn-soft: #fdf1d8; --ok-soft: #dff3ef;
+  --teal: #1f9c8c; --p1: #b3261e; --p2: #9a5410; --menu-shadow: rgb(15 27 42 / 0.1); --bar: #9fbbe6;
+  --ink: #0b1522;
   --ease: cubic-bezier(0.2, 0, 0, 1);
   color: var(--text);
   background: var(--bg);
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #12161c; --surface: #1a2028; --raised: #20272f; --text: #e4e8ee; --text-2: #b3bcc7; --muted: #8a94a0;
-  --line: rgb(228 232 238 / 0.08); --line-strong: rgb(228 232 238 / 0.16);
-  --accent: #2f6fd6; --accent-ink: #8ab4ff; --accent-soft: #1f3354; --on-accent: #fff;
-  --error: #ff8a80; --warn-soft: #3a3016; --ok-soft: #133a37;
-  --teal: #7fe0d3; --p1: #ff8a80; --p2: #f2b56b; --menu-shadow: rgb(0 0 0 / 0.4); --bar: #3a5582;
+  --bg: #0b1522; --surface: #111d2d; --raised: #172538; --text: #e6edf5; --text-2: #b0bdcc; --muted: #8595a8;
+  --line: rgb(198 214 235 / 0.09); --line-strong: rgb(198 214 235 / 0.17);
+  --accent: #3a78e0; --accent-ink: #8eb6ff; --accent-soft: #1a2f50; --on-accent: #fff;
+  --error: #ff8a80; --warn-soft: #3a2f17; --ok-soft: #12363a;
+  --teal: #5fd6c4; --p1: #ff8a80; --p2: #f2b56b; --menu-shadow: rgb(0 0 0 / 0.45); --bar: #3b5a8c;
 }
-body { margin: 0; }
-h1 { font-size: 22px; line-height: 28px; font-weight: 600; margin: 0 0 16px; }
+body { margin: 0; -webkit-font-smoothing: antialiased; }
+h1 {
+  font-family: var(--font-display); font-size: 28px; line-height: 34px; font-weight: 620;
+  letter-spacing: -0.02em; margin: 0 0 16px;
+}
 h2 { font-size: 15px; font-weight: 600; margin: 24px 0 8px; }
 a { color: var(--accent-ink); text-decoration: none; }
 a:hover { text-decoration: underline; }
@@ -179,7 +186,7 @@ aside .facts + .facts { margin-top: 16px; padding-top: 16px; border-top: 1px sol
 /* brand */
 .logo { display: inline-flex; align-items: center; gap: 8px; }
 .logo svg { flex: none; }
-.wordmark { font-weight: 600; font-size: 16px; letter-spacing: -0.01em; color: var(--text); }
+.wordmark { font-family: var(--font-display); font-weight: 650; font-size: 18px; letter-spacing: -0.02em; color: var(--text); }
 .card .logo .wordmark { font-size: 20px; }
 
 @media (max-width: 800px) {
@@ -306,7 +313,7 @@ select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 }
 .stat:hover { text-decoration: none; border-color: var(--line-strong); background: var(--raised); }
 .stat-label { font-size: 13px; color: var(--text-2); }
-.stat-value { font-size: 32px; line-height: 40px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.stat-value { font-family: var(--font-display); font-size: 34px; line-height: 40px; font-weight: 560; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .stat-note { font-size: 13px; color: var(--muted); }
 
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
@@ -670,3 +677,46 @@ a.menu-item:hover { text-decoration: none; }
 .import-done { display: grid; gap: 12px; justify-items: start; }
 .import-done p { margin: 0; }
 .import-done table { width: 100%; }
+
+/* ---- the lobby: sign-in and first password, the one cinematic moment ---- */
+.small { font-size: 13px; margin: 0; }
+.lobby { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) min(460px, 42vw); background: var(--surface); }
+.scene { position: relative; overflow: hidden; background: var(--ink); color: #e6edf5; isolation: isolate; }
+.scene-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: -2; }
+/* a scrim under the words, so the headline never fights the moving lines */
+.scene::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(to top, rgb(11 21 34 / 0.92) 0%, rgb(11 21 34 / 0.55) 30%, rgb(11 21 34 / 0) 58%); }
+.scene-brand { position: absolute; top: 32px; left: 48px; }
+.scene-brand .wordmark { color: #e6edf5; }
+.scene-copy { position: absolute; left: 48px; right: 48px; bottom: 56px; pointer-events: none; }
+.scene-headline {
+  font-family: var(--font-display); font-stretch: 84%; font-weight: 600;
+  font-size: clamp(52px, 7.2vw, 120px); line-height: 0.94; letter-spacing: -0.012em;
+  margin: 0 0 24px; text-wrap: balance;
+}
+.scene-sub { max-width: 36ch; margin: 0; font-size: 17px; line-height: 1.5; color: rgb(230 237 245 / 0.72); }
+.lobby-panel { display: grid; place-items: center; padding: 48px 40px; border-left: 1px solid var(--line); }
+.lobby .card { background: transparent; border: 0; padding: 0; width: min(340px, 100%); gap: 18px; border-radius: 0; }
+.lobby .card h1 { font-size: 34px; line-height: 38px; margin: 0 0 4px; }
+.lobby .card p { margin: 0; }
+.lobby .card button[type='submit'] { height: 44px; margin-top: 4px; }
+.lobby .card input { height: 44px; }
+
+/* one entrance: the headline rises line by line, once */
+@media (prefers-reduced-motion: no-preference) {
+  .scene-headline, .scene-sub { animation: rise 900ms var(--ease) both; }
+  .scene-sub { animation-delay: 180ms; }
+  .lobby-panel > * { animation: settle 600ms 120ms var(--ease) both; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } }
+@keyframes settle { from { opacity: 0; transform: translateX(12px); } }
+
+@media (max-width: 820px) {
+  .lobby { grid-template-columns: 1fr; grid-template-rows: minmax(340px, 48vh) auto; }
+  .scene::after { background: linear-gradient(to bottom, rgb(11 21 34 / 0.9) 0%, rgb(11 21 34 / 0.5) 45%, rgb(11 21 34 / 0) 70%); }
+  .scene-brand { top: 20px; left: 24px; }
+  .scene-copy { top: 72px; bottom: auto; left: 24px; right: 24px; }
+  .scene-headline { font-size: clamp(42px, 12.5vw, 72px); margin-bottom: 14px; }
+  .scene-sub { font-size: 15px; }
+  .lobby-panel { place-items: start center; padding: 32px 24px 48px; border-left: 0; }
+}

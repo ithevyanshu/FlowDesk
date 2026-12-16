@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { api, ApiError, isStaff, type User } from './api'
 import { Logo } from './Logo'
+import SignInScene from './SignInScene'
 import { TopBar } from './TopBar'
 import { PinnedNav } from './nav/Navigator'
 import Article from './pages/Article'
@@ -27,13 +28,18 @@ export default function App() {
       .catch(() => setUser(null))
   }, [])
 
-  if (user === undefined) return <main className="center">Loading…</main>
+  if (user === undefined)
+    return (
+      <main className="center">
+        <span className="muted">Loading…</span>
+      </main>
+    )
   if (!user) return <SignIn onSignedIn={setUser} />
   if (user.passwordChangeRequired)
     return (
-      <main className="center">
+      <Lobby>
         <ChangePassword forced onChanged={setUser} onSignOut={() => api('/auth/sign-out', { method: 'POST' }).then(() => setUser(null))} />
-      </main>
+      </Lobby>
     )
 
   return (
@@ -98,9 +104,8 @@ function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
   }
 
   return (
-    <main className="center">
+    <Lobby>
       <form className="card" onSubmit={submit}>
-        <Logo size={36} />
         <h1>Sign in</h1>
         <label>
           Email
@@ -118,8 +123,32 @@ function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
         <button type="submit" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
+        <p className="muted small">Forgot your password? Your IT admin can reset it.</p>
       </form>
-    </main>
+    </Lobby>
+  )
+}
+
+/** The way in: the flow scene with the headline, and the form on its own panel. */
+function Lobby({ children }: { children: ReactNode }) {
+  return (
+    <div className="lobby">
+      <section className="scene">
+        <SignInScene />
+        <div className="scene-brand">
+          <Logo size={32} />
+        </div>
+        <div className="scene-copy">
+          <p className="scene-headline">
+            Every request,
+            <br />
+            on its way.
+          </p>
+          <p className="scene-sub">Report a problem, ask for something, and follow it through to done. Your IT service desk.</p>
+        </div>
+      </section>
+      <main className="lobby-panel">{children}</main>
+    </div>
   )
 }
 
