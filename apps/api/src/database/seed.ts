@@ -148,7 +148,7 @@ async function seedWith(db: ReturnType<typeof drizzle<typeof schema>>) {
     .insert(users)
     .values({
       email: adminEmail,
-      name: 'ITSM Administrator',
+      name: 'FlowDesk Administrator',
       roles: ['admin', 'manager', 'agent'],
       emailVerified: true,
       passwordHash: await new PasswordHasher().hash(adminPassword),

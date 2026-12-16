@@ -1,6 +1,6 @@
-# ITSM
+# FlowDesk
 
-Custom IT service management tool: incidents, service requests, approvals, SLAs. See [POA.md](POA.md) for the plan and [docs/requirements.md](docs/requirements.md) for the requirements draft.
+FlowDesk is our IT service management tool: incidents, service requests, approvals, SLAs. See [POA.md](POA.md) for the plan and [docs/requirements.md](docs/requirements.md) for the requirements draft.
 
 | Part | Stack |
 | --- | --- |

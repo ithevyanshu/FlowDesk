@@ -1,8 +1,8 @@
-# ITSM v1 — Requirements draft (ITSM-1)
+# FlowDesk v1 — Requirements draft (ITSM-1)
 
 Status: **DRAFT for stakeholder sign-off** · Prepared 2026-12-16 · Source: POA.md defaults
 
-Everything below is seeded as editable data (see `apps/api/prisma/seed.ts`), so changing a value after sign-off does not need a code change.
+Everything below is seeded as editable data (see `apps/api/src/database/seed.ts`), so changing a value after sign-off does not need a code change.
 
 ## Users and roles
 

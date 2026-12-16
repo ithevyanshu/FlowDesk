@@ -1,5 +1,5 @@
 {
-  "name": "itsm",
+  "name": "flowdesk",
   "private": true,
   "packageManager": "pnpm@10.2.0",
   "engines": { "node": ">=22.12" },

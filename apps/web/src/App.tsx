@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes } from 'react-router'
 import { api, ApiError, type User } from './api'
+import { Logo } from './Logo'
 import NewTicket from './pages/NewTicket'
 import TicketDetail from './pages/TicketDetail'
 import TicketList from './pages/TicketList'
@@ -22,8 +23,8 @@ export default function App() {
     <BrowserRouter>
       <div className="shell">
         <header className="topbar">
-          <Link to="/tickets" className="brand">
-            ITSM
+          <Link to="/tickets" className="brand" aria-label="FlowDesk home">
+            <Logo />
           </Link>
           <nav>
             <NavLink to="/tickets" end>
@@ -75,7 +76,8 @@ function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
   return (
     <main className="center">
       <form className="card" onSubmit={submit}>
-        <h1>Sign in to ITSM</h1>
+        <Logo size={36} />
+        <h1>Sign in</h1>
         <label>
           Email
           <input name="email" type="email" autoComplete="username" required autoFocus />
