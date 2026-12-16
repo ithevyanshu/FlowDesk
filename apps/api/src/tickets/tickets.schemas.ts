@@ -40,3 +40,22 @@ export type ListTicketsQuery = z.infer<typeof listTicketsSchema>;
 
 /** A ticket's id or its number (INC0001001). */
 export const ticketRefSchema = z.union([z.uuid(), z.string().regex(/^(INC|REQ)\d{7,}$/i)]);
+
+export const transitionSchema = z.object({
+  to: z.enum(TICKET_STATUSES),
+  /** Reason (On hold), resolution note (Resolved) or comment (reopen). */
+  note: z.string().max(20_000).optional(),
+});
+export type TransitionDto = z.infer<typeof transitionSchema>;
+
+export const updateTicketSchema = z
+  .object({
+    priority: z.enum(PRIORITIES),
+    categoryId: z.uuid(),
+    assignedGroupId: z.uuid(),
+    /** null unassigns the person; the group stays. */
+    assigneeId: z.uuid().nullable(),
+  })
+  .partial()
+  .strict();
+export type UpdateTicketDto = z.infer<typeof updateTicketSchema>;

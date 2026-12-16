@@ -60,6 +60,25 @@ Open http://localhost:5173 and sign in with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PAS
 - `GET /api/tickets/:idOrNumber`: requesters see tickets raised by or for them; agents, managers and admins see all. A ticket you can't see is a 404, so numbers can't be probed.
 - `GET /api/categories`, `GET /api/catalog-items`: lookups for the forms.
 
+## Workflow and audit trail (ITSM-6)
+
+The rules live in `apps/api/src/tickets/workflow.ts`.
+
+| Change | Who | Needs |
+| --- | --- | --- |
+| New → Assigned | Staff, by assigning a group or person (`PATCH /api/tickets/:ref`) | |
+| Assigned → In progress | Staff; records first response, assigns the agent if nobody is | |
+| In progress → On hold, and back | Staff | A reason to hold |
+| In progress → Resolved | Staff | A resolution note |
+| Resolved → Closed | The requester (auto-close after 3 days comes with background jobs) | |
+| Resolved → In progress | The requester | A comment |
+
+- `POST /api/tickets/:ref/transitions` `{ to, note }`; the detail response lists `allowedTransitions` for the caller, and `canEdit`.
+- `PATCH /api/tickets/:ref` (staff, open tickets only): `priority`, `categoryId`, `assignedGroupId`, `assigneeId`.
+- `GET /api/tickets/:ref/activity`: every change, who made it, and the before and after values.
+- Changes are conditional on the status that was checked, so two racing changes can't both apply.
+- Pending approval → Assigned / Rejected arrives with approvals (ITSM-9).
+
 ## Backlog status
 
 - [x] ITSM-1 Requirements draft (POA defaults, awaiting stakeholder sign-off)
@@ -67,4 +86,5 @@ Open http://localhost:5173 and sign in with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PAS
 - [x] ITSM-3 Repository, database, CI (deployment target still to be chosen)
 - [x] ITSM-4 Sign-in and role-based access
 - [x] ITSM-5 Create, list and view tickets (API + web)
-- [ ] ITSM-6 onwards
+- [x] ITSM-6 Status changes and audit trail
+- [ ] ITSM-7 onwards

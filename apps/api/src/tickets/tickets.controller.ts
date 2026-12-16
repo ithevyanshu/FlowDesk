@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import type { User } from '../users/user.js';
@@ -6,8 +6,12 @@ import {
   createTicketSchema,
   listTicketsSchema,
   ticketRefSchema,
+  transitionSchema,
+  updateTicketSchema,
   type CreateTicketDto,
   type ListTicketsQuery,
+  type TransitionDto,
+  type UpdateTicketDto,
 } from './tickets.schemas.js';
 import { TicketsService } from './tickets.service.js';
 
@@ -30,5 +34,29 @@ export class TicketsController {
   @Get(':ref')
   findOne(@CurrentUser() user: User, @Param('ref', { schema: ticketRefSchema }) ref: string) {
     return this.ticketsService.findOne(user, ref);
+  }
+
+  @Patch(':ref')
+  update(
+    @CurrentUser() user: User,
+    @Param('ref', { schema: ticketRefSchema }) ref: string,
+    @Body({ schema: updateTicketSchema }) body: UpdateTicketDto,
+  ) {
+    return this.ticketsService.update(user, ref, body);
+  }
+
+  @Post(':ref/transitions')
+  @HttpCode(200)
+  transition(
+    @CurrentUser() user: User,
+    @Param('ref', { schema: ticketRefSchema }) ref: string,
+    @Body({ schema: transitionSchema }) body: TransitionDto,
+  ) {
+    return this.ticketsService.transition(user, ref, body);
+  }
+
+  @Get(':ref/activity')
+  activity(@CurrentUser() user: User, @Param('ref', { schema: ticketRefSchema }) ref: string) {
+    return this.ticketsService.activity(user, ref);
   }
 }

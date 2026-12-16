@@ -94,6 +94,18 @@ export interface Ticket {
   group: Ref | null
   category: Ref | null
   catalogItem: (Ref & { formFields: CatalogField[] }) | null
+  allowedTransitions: { to: TicketStatus; requires?: NoteKind }[]
+  canEdit: boolean
+}
+
+export type NoteKind = 'reason' | 'resolution' | 'comment'
+
+export interface Activity {
+  id: number
+  action: string
+  changes: Record<string, { from: unknown; to: unknown }> | null
+  createdAt: string
+  actor: Ref | null
 }
 
 export interface Category {
@@ -144,3 +156,5 @@ export const isStaff = (user: User) => user.roles.some((r) => r === 'agent' || r
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 export const formatDate = (iso: string) => dateTime.format(new Date(iso))
+
+export const isStaffRoles = (roles: Role[]) => roles.some((r) => r === 'agent' || r === 'manager' || r === 'admin')

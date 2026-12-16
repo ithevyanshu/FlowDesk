@@ -1,7 +1,7 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuthorizationService } from '@nestjs/authorization';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../database/db.js';
 import {
@@ -9,14 +9,19 @@ import {
   catalogItems,
   categories,
   groups,
+  ticketComments,
   ticketNumberSeq,
   tickets,
   users,
   type TicketType,
 } from '../database/schema.js';
-import type { User } from '../users/user.js';
+import { isStaff, type User } from '../users/user.js';
 import { TicketPolicy } from './ticket.policy.js';
-import type { CreateTicketDto, ListTicketsQuery } from './tickets.schemas.js';
+import type { CreateTicketDto, ListTicketsQuery, TransitionDto, UpdateTicketDto } from './tickets.schemas.js';
+import { availableTransitions, checkTransition, TRANSITIONS } from './workflow.js';
+
+type TicketRow = typeof tickets.$inferSelect;
+type Changes = Record<string, { from: unknown; to: unknown }>;
 
 const PREFIX: Record<TicketType, string> = { incident: 'INC', service_request: 'REQ' };
 export const formatTicketNumber = (type: TicketType, n: number) => `${PREFIX[type]}${String(n).padStart(7, '0')}`;
@@ -27,6 +32,10 @@ const assignee = alias(users, 'assignee');
 const createdBy = alias(users, 'created_by');
 
 const isBlank = (v: unknown) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
+
+const NOTE_LABEL = { reason: 'reason', resolution: 'resolution note', comment: 'comment' } as const;
+const checkRequires = (from: TicketRow['status'], to: TicketRow['status']) =>
+  TRANSITIONS.find((r) => r.from === from && r.to === to)!.requires!;
 
 /** Escapes LIKE wildcards so a search for "100%" matches literally. */
 const likeContains = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -79,7 +88,7 @@ export class TicketsService {
           formData: input.formData,
         })
         .returning({ id: tickets.id });
-      await tx.insert(auditLog).values({ entityType: 'ticket', entityId: ticket.id, actorId: user.id, action: 'created' });
+      await this.audit(tx, ticket.id, user.id, 'created');
       return ticket.id;
     });
     return this.findOne(user, id);
@@ -158,6 +167,140 @@ export class TicketsService {
     }
     const { ticket, ...related } = row;
     const { requesterId: _r, createdById: _c, assigneeId: _a, assignedGroupId: _g, categoryId: _cat, catalogItemId: _ci, ...fields } = ticket;
-    return { ...fields, ...related };
+    return {
+      ...fields,
+      ...related,
+      allowedTransitions: availableTransitions(user, ticket),
+      canEdit: await this.authorizationService.can(TicketPolicy, 'update', user, ticket),
+    };
+  }
+
+  /** Moves a ticket along the workflow (workflow.ts) and records the change. */
+  async transition(user: User, ref: string, { to, note }: TransitionDto) {
+    const before = await this.findOne(user, ref);
+    const ticket = await this.row(before.id);
+    const check = checkTransition(user, ticket, to, note);
+    if (!check.ok) {
+      if (check.reason === 'forbidden') throw new ForbiddenException('You cannot make this change');
+      if (check.reason === 'note_required') throw new BadRequestException(`A ${NOTE_LABEL[checkRequires(ticket.status, to)]} is required`);
+      throw new BadRequestException(`A ticket cannot move from ${ticket.status} to ${to}`);
+    }
+    const now = new Date();
+    // Only transitions that ask for a note keep one.
+    const text = (check.rule.requires && note?.trim()) || null;
+    const set: Partial<TicketRow> = { status: to };
+    if (to === 'in_progress') {
+      if (ticket.status === 'assigned') {
+        set.firstRespondedAt = ticket.firstRespondedAt ?? now;
+        if (!ticket.assigneeId && isStaff(user)) set.assigneeId = user.id; // the agent takes it
+      }
+      if (ticket.status === 'on_hold') set.onHoldReason = null;
+      if (ticket.status === 'resolved') Object.assign(set, { resolvedAt: null, resolutionNote: null });
+    }
+    if (to === 'on_hold') set.onHoldReason = text;
+    if (to === 'resolved') Object.assign(set, { resolutionNote: text, resolvedAt: now });
+    if (to === 'closed') set.closedAt = now;
+
+    await this.db.transaction(async (tx) => {
+      // Conditional on the status we checked: of two racing changes, one wins and the other gets a 409.
+      const updated = await tx
+        .update(tickets)
+        .set(set)
+        .where(and(eq(tickets.id, ticket.id), eq(tickets.status, ticket.status)))
+        .returning({ id: tickets.id });
+      if (!updated.length) throw new ConflictException('The ticket changed meanwhile; reload and try again');
+      if (check.rule.requires === 'comment') {
+        await tx.insert(ticketComments).values({ ticketId: ticket.id, authorId: user.id, body: text! });
+      }
+      if (set.assigneeId) {
+        await this.audit(tx, ticket.id, user.id, 'updated', { assignee: { from: null, to: user.name } });
+      }
+      await this.audit(tx, ticket.id, user.id, 'status_changed', {
+        status: { from: ticket.status, to },
+        ...(text && check.rule.requires && { [check.rule.requires]: { from: null, to: text } }),
+      });
+    });
+    return this.findOne(user, ticket.id);
+  }
+
+  /** Staff edit priority, category and assignment. Assigning a New ticket moves it to Assigned. */
+  async update(user: User, ref: string, input: UpdateTicketDto) {
+    const before = await this.findOne(user, ref);
+    const ticket = await this.row(before.id);
+    await this.authorizationService.authorize(TicketPolicy, 'update', user, ticket);
+
+    const set: Partial<TicketRow> = {};
+    const changes: Changes = {};
+    if (input.priority && input.priority !== ticket.priority) {
+      set.priority = input.priority;
+      changes.priority = { from: ticket.priority, to: input.priority };
+    }
+    if (input.categoryId && input.categoryId !== ticket.categoryId) {
+      const category = await this.db.query.categories.findFirst({ where: eq(categories.id, input.categoryId) });
+      if (!category?.active) throw new BadRequestException('Category not found');
+      set.categoryId = category.id;
+      changes.category = { from: before.category?.name ?? null, to: category.name };
+    }
+    if (input.assignedGroupId && input.assignedGroupId !== ticket.assignedGroupId) {
+      const group = await this.db.query.groups.findFirst({ where: eq(groups.id, input.assignedGroupId) });
+      if (!group) throw new BadRequestException('Group not found');
+      set.assignedGroupId = group.id;
+      changes.group = { from: before.group?.name ?? null, to: group.name };
+    }
+    if (input.assigneeId !== undefined && input.assigneeId !== ticket.assigneeId) {
+      let name: string | null = null;
+      if (input.assigneeId) {
+        const target = await this.db.query.users.findFirst({ where: eq(users.id, input.assigneeId) });
+        if (!target?.active || !isStaff(target)) throw new BadRequestException('Assignee must be an active agent');
+        name = target.name;
+      }
+      set.assigneeId = input.assigneeId;
+      changes.assignee = { from: before.assignee?.name ?? null, to: name };
+    }
+    if (!Object.keys(changes).length) return before;
+
+    const assignedNow = ticket.status === 'new' && !!(set.assignedGroupId ?? set.assigneeId ?? ticket.assignedGroupId);
+    if (assignedNow) set.status = 'assigned';
+
+    await this.db.transaction(async (tx) => {
+      const updated = await tx
+        .update(tickets)
+        .set(set)
+        .where(and(eq(tickets.id, ticket.id), eq(tickets.status, ticket.status)))
+        .returning({ id: tickets.id });
+      if (!updated.length) throw new ConflictException('The ticket changed meanwhile; reload and try again');
+      await this.audit(tx, ticket.id, user.id, 'updated', changes);
+      if (assignedNow) {
+        await this.audit(tx, ticket.id, user.id, 'status_changed', { status: { from: 'new', to: 'assigned' } });
+      }
+    });
+    return this.findOne(user, ticket.id);
+  }
+
+  /** The ticket's audit trail, oldest first. */
+  async activity(user: User, ref: string) {
+    const { id } = await this.findOne(user, ref);
+    return this.db
+      .select({
+        id: auditLog.id,
+        action: auditLog.action,
+        changes: auditLog.changes,
+        createdAt: auditLog.createdAt,
+        actor: { id: users.id, name: users.name },
+      })
+      .from(auditLog)
+      .leftJoin(users, eq(users.id, auditLog.actorId))
+      .where(and(eq(auditLog.entityType, 'ticket'), eq(auditLog.entityId, id)))
+      .orderBy(asc(auditLog.createdAt), asc(auditLog.id));
+  }
+
+  private async row(id: string) {
+    const ticket = await this.db.query.tickets.findFirst({ where: eq(tickets.id, id) });
+    if (!ticket) throw new NotFoundException('Ticket not found');
+    return ticket;
+  }
+
+  private audit(tx: Pick<Db, 'insert'>, ticketId: string, actorId: string | null, action: string, changes?: Changes) {
+    return tx.insert(auditLog).values({ entityType: 'ticket', entityId: ticketId, actorId, action, changes });
   }
 }

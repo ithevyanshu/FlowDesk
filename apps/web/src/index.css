@@ -79,3 +79,15 @@ table.tickets { width: 100%; border-collapse: collapse; background: #fff; border
   .detail-grid { grid-template-columns: 1fr; }
   .topbar .who { display: none; }
 }
+
+/* ---- workflow ---- */
+.actionbar { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: flex-start; margin-bottom: 1rem; }
+.noteform { display: grid; gap: 0.5rem; background: #fff; padding: 1rem; border-radius: 8px; box-shadow: 0 1px 2px rgb(0 0 0 / 0.06); width: min(560px, 100%); }
+.noteform .row { display: flex; gap: 0.5rem; }
+.callout { background: #fff4d6; padding: 0.6rem 0.8rem; border-radius: 6px; margin: 0 0 1rem; }
+.callout.ok { background: #e0f2f1; }
+.edit { display: grid; gap: 0.75rem; padding-bottom: 1rem; margin-bottom: 1rem; border-bottom: 1px solid #edf0f3; }
+.timeline { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.6rem; }
+.timeline li { display: grid; grid-template-columns: 150px 1fr; gap: 0.75rem; font-size: 0.92rem; }
+.timeline .when { color: #7a8491; font-variant-numeric: tabular-nums; }
+aside .facts + .facts { margin-top: 0.75rem; }

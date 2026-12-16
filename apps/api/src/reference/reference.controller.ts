@@ -3,7 +3,7 @@ import { Can } from '@nestjs/authorization';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { asc, eq } from 'drizzle-orm';
 import type { Db } from '../database/db.js';
-import { catalogItems, categories } from '../database/schema.js';
+import { catalogItems, categories, groups } from '../database/schema.js';
 
 /** Lookups the ticket forms need. Admin editing of these arrives with ITSM-7 and ITSM-9. */
 @Controller()
@@ -35,5 +35,10 @@ export class ReferenceController {
       .from(catalogItems)
       .where(eq(catalogItems.active, true))
       .orderBy(asc(catalogItems.name));
+  }
+
+  @Get('groups')
+  groups() {
+    return this.db.select({ id: groups.id, name: groups.name }).from(groups).orderBy(asc(groups.name));
   }
 }
