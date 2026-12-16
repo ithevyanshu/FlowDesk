@@ -97,7 +97,7 @@ export function NavPanel({ user, mode, onNavigate }: { user: User; mode: 'dropdo
       <Link to={e.path} className={`nav-item${e.path === here ? ' current' : ''}`} aria-current={e.path === here ? 'page' : undefined} onClick={onNavigate}>
         {Icon ? <Icon {...ICON} /> : <span className="nav-dot" aria-hidden="true" />}
         <span className="nav-label">{e.label}</span>
-        {(e.meta || extra) && <span className="nav-meta">{extra ?? e.meta}</span>}
+        {(extra ?? e.meta) && <span className="nav-meta">{extra ?? e.meta}</span>}
       </Link>
       <button
         className={`nav-star${isFavorite(e.path) ? ' on' : ''}`}
@@ -117,17 +117,25 @@ export function NavPanel({ user, mode, onNavigate }: { user: User; mode: 'dropdo
 
   return (
     <div className={`nav-panel ${mode}`}>
+      {mode === 'drawer' && (
+        <div className="tabs nav-tabs" role="tablist" aria-label="Navigation lists">
+          {TABS.map((t) => (
+            <button key={t.tab} role="tab" aria-selected={nav.tab === t.tab} className={nav.tab === t.tab ? 'tab active' : 'tab'} onClick={() => setTab(t.tab)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="nav-head">
-        {mode !== 'dropdown' && (
-          <div className="tabs nav-tabs" role="tablist" aria-label="Navigation lists">
-            {TABS.map((t) => (
-              <button key={t.tab} role="tab" aria-selected={nav.tab === t.tab} className={nav.tab === t.tab ? 'tab active' : 'tab'} onClick={() => setTab(t.tab)}>
-                {t.label}
-              </button>
-            ))}
-          </div>
-        )}
-        {mode === 'dropdown' && <h2>{TABS.find((t) => t.tab === nav.tab)!.label}</h2>}
+        <input
+          type="search"
+          className="nav-filter"
+          placeholder={`Filter ${nav.tab}`}
+          aria-label={`Filter ${nav.tab}`}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          autoFocus={mode === 'dropdown'}
+        />
         {mode !== 'drawer' && (
           <button
             className="secondary icon nav-pin"
@@ -142,15 +150,6 @@ export function NavPanel({ user, mode, onNavigate }: { user: User; mode: 'dropdo
           </button>
         )}
       </div>
-      <input
-        type="search"
-        className="nav-filter"
-        placeholder={`Filter ${nav.tab}`}
-        aria-label={`Filter ${nav.tab}`}
-        value={filter}
-        onChange={(e) => setFilter(e.target.value)}
-        autoFocus={mode === 'dropdown'}
-      />
 
       <div className="nav-lists">
         {nav.tab === 'modules' &&
@@ -175,7 +174,13 @@ export function NavPanel({ user, mode, onNavigate }: { user: User; mode: 'dropdo
         {nav.tab === 'history' &&
           (nav.history.length ? (
             <>
-              <ul>{nav.history.filter(match).map((h) => row(h, icons.get(h.path), ago(h.at)))}</ul>
+              <ul>
+                {nav.history.filter(match).map((h, i, list) => {
+                  // Show the time only where it changes from the row above, so a run of "just now" reads once.
+                  const when = ago(h.at)
+                  return row(h, icons.get(h.path), i > 0 && ago(list[i - 1].at) === when ? '' : when)
+                })}
+              </ul>
               <button className="link nav-clear" onClick={clearHistory}>
                 Clear history
               </button>
