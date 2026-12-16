@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { createApp, createUser, signInAdmin } from './helpers.js';
+import { createApp, createUser, joinGroup, signInAdmin } from './helpers.js';
 
 type TestUser = Awaited<ReturnType<typeof createUser>>;
 
@@ -21,8 +21,7 @@ describe('Ticket workflow and audit trail (e2e)', () => {
       createUser(app, admin, ['agent']),
       createUser(app, admin),
     ]);
-    const { body: groups } = await http().get('/api/groups').set('Cookie', agent.cookie).expect(200);
-    groupId = groups.find((g: { name: string }) => g.name === 'Service Desk').id;
+    groupId = await joinGroup(app, admin, 'Service Desk', agent.id);
   });
 
   afterAll(() => app?.close());

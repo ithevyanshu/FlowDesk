@@ -79,6 +79,16 @@ The rules live in `apps/api/src/tickets/workflow.ts`.
 - Changes are conditional on the status that was checked, so two racing changes can't both apply.
 - Pending approval → Assigned / Rejected arrives with approvals (ITSM-9).
 
+## Assignment groups and routing (ITSM-7)
+
+Admins manage groups, their members and category routing under **Groups** (`/routing`).
+
+- A new ticket goes to a group automatically: a request goes to its catalog item's group, and anything else goes to its category's default group. The ticket then starts as Assigned, and the activity log shows the move as a *System* action.
+- Requests that need approval stay New until the approval step (ITSM-9). Tickets with no category, or a category with no group, stay New for the service desk to sort. When an agent gives a New ticket a category, it is routed the same way.
+- Only members of a ticket's group can be assigned to it. If the ticket moves to a group its current assignee isn't in, it is unassigned and goes back to that group's queue. Starting work only takes the ticket for the agent if they're in its group.
+- Ticket list queues for staff: *My groups*, *My groups, unassigned* and *Assigned to me*. In the API these are `group=mine|<id>` and `assignee=me|none|<id>`.
+- API: `GET/POST /api/groups`, `PATCH /api/groups/:id`, `PUT/DELETE /api/groups/:id/members/:userId`, `GET /api/categories[?all=true]`, `POST/PATCH /api/categories/:id`. Every change is recorded in the audit log.
+
 ## Backlog status
 
 - [x] ITSM-1 Requirements draft (POA defaults, awaiting stakeholder sign-off)
@@ -87,4 +97,5 @@ The rules live in `apps/api/src/tickets/workflow.ts`.
 - [x] ITSM-4 Sign-in and role-based access
 - [x] ITSM-5 Create, list and view tickets (API + web)
 - [x] ITSM-6 Status changes and audit trail
-- [ ] ITSM-7 onwards
+- [x] ITSM-7 Assignment groups and auto-routing
+- [ ] ITSM-8 onwards

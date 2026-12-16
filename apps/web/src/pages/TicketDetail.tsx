@@ -10,6 +10,7 @@ import {
   TYPE_LABEL,
   type Activity,
   type Category,
+  type Group,
   type NoteKind,
   type Priority,
   type Ticket,
@@ -119,7 +120,7 @@ export default function TicketDetail() {
 
         <aside>
           {ticket.canEdit ? (
-            <EditPanel ticket={ticket} onChanged={reload} />
+            <EditPanel key={ticket.updatedAt} ticket={ticket} onChanged={reload} />
           ) : (
             <dl className="facts">
               <Fact label="Assignment group" value={ticket.group?.name} />
@@ -222,16 +223,21 @@ function Actions({ ticket, onChanged }: { ticket: Ticket; onChanged: () => void 
 
 function EditPanel({ ticket, onChanged }: { ticket: Ticket; onChanged: () => void }) {
   const [categories, setCategories] = useState<Category[]>([])
-  const [groups, setGroups] = useState<{ id: string; name: string }[]>([])
+  const [groups, setGroups] = useState<Group[]>([])
   const [agents, setAgents] = useState<User[]>([])
+  const [groupId, setGroupId] = useState(ticket.group?.id ?? '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     api<Category[]>('/categories').then(setCategories)
-    api<{ id: string; name: string }[]>('/groups').then(setGroups)
+    api<Group[]>('/groups').then(setGroups)
     api<(User & { active: boolean })[]>('/users').then((u) => setAgents(u.filter((p) => p.active && isStaffRoles(p.roles))))
   }, [])
+
+  // Only members of the chosen group can be assigned; with no group, any agent.
+  const group = groups.find((g) => g.id === groupId)
+  const people = group ? group.members.filter((m) => m.active) : agents
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -256,7 +262,7 @@ function EditPanel({ ticket, onChanged }: { ticket: Ticket; onChanged: () => voi
   }
 
   return (
-    <form className="edit" onSubmit={save} key={ticket.updatedAt}>
+    <form className="edit" onSubmit={save}>
       <label>
         Priority
         <select name="priority" defaultValue={ticket.priority}>
@@ -280,7 +286,7 @@ function EditPanel({ ticket, onChanged }: { ticket: Ticket; onChanged: () => voi
       </label>
       <label>
         Assignment group
-        <select name="assignedGroupId" defaultValue={ticket.group?.id ?? ''}>
+        <select name="assignedGroupId" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
           {!ticket.group && <option value="">Not assigned</option>}
           {groups.map((g) => (
             <option key={g.id} value={g.id}>
@@ -291,9 +297,9 @@ function EditPanel({ ticket, onChanged }: { ticket: Ticket; onChanged: () => voi
       </label>
       <label>
         Assigned to
-        <select name="assigneeId" defaultValue={ticket.assignee?.id ?? ''}>
-          <option value="">Nobody yet</option>
-          {agents.map((a) => (
+        <select name="assigneeId" key={`${groupId}:${people.map((p) => p.id).join()}`} defaultValue={people.some((p) => p.id === ticket.assignee?.id) ? ticket.assignee!.id : ''}>
+          <option value="">{groupId ? 'Nobody yet (group queue)' : 'Nobody yet'}</option>
+          {people.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
             </option>

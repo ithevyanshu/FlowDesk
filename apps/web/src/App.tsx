@@ -7,6 +7,7 @@ import { applyTheme, currentTheme, watchSystemTheme, type Theme } from './theme'
 import NewTicket from './pages/NewTicket'
 import TicketDetail from './pages/TicketDetail'
 import TicketList from './pages/TicketList'
+import Routing from './pages/Routing'
 import Users from './pages/Users'
 
 export default function App() {
@@ -34,6 +35,7 @@ export default function App() {
             </NavLink>
             <NavLink to="/tickets/new">New ticket</NavLink>
             {user.roles.includes('admin') && <NavLink to="/users">Users</NavLink>}
+            {user.roles.includes('admin') && <NavLink to="/routing">Groups</NavLink>}
           </nav>
           <span className="who">{user.name}</span>
           <div className="actions-right">
@@ -50,6 +52,7 @@ export default function App() {
             <Route path="/tickets/new" element={<NewTicket user={user} />} />
             <Route path="/tickets/:ref" element={<TicketDetail />} />
             {user.roles.includes('admin') && <Route path="/users" element={<Users me={user} />} />}
+            {user.roles.includes('admin') && <Route path="/routing" element={<Routing />} />}
             <Route path="*" element={<p>Page not found</p>} />
           </Routes>
         </main>

@@ -1,0 +1,204 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectDrizzle } from '@nestjs/drizzle';
+import { and, asc, eq, inArray } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import type { Db } from '../database/db.js';
+import { auditLog, catalogItems, categories, groupMembers, groups, users } from '../database/schema.js';
+import { isStaff } from '../users/user.js';
+import type { CreateCategoryDto, CreateGroupDto, UpdateCategoryDto, UpdateGroupDto } from './routing.schemas.js';
+
+const manager = alias(users, 'manager');
+type Changes = Record<string, { from: unknown; to: unknown }>;
+
+/** Postgres unique_violation, wrapped by drizzle in `cause`. */
+const isUniqueViolation = (e: unknown) =>
+  (e as { code?: string; cause?: { code?: string } })?.code === '23505' ||
+  (e as { cause?: { code?: string } })?.cause?.code === '23505';
+
+@Injectable()
+export class RoutingService {
+  constructor(@InjectDrizzle() private readonly db: Db) {}
+
+  // ------------------------------------------------------------ routing rules
+
+  /**
+   * The group a new ticket goes to: the catalog item's fulfilment group for a
+   * request, else the category's default group. Null leaves it New for triage.
+   */
+  async routeFor(ticket: { categoryId?: string | null; catalogItemId?: string | null }): Promise<string | null> {
+    if (ticket.catalogItemId) {
+      const item = await this.db.query.catalogItems.findFirst({ where: eq(catalogItems.id, ticket.catalogItemId) });
+      if (item?.fulfilmentGroupId) return item.fulfilmentGroupId;
+    }
+    if (ticket.categoryId) {
+      const category = await this.db.query.categories.findFirst({ where: eq(categories.id, ticket.categoryId) });
+      if (category?.defaultGroupId) return category.defaultGroupId;
+    }
+    return null;
+  }
+
+  async isMember(groupId: string, userId: string) {
+    const row = await this.db.query.groupMembers.findFirst({
+      where: and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)),
+    });
+    return !!row;
+  }
+
+  async groupIdsOf(userId: string) {
+    const rows = await this.db.select({ id: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, userId));
+    return rows.map((r) => r.id);
+  }
+
+  // ------------------------------------------------------------ groups
+
+  async listGroups() {
+    const [rows, members] = await Promise.all([
+      this.db
+        .select({
+          id: groups.id,
+          name: groups.name,
+          description: groups.description,
+          email: groups.email,
+          manager: { id: manager.id, name: manager.name },
+        })
+        .from(groups)
+        .leftJoin(manager, eq(manager.id, groups.managerId))
+        .orderBy(asc(groups.name)),
+      this.db
+        .select({ groupId: groupMembers.groupId, id: users.id, name: users.name, email: users.email, active: users.active })
+        .from(groupMembers)
+        .innerJoin(users, eq(users.id, groupMembers.userId))
+        .orderBy(asc(users.name)),
+    ]);
+    return rows.map((g) => ({
+      ...g,
+      members: members.filter((m) => m.groupId === g.id).map(({ id, name, email, active }) => ({ id, name, email, active })),
+    }));
+  }
+
+  async createGroup(actorId: string, input: CreateGroupDto) {
+    if (input.managerId) await this.requireStaff(input.managerId, 'Manager');
+    try {
+      const [group] = await this.db.insert(groups).values(input).returning();
+      await this.audit('group', group.id, actorId, 'created', { name: { from: null, to: group.name } });
+      return group;
+    } catch (e) {
+      if (isUniqueViolation(e)) throw new ConflictException('A group with that name already exists');
+      throw e;
+    }
+  }
+
+  async updateGroup(actorId: string, id: string, input: UpdateGroupDto) {
+    const before = await this.db.query.groups.findFirst({ where: eq(groups.id, id) });
+    if (!before) throw new NotFoundException('Group not found');
+    if (input.managerId) await this.requireStaff(input.managerId, 'Manager');
+    try {
+      const [after] = await this.db.update(groups).set(input).where(eq(groups.id, id)).returning();
+      await this.audit('group', id, actorId, 'updated', diff(before, after, Object.keys(input)));
+      return after;
+    } catch (e) {
+      if (isUniqueViolation(e)) throw new ConflictException('A group with that name already exists');
+      throw e;
+    }
+  }
+
+  async addMember(actorId: string, groupId: string, userId: string) {
+    await this.requireGroup(groupId);
+    const user = await this.requireStaff(userId, 'Member');
+    const added = await this.db.insert(groupMembers).values({ groupId, userId }).onConflictDoNothing().returning();
+    if (added.length) await this.audit('group', groupId, actorId, 'member_added', { member: { from: null, to: user.name } });
+  }
+
+  async removeMember(actorId: string, groupId: string, userId: string) {
+    await this.requireGroup(groupId);
+    const removed = await this.db
+      .delete(groupMembers)
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)))
+      .returning();
+    if (!removed.length) return;
+    const user = await this.db.query.users.findFirst({ where: eq(users.id, userId) });
+    await this.audit('group', groupId, actorId, 'member_removed', { member: { from: user?.name ?? userId, to: null } });
+  }
+
+  // ------------------------------------------------------------ categories
+
+  listCategories(includeInactive: boolean) {
+    return this.db
+      .select({
+        id: categories.id,
+        name: categories.name,
+        description: categories.description,
+        defaultGroupId: categories.defaultGroupId,
+        active: categories.active,
+      })
+      .from(categories)
+      .where(includeInactive ? undefined : eq(categories.active, true))
+      .orderBy(asc(categories.sortOrder), asc(categories.name));
+  }
+
+  async createCategory(actorId: string, input: CreateCategoryDto) {
+    if (input.defaultGroupId) await this.requireGroup(input.defaultGroupId);
+    try {
+      const [category] = await this.db.insert(categories).values(input).returning();
+      await this.audit('category', category.id, actorId, 'created', { name: { from: null, to: category.name } });
+      return category;
+    } catch (e) {
+      if (isUniqueViolation(e)) throw new ConflictException('A category with that name already exists');
+      throw e;
+    }
+  }
+
+  async updateCategory(actorId: string, id: string, input: UpdateCategoryDto) {
+    const before = await this.db.query.categories.findFirst({ where: eq(categories.id, id) });
+    if (!before) throw new NotFoundException('Category not found');
+    if (input.defaultGroupId) await this.requireGroup(input.defaultGroupId);
+    try {
+      const [after] = await this.db.update(categories).set(input).where(eq(categories.id, id)).returning();
+      const changes = diff(before, after, Object.keys(input));
+      if (changes.defaultGroupId) {
+        // Record group names, not ids, so the trail stays readable.
+        const ids = [before.defaultGroupId, after.defaultGroupId].filter((x): x is string => !!x);
+        const names = new Map(
+          (await this.db.select({ id: groups.id, name: groups.name }).from(groups).where(inArray(groups.id, ids))).map((g) => [g.id, g.name]),
+        );
+        delete changes.defaultGroupId;
+        changes.defaultGroup = {
+          from: before.defaultGroupId ? names.get(before.defaultGroupId) : null,
+          to: after.defaultGroupId ? names.get(after.defaultGroupId) : null,
+        };
+      }
+      await this.audit('category', id, actorId, 'updated', changes);
+      return after;
+    } catch (e) {
+      if (isUniqueViolation(e)) throw new ConflictException('A category with that name already exists');
+      throw e;
+    }
+  }
+
+  // ------------------------------------------------------------ helpers
+
+  private async requireGroup(id: string) {
+    const group = await this.db.query.groups.findFirst({ where: eq(groups.id, id) });
+    if (!group) throw new BadRequestException('Group not found');
+    return group;
+  }
+
+  private async requireStaff(userId: string, label: string) {
+    const user = await this.db.query.users.findFirst({ where: eq(users.id, userId) });
+    if (!user?.active || !isStaff(user)) throw new BadRequestException(`${label} must be an active agent, manager or admin`);
+    return user;
+  }
+
+  private async audit(entityType: string, entityId: string, actorId: string, action: string, changes: Changes) {
+    if (!Object.keys(changes).length) return;
+    await this.db.insert(auditLog).values({ entityType, entityId, actorId, action, changes });
+  }
+}
+
+function diff<T extends Record<string, unknown>>(before: T, after: T, keys: string[]): Changes {
+  const changes: Changes = {};
+  for (const key of keys) {
+    if (before[key] !== after[key]) changes[key] = { from: before[key] ?? null, to: after[key] ?? null };
+  }
+  return changes;
+}

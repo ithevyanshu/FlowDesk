@@ -112,6 +112,24 @@ export interface Category {
   id: string
   name: string
   description: string | null
+  defaultGroupId: string | null
+  active: boolean
+}
+
+export interface GroupMember {
+  id: string
+  name: string
+  email: string
+  active: boolean
+}
+
+export interface Group {
+  id: string
+  name: string
+  description: string | null
+  email: string | null
+  manager: { id: string; name: string } | null
+  members: GroupMember[]
 }
 
 export interface CatalogField {

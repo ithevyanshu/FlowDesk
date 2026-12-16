@@ -32,7 +32,10 @@ export const listTicketsSchema = z.object({
   q: z.string().trim().max(200).optional(),
   /** 'me' filters to the caller; staff may pass a user id. */
   requester: z.union([z.literal('me'), z.uuid()]).optional(),
-  assignee: z.union([z.literal('me'), z.uuid()]).optional(),
+  /** 'none' lists unassigned tickets. */
+  assignee: z.union([z.literal('me'), z.literal('none'), z.uuid()]).optional(),
+  /** 'mine' lists tickets of every group the caller belongs to. */
+  group: z.union([z.literal('mine'), z.uuid()]).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });

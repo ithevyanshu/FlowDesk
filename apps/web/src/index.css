@@ -170,3 +170,19 @@ aside .facts + .facts { margin-top: 16px; padding-top: 16px; border-top: 1px sol
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* routing admin */
+.routing h2 { margin-top: 32px; }
+.routing .lede { color: var(--text-2); max-width: 70ch; margin: -8px 0 16px; }
+.routing tr.inactive td:first-child { color: var(--muted); }
+.inline-add { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.inline-add input { min-width: 240px; }
+.groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.group { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 12px; align-content: start; }
+.group header { display: grid; gap: 8px; }
+.group h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.group header label { font-size: 13px; color: var(--text-2); }
+.members { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.members li { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 32px; }
+button.link { background: none; color: var(--accent-ink); height: 28px; padding: 0 8px; font-size: 13px; font-weight: 400; }
+button.link:hover { filter: none; text-decoration: underline; }

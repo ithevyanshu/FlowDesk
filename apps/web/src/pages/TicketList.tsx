@@ -3,6 +3,14 @@ import { Link, useSearchParams } from 'react-router'
 import { api, formatDate, isStaff, STATUS_LABEL, TYPE_LABEL, type Page, type TicketListItem, type User } from '../api'
 
 const OPEN = 'new,pending_approval,assigned,in_progress,on_hold'
+/** Staff queues: which slice of the desk to look at. */
+const QUEUES = [
+  { label: 'All tickets', group: '', assignee: '' },
+  { label: 'My groups', group: 'mine', assignee: '' },
+  { label: 'My groups, unassigned', group: 'mine', assignee: 'none' },
+  { label: 'Assigned to me', group: '', assignee: 'me' },
+]
+
 const VIEWS = [
   { label: 'Open', status: OPEN },
   { label: 'Resolved', status: 'resolved' },
@@ -20,7 +28,8 @@ export default function TicketList({ user }: { user: User }) {
   useEffect(() => {
     const query = new URLSearchParams(params)
     if (!query.has('status')) query.set('status', OPEN)
-    if (!query.get('status')) query.delete('status')
+    // An empty filter means "any": leave it out rather than send an empty value.
+    for (const [key, value] of [...query]) if (!value) query.delete(key)
     let cancelled = false
     api<Page<TicketListItem>>(`/tickets?${query}`)
       .then((d) => !cancelled && setData(d))
@@ -62,6 +71,22 @@ export default function TicketList({ user }: { user: User }) {
             </button>
           ))}
         </div>
+        {isStaff(user) && (
+          <select
+            aria-label="Queue"
+            value={QUEUES.findIndex((q) => q.group === (params.get('group') ?? '') && q.assignee === (params.get('assignee') ?? ''))}
+            onChange={(e) => {
+              const q = QUEUES[Number(e.target.value)]
+              update({ group: q.group, assignee: q.assignee })
+            }}
+          >
+            {QUEUES.map((q, i) => (
+              <option key={q.label} value={i}>
+                {q.label}
+              </option>
+            ))}
+          </select>
+        )}
         <select aria-label="Type" value={params.get('type') ?? ''} onChange={(e) => update({ type: e.target.value })}>
           <option value="">All types</option>
           <option value="incident">Incidents</option>

@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuthorizationService } from '@nestjs/authorization';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, count, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../database/db.js';
 import {
@@ -15,6 +15,7 @@ import {
   users,
   type TicketType,
 } from '../database/schema.js';
+import { RoutingService } from '../routing/routing.service.js';
 import { isStaff, type User } from '../users/user.js';
 import { TicketPolicy } from './ticket.policy.js';
 import type { CreateTicketDto, ListTicketsQuery, TransitionDto, UpdateTicketDto } from './tickets.schemas.js';
@@ -45,6 +46,7 @@ export class TicketsService {
   constructor(
     @InjectDrizzle() private readonly db: Db,
     private readonly authorizationService: AuthorizationService,
+    private readonly routingService: RoutingService,
   ) {}
 
   async create(user: User, input: CreateTicketDto) {
@@ -56,6 +58,7 @@ export class TicketsService {
     }
 
     let { categoryId, priority } = input;
+    let needsApproval = false;
     if (input.catalogItemId) {
       const item = await this.db.query.catalogItems.findFirst({ where: eq(catalogItems.id, input.catalogItemId) });
       if (!item?.active) throw new BadRequestException('Catalog item not found');
@@ -64,11 +67,17 @@ export class TicketsService {
       categoryId ??= item.categoryId ?? undefined;
       // The catalog item's priority applies unless the caller chose one.
       priority ??= item.defaultPriority;
+      needsApproval = item.requiresApproval;
     }
     if (categoryId) {
       const category = await this.db.query.categories.findFirst({ where: eq(categories.id, categoryId) });
       if (!category?.active) throw new BadRequestException('Category not found');
     }
+
+    // Auto-routing (New -> Assigned by the system). Requests that need approval
+    // wait in New until approvals arrive (ITSM-9); unrouted tickets wait for triage.
+    const groupId = needsApproval ? null : await this.routingService.routeFor({ categoryId, catalogItemId: input.catalogItemId });
+    const group = groupId ? await this.db.query.groups.findFirst({ where: eq(groups.id, groupId) }) : undefined;
 
     const id = await this.db.transaction(async (tx) => {
       const { rows } = await tx.execute<{ n: string }>(sql`select nextval(${ticketNumberSeq.seqName}) as n`);
@@ -86,9 +95,16 @@ export class TicketsService {
           categoryId,
           catalogItemId: input.catalogItemId,
           formData: input.formData,
+          ...(group && { assignedGroupId: group.id, status: 'assigned' as const }),
         })
         .returning({ id: tickets.id });
       await this.audit(tx, ticket.id, user.id, 'created');
+      if (group) {
+        await this.audit(tx, ticket.id, null, 'routed', {
+          group: { from: null, to: group.name },
+          status: { from: 'new', to: 'assigned' },
+        });
+      }
       return ticket.id;
     });
     return this.findOne(user, id);
@@ -104,7 +120,14 @@ export class TicketsService {
     if (query.priority?.length) filters.push(inArray(tickets.priority, query.priority));
     if (query.type) filters.push(eq(tickets.type, query.type));
     if (query.requester) filters.push(eq(tickets.requesterId, query.requester === 'me' ? user.id : query.requester));
-    if (query.assignee) filters.push(eq(tickets.assigneeId, query.assignee === 'me' ? user.id : query.assignee));
+    if (query.assignee === 'none') filters.push(isNull(tickets.assigneeId));
+    else if (query.assignee) filters.push(eq(tickets.assigneeId, query.assignee === 'me' ? user.id : query.assignee));
+    if (query.group === 'mine') {
+      const mine = await this.routingService.groupIdsOf(user.id);
+      filters.push(mine.length ? inArray(tickets.assignedGroupId, mine) : sql`false`);
+    } else if (query.group) {
+      filters.push(eq(tickets.assignedGroupId, query.group));
+    }
     if (query.q) filters.push(or(ilike(tickets.number, likeContains(query.q)), ilike(tickets.title, likeContains(query.q)))!);
     const where = and(...filters);
 
@@ -192,7 +215,9 @@ export class TicketsService {
     if (to === 'in_progress') {
       if (ticket.status === 'assigned') {
         set.firstRespondedAt = ticket.firstRespondedAt ?? now;
-        if (!ticket.assigneeId && isStaff(user)) set.assigneeId = user.id; // the agent takes it
+        // The agent takes it, if they belong to its group.
+        const inGroup = !ticket.assignedGroupId || (await this.routingService.isMember(ticket.assignedGroupId, user.id));
+        if (!ticket.assigneeId && isStaff(user) && inGroup) set.assigneeId = user.id;
       }
       if (ticket.status === 'on_hold') set.onHoldReason = null;
       if (ticket.status === 'resolved') Object.assign(set, { resolvedAt: null, resolutionNote: null });
@@ -241,21 +266,42 @@ export class TicketsService {
       set.categoryId = category.id;
       changes.category = { from: before.category?.name ?? null, to: category.name };
     }
+    let groupName = before.group?.name ?? null;
     if (input.assignedGroupId && input.assignedGroupId !== ticket.assignedGroupId) {
       const group = await this.db.query.groups.findFirst({ where: eq(groups.id, input.assignedGroupId) });
       if (!group) throw new BadRequestException('Group not found');
       set.assignedGroupId = group.id;
-      changes.group = { from: before.group?.name ?? null, to: group.name };
+      changes.group = { from: groupName, to: group.name };
+      groupName = group.name;
+    } else if (!input.assignedGroupId && set.categoryId && ticket.status === 'new' && !ticket.assignedGroupId) {
+      // Triage: giving a New ticket a category routes it the way a new ticket would be.
+      const routed = await this.routingService.routeFor({ categoryId: set.categoryId });
+      const group = routed ? await this.db.query.groups.findFirst({ where: eq(groups.id, routed) }) : undefined;
+      if (group) {
+        set.assignedGroupId = group.id;
+        changes.group = { from: null, to: group.name };
+        groupName = group.name;
+      }
     }
+
+    // An assignee must belong to the ticket's group.
+    const groupId = set.assignedGroupId ?? ticket.assignedGroupId;
     if (input.assigneeId !== undefined && input.assigneeId !== ticket.assigneeId) {
       let name: string | null = null;
       if (input.assigneeId) {
         const target = await this.db.query.users.findFirst({ where: eq(users.id, input.assigneeId) });
         if (!target?.active || !isStaff(target)) throw new BadRequestException('Assignee must be an active agent');
+        if (groupId && !(await this.routingService.isMember(groupId, target.id))) {
+          throw new BadRequestException(`${target.name} is not a member of ${groupName}`);
+        }
         name = target.name;
       }
       set.assigneeId = input.assigneeId;
       changes.assignee = { from: before.assignee?.name ?? null, to: name };
+    } else if (set.assignedGroupId && ticket.assigneeId && !(await this.routingService.isMember(set.assignedGroupId, ticket.assigneeId))) {
+      // Moving to a group the current assignee isn't in hands the ticket to that group's queue.
+      set.assigneeId = null;
+      changes.assignee = { from: before.assignee?.name ?? null, to: null };
     }
     if (!Object.keys(changes).length) return before;
 

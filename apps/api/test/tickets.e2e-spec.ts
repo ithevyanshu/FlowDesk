@@ -27,14 +27,15 @@ describe('Tickets: create, list, view (e2e)', () => {
   const raise = (user: TestUser, body: Record<string, unknown>) =>
     http().post('/api/tickets').set('Cookie', user.cookie).send(body);
 
-  it('creates an incident with a number, status New and default priority', async () => {
+  it('creates an incident with a number and default priority, routed by category', async () => {
     const { body: categories } = await http().get('/api/categories').set('Cookie', alice.cookie).expect(200);
     const hardware = categories.find((c: { name: string }) => c.name === 'Hardware');
 
     const { body } = await raise(alice, { type: 'incident', title: 'Laptop will not boot', categoryId: hardware.id }).expect(201);
     expect(body).toMatchObject({
       type: 'incident',
-      status: 'new',
+      status: 'assigned',
+      group: { name: 'Desktop Support' },
       priority: 'P3',
       title: 'Laptop will not boot',
       requester: { id: alice.id },
@@ -102,7 +103,7 @@ describe('Tickets: create, list, view (e2e)', () => {
     const search = await http().get('/api/tickets').query({ q: 'BOOT' }).set('Cookie', alice.cookie).expect(200);
     expect(search.body.items.map((t: { title: string }) => t.title)).toEqual(['Laptop will not boot']);
 
-    const status = await http().get('/api/tickets?status=new,resolved').set('Cookie', alice.cookie).expect(200);
+    const status = await http().get('/api/tickets?status=new,assigned').set('Cookie', alice.cookie).expect(200);
     expect(status.body.total).toBe(2);
 
     const page = await http().get('/api/tickets').query({ pageSize: 1, page: 2 }).set('Cookie', alice.cookie).expect(200);

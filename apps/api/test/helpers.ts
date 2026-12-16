@@ -28,6 +28,14 @@ export async function signIn(app: INestApplication<App>, email: string, password
 export const signInAdmin = (app: INestApplication<App>) =>
   signIn(app, process.env.SEED_ADMIN_EMAIL!, process.env.SEED_ADMIN_PASSWORD!);
 
+/** Adds a user to a seeded group by name, as an admin. */
+export async function joinGroup(app: INestApplication<App>, adminCookie: string, groupName: string, userId: string) {
+  const { body: groups } = await request(app.getHttpServer()).get('/api/groups').set('Cookie', adminCookie).expect(200);
+  const group = groups.find((g: { name: string }) => g.name === groupName);
+  await request(app.getHttpServer()).put(`/api/groups/${group.id}/members/${userId}`).set('Cookie', adminCookie).expect(204);
+  return group.id as string;
+}
+
 /** Creates a fresh user through the admin API and returns their id and session cookie. */
 export async function createUser(app: INestApplication<App>, adminCookie: string, roles: Role[] = ['requester']) {
   const user = { email: `${roles[0]}-${randomUUID()}@example.com`, name: `Test ${roles.join('/')}`, password: 'test-password-123', roles };

@@ -8,6 +8,7 @@ import { AppController } from './app.controller.js';
 import { AuthModule } from './auth/auth.module.js';
 import * as schema from './database/schema.js';
 import { ReferenceModule } from './reference/reference.module.js';
+import { RoutingModule } from './routing/routing.module.js';
 import { TicketsModule } from './tickets/tickets.module.js';
 import { UsersModule } from './users/users.module.js';
 
@@ -38,6 +39,7 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     UsersModule,
     AuthModule,
     ReferenceModule,
+    RoutingModule,
     TicketsModule,
   ],
   controllers: [AppController],
