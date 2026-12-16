@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { WidgetGrid, type Widget } from '../WidgetGrid'
 import {
   api,
@@ -25,6 +25,54 @@ const count = (filter: Record<string, string>) =>
 
 const listLink = (filter: Record<string, string>) => `/tickets?${new URLSearchParams(filter)}`
 
+type Range = 'today' | '7d' | '30d' | '90d' | 'all' | 'custom'
+const RANGES: { value: Range; label: string }[] = [
+  { value: 'today', label: 'Today' },
+  { value: '7d', label: '7 days' },
+  { value: '30d', label: '30 days' },
+  { value: '90d', label: '90 days' },
+  { value: 'all', label: 'All time' },
+  { value: 'custom', label: 'Custom' },
+]
+
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
+const daysAgo = (n: number) => {
+  const d = startOfDay(new Date())
+  d.setDate(d.getDate() - n)
+  return d
+}
+/** `YYYY-MM-DD` from a date input, as local midnight. */
+const fromInput = (v: string) => {
+  const [y, m, d] = v.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
+/** The created-date filter a range stands for, as API query values. */
+function rangeFilter(range: Range, from: string, to: string): Record<string, string> {
+  const start = { today: daysAgo(0), '7d': daysAgo(6), '30d': daysAgo(29), '90d': daysAgo(89) }[range as 'today']
+  if (start) return { from: start.toISOString() }
+  if (range !== 'custom') return {}
+  const f: Record<string, string> = {}
+  if (from) f.from = fromInput(from).toISOString()
+  if (to) {
+    const end = fromInput(to)
+    end.setDate(end.getDate() + 1) // the whole of the last day
+    f.to = end.toISOString()
+  }
+  return f
+}
+
+const day = (d: Date) => new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long' }).format(d)
+function rangeNote(range: Range, from: string, to: string) {
+  if (range === 'all') return null
+  if (range === 'today') return 'Counting tickets opened today'
+  if (range !== 'custom') return `Counting tickets opened since ${day(daysAgo({ '7d': 6, '30d': 29, '90d': 89 }[range]))}`
+  if (from && to) return `Counting tickets opened ${day(fromInput(from))} to ${day(fromInput(to))}`
+  if (from) return `Counting tickets opened since ${day(fromInput(from))}`
+  if (to) return `Counting tickets opened up to ${day(fromInput(to))}`
+  return 'Pick a start or end date'
+}
+
 interface Data {
   stats: { label: string; value: number; to: string; note?: string }[]
   byStatus: { status: TicketStatus; value: number }[]
@@ -32,6 +80,8 @@ interface Data {
   byGroup: { id: string; name: string; value: number }[] | null
   recent: TicketListItem[]
   approvals: number | null
+  /** The created-date filter these figures were counted with; links carry it on. */
+  dates: Record<string, string>
 }
 
 /** Home: a read of the desk right now. Every figure links to the tickets behind it. */
@@ -39,10 +89,29 @@ export default function Dashboard({ user }: { user: User }) {
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState('')
   const staff = isStaff(user)
+  const [params, setParams] = useSearchParams()
+  const range = (params.get('range') as Range | null) ?? 'all'
+  const from = params.get('from') ?? ''
+  const to = params.get('to') ?? ''
+  const dates = rangeFilter(range, from, to)
+  const datesKey = JSON.stringify(dates)
+  const setRange = (next: Partial<{ range: Range; from: string; to: string }>) => {
+    const p = new URLSearchParams(params)
+    for (const [k, v] of Object.entries(next)) {
+      if (v && v !== 'all') p.set(k, v)
+      else p.delete(k)
+    }
+    if (next.range && next.range !== 'custom') {
+      p.delete('from')
+      p.delete('to')
+    }
+    setParams(p, { replace: true })
+  }
   const [today] = useState(() => new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()))
 
   useEffect(() => {
     let cancelled = false
+    const dated = JSON.parse(datesKey) as Record<string, string>
     const statFilters: { label: string; filter: Record<string, string>; note?: string }[] = staff
       ? [
           { label: 'Open tickets', filter: { status: OPEN } },
@@ -59,28 +128,29 @@ export default function Dashboard({ user }: { user: User }) {
     const load = async () => {
       const groups = staff ? await api<Group[]>('/groups') : null
       const [stats, byStatus, byPriority, byGroup, recent, approvals] = await Promise.all([
-        Promise.all(statFilters.map((s) => count(s.filter))),
-        Promise.all(OPEN_STATUSES.map((s) => count({ status: s }))),
-        Promise.all(PRIORITIES.map((p) => count({ status: OPEN, priority: p }))),
-        groups ? Promise.all(groups.map((g) => count({ status: OPEN, group: g.id }))) : null,
-        api<Page<TicketListItem>>('/tickets?pageSize=6'),
+        Promise.all(statFilters.map((s) => count({ ...s.filter, ...dated }))),
+        Promise.all(OPEN_STATUSES.map((s) => count({ status: s, ...dated }))),
+        Promise.all(PRIORITIES.map((p) => count({ status: OPEN, priority: p, ...dated }))),
+        groups ? Promise.all(groups.map((g) => count({ status: OPEN, group: g.id, ...dated }))) : null,
+        api<Page<TicketListItem>>(`/tickets?${new URLSearchParams({ pageSize: '6', ...dated })}`),
         user.roles.includes('approver') ? api<unknown[]>('/approvals').then((a) => a.length) : null,
       ])
       if (cancelled) return
       setData({
-        stats: statFilters.map((s, i) => ({ label: s.label, value: stats[i], to: listLink(s.filter), note: s.note })),
+        stats: statFilters.map((s, i) => ({ label: s.label, value: stats[i], to: listLink({ ...s.filter, ...dated }), note: s.note })),
         byStatus: OPEN_STATUSES.map((status, i) => ({ status, value: byStatus[i] })),
         byPriority: PRIORITIES.map((priority, i) => ({ priority, value: byPriority[i] })),
         byGroup: groups && byGroup ? groups.map((g, i) => ({ id: g.id, name: g.name, value: byGroup[i] })).sort((a, b) => b.value - a.value) : null,
         recent: recent.items,
         approvals,
+        dates: dated,
       })
     }
     load().catch(() => !cancelled && setError('Could not load the dashboard'))
     return () => {
       cancelled = true
     }
-  }, [staff, user.roles])
+  }, [staff, user.roles, datesKey])
 
 
   return (
@@ -95,6 +165,29 @@ export default function Dashboard({ user }: { user: User }) {
         </Link>
       </div>
 
+      <div className="range-bar">
+        <div className="tabs" role="tablist" aria-label="Date range">
+          {RANGES.map((r) => (
+            <button key={r.value} role="tab" aria-selected={range === r.value} className={range === r.value ? 'tab active' : 'tab'} onClick={() => setRange({ range: r.value })}>
+              {r.label}
+            </button>
+          ))}
+        </div>
+        {range === 'custom' && (
+          <div className="range-dates">
+            <label>
+              From
+              <input type="date" value={from} max={to || undefined} onChange={(e) => setRange({ from: e.target.value })} />
+            </label>
+            <label>
+              To
+              <input type="date" value={to} min={from || undefined} onChange={(e) => setRange({ to: e.target.value })} />
+            </label>
+          </div>
+        )}
+        {rangeNote(range, from, to) && <span className="muted range-note">{rangeNote(range, from, to)}</span>}
+      </div>
+
       {error && <p className="error">{error}</p>}
       {!data && !error && <p className="muted">Loading…</p>}
 
@@ -107,7 +200,7 @@ export default function Dashboard({ user }: { user: User }) {
  * Open tickets at each stage of the flow, in flow order: the dashboard's main chart.
  * Columns share one hue (one series); the busiest stage carries the accent.
  */
-function FlowChart({ rows }: { rows: { status: TicketStatus; value: number }[] }) {
+function FlowChart({ rows, dates }: { rows: { status: TicketStatus; value: number }[]; dates: Record<string, string> }) {
   const max = Math.max(1, ...rows.map((r) => r.value))
   const busiest = rows.reduce((a, b) => (b.value > a.value ? b : a), rows[0])
   const total = rows.reduce((n, r) => n + r.value, 0)
@@ -117,7 +210,7 @@ function FlowChart({ rows }: { rows: { status: TicketStatus; value: number }[] }
         {rows.map((r) => (
           <Link
             key={r.status}
-            to={listLink({ status: r.status })}
+            to={listLink({ status: r.status, ...dates })}
             className={`flow-col${r.value && r === busiest ? ' lead' : ''}`}
             title={`${STATUS_LABEL[r.status]}: ${r.value} open ${r.value === 1 ? 'ticket' : 'tickets'}`}
           >
@@ -180,7 +273,7 @@ function widgets(data: Data): Widget[] {
       content: (
         <article className="panel">
           <h2>Open tickets along the flow</h2>
-          <FlowChart rows={data.byStatus} />
+          <FlowChart rows={data.byStatus} dates={data.dates} />
         </article>
       ),
     },
@@ -201,7 +294,7 @@ function widgets(data: Data): Widget[] {
                 </>
               ),
               value: p.value,
-              to: listLink({ status: OPEN, priority: p.priority }),
+              to: listLink({ status: OPEN, priority: p.priority, ...data.dates }),
             }))}
           />
         </article>
@@ -216,7 +309,7 @@ function widgets(data: Data): Widget[] {
         <article className="panel">
           <div className="panel-head">
             <h2>Latest tickets</h2>
-            <Link to="/tickets?status=">See all</Link>
+            <Link to={listLink({ status: '', ...data.dates })}>See all</Link>
           </div>
           {data.recent.length ? (
             <ul className="recent">
@@ -247,7 +340,7 @@ function widgets(data: Data): Widget[] {
       content: (
         <article className="panel">
           <h2>Open by group</h2>
-          <BarList rows={data.byGroup.map((g) => ({ key: g.id, label: g.name, value: g.value, to: listLink({ status: OPEN, group: g.id }) }))} />
+          <BarList rows={data.byGroup.map((g) => ({ key: g.id, label: g.name, value: g.value, to: listLink({ status: OPEN, group: g.id, ...data.dates }) }))} />
         </article>
       ),
     })

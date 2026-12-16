@@ -1,5 +1,4 @@
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { GripHorizontal } from 'lucide-react'
 
 export interface Widget {
   id: string
@@ -84,10 +83,12 @@ export function WidgetGrid({ widgets, storageKey }: { widgets: Widget[]; storage
   const order = drag?.order ?? savedOrder
   const sizeOf = (id: string): Size => saved?.size[id] ?? { w: byId.get(id)!.defaultW, h: null }
 
+  // A widget's chosen height is a minimum: it always grows to fit its content, so it never scrolls
+  // or clips. Its real height is measured, and that is what the layout uses.
   const effective = (id: string) => {
-    if (resizing?.id === id) return resizing.size
     const s = sizeOf(id)
-    return { w: s.w, h: s.h ?? measured[id] ?? 120 }
+    const w = resizing?.id === id ? resizing.size.w : s.w
+    return { w, h: measured[id] ?? s.h ?? 120 }
   }
   const layout = place(order, new Map(order.map((id) => [id, effective(id)])))
   const at = new Map(layout.map((p) => [p.id, p]))
@@ -186,7 +187,7 @@ export function WidgetGrid({ widgets, storageKey }: { widgets: Widget[]; storage
     if (e.button !== 0) return
     e.preventDefault()
     const minW = byId.get(id)!.minW ?? 10
-    const start = { x: e.clientX, y: e.clientY, ...effective(id) }
+    const start = { x: e.clientX, y: e.clientY, w: effective(id).w, h: sizeOf(id).h ?? effective(id).h }
     const col = colWidth()
     let last: { size: { w: number; h: number }; hint: string | null } = { size: { w: start.w, h: start.h }, hint: null }
     setResizing({ id, ...last })
@@ -218,7 +219,8 @@ export function WidgetGrid({ widgets, storageKey }: { widgets: Widget[]; storage
   }
 
   const resizeKeys = (id: string, e: KeyboardEvent<HTMLButtonElement>) => {
-    const { w, h } = effective(id)
+    const w = effective(id).w
+    const h = sizeOf(id).h ?? effective(id).h
     const minW = byId.get(id)!.minW ?? 10
     const next = {
       ArrowLeft: { w: Math.max(minW, w - STEP), h },
@@ -253,11 +255,9 @@ export function WidgetGrid({ widgets, storageKey }: { widgets: Widget[]; storage
           }
           return (
             <div key={id} className={`widget${drag?.id === id ? ' dragging' : ''}${isResizing ? ' resizing' : ''}`} style={style}>
-              <div className="widget-box" style={own.h !== null || isResizing ? { height: p.h } : undefined}>
-                <Measure id={id} active={own.h === null && !isResizing} onHeight={onHeight}>
-                  {w.content}
-                </Measure>
-              </div>
+              <Measure id={id} minHeight={isResizing ? resizing.size.h : own.h} onHeight={onHeight}>
+                {w.content}
+              </Measure>
               <button
                 className="widget-grip"
                 aria-label={`Move ${w.title}. Arrow keys move it earlier or later on the page.`}
@@ -265,7 +265,10 @@ export function WidgetGrid({ widgets, storageKey }: { widgets: Widget[]; storage
                 onPointerDown={(e) => startMove(id, e)}
                 onKeyDown={(e) => moveKeys(id, e)}
               >
-                <GripHorizontal size={14} strokeWidth={1.5} />
+                {/* six dots in a row of three, two deep */}
+                <svg width="16" height="8" viewBox="0 0 16 8" aria-hidden="true">
+                  {[2, 8, 14].flatMap((cx) => [2, 6].map((cy) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="1.25" fill="currentColor" />))}
+                </svg>
               </button>
               <button
                 className="widget-resize"
@@ -274,7 +277,11 @@ export function WidgetGrid({ widgets, storageKey }: { widgets: Widget[]; storage
                 onPointerDown={(e) => startResize(id, e)}
                 onKeyDown={(e) => resizeKeys(id, e)}
                 onDoubleClick={() => fitHeight(id)}
-              />
+              >
+                <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                  <path d="M9 1 1 9M9 5 5 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" fill="none" />
+                </svg>
+              </button>
               {isResizing && resizing.hint && <span className="widget-hint">{resizing.hint}</span>}
             </div>
           )
@@ -297,21 +304,21 @@ export function WidgetGrid({ widgets, storageKey }: { widgets: Widget[]; storage
   )
 }
 
-/** Reports the natural height of a widget's content while the widget sizes itself to fit. */
-function Measure({ id, active, onHeight, children }: { id: string; active: boolean; onHeight: (id: string, px: number) => void; children: ReactNode }) {
+/** The widget's box. Reports its real height, which is at least `minHeight` and grows to fit the content. */
+function Measure({ id, minHeight, onHeight, children }: { id: string; minHeight: number | null; onHeight: (id: string, px: number) => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = ref.current
-    if (!el || !active) return
+    if (!el) return
     const fit = () => onHeight(id, Math.ceil(el.getBoundingClientRect().height))
     fit()
     const ro = new ResizeObserver(fit)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [id, active, onHeight])
+  }, [id, onHeight])
   return (
-    <div className="widget-content" ref={ref}>
-      {children}
+    <div className="widget-box" ref={ref} style={minHeight ? { minHeight } : undefined}>
+      <div className="widget-content">{children}</div>
     </div>
   )
 }
