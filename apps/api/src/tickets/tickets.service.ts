@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuthorizationService } from '@nestjs/authorization';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, count, desc, eq, exists, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../database/db.js';
 import {
@@ -156,6 +156,8 @@ export class TicketsService {
     if (query.status?.length) filters.push(inArray(tickets.status, query.status));
     if (query.priority?.length) filters.push(inArray(tickets.priority, query.priority));
     if (query.type) filters.push(eq(tickets.type, query.type));
+    if (query.from) filters.push(gte(tickets.createdAt, query.from));
+    if (query.to) filters.push(lt(tickets.createdAt, query.to));
     if (query.requester) filters.push(eq(tickets.requesterId, query.requester === 'me' ? user.id : query.requester));
     if (query.assignee === 'none') filters.push(isNull(tickets.assigneeId));
     else if (query.assignee) filters.push(eq(tickets.assigneeId, query.assignee === 'me' ? user.id : query.assignee));

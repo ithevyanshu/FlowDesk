@@ -36,6 +36,10 @@ export const listTicketsSchema = z.object({
   assignee: z.union([z.literal('me'), z.literal('none'), z.uuid()]).optional(),
   /** 'mine' lists tickets of every group the caller belongs to. */
   group: z.union([z.literal('mine'), z.uuid()]).optional(),
+  /** Created on or after this instant (ISO date or date-time). */
+  from: z.coerce.date().optional(),
+  /** Created before this instant. */
+  to: z.coerce.date().optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });

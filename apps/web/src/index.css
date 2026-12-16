@@ -308,7 +308,6 @@ select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 .stat-label { font-size: 13px; color: var(--text-2); }
 .stat-value { font-size: 32px; line-height: 40px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .stat-note { font-size: 13px; color: var(--muted); }
-.widget-box > .stat { min-height: 112px; box-sizing: border-box; }
 
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
 .panel h2 { margin: 0 0 16px; }
@@ -317,7 +316,6 @@ select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 
 /* main chart: one column per stage, bars grow from a shared baseline */
 .flow-chart { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; height: 240px; }
-.widget-box .panel { display: flex; flex-direction: column; }
 .widget-box .flow-chart { flex: 1; height: auto; min-height: 200px; }
 .flow-col { display: grid; grid-template-rows: auto 1fr auto; gap: 8px; color: inherit; border-radius: 8px; padding: 4px; text-align: center; }
 .flow-col:hover { text-decoration: none; background: var(--raised); }
@@ -356,40 +354,49 @@ select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
   .flow-chart { gap: 4px; }
 }
 
-/* ---- widget grid: packed 60 columns, 4px rows; each widget spans the rows its content needs ---- */
-.widget-grid { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); grid-auto-rows: 4px; grid-auto-flow: row dense; column-gap: 16px; }
+/* ---- widget grid: 60 columns, 4px rows; each widget is placed explicitly ---- */
+.widget-grid { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); grid-auto-rows: 4px; column-gap: 16px; }
 .widget { position: relative; min-width: 0; align-self: start; }
 .widget-box { display: grid; overflow: auto; border-radius: 12px; }
-.widget-box > * { min-height: 100%; box-sizing: border-box; }
-.widget-box .panel { height: 100%; }
-.widget.dragging { opacity: 0.4; }
+.widget-content { display: grid; min-height: 100%; }
+.widget-content > * { min-width: 0; }
+.widget-box .panel { display: flex; flex-direction: column; box-sizing: border-box; }
+.widget-content > .stat { min-height: 112px; box-sizing: border-box; }
+.widget.dragging .widget-box { outline: 2px dashed var(--accent); outline-offset: 2px; opacity: 0.7; }
 .widget.resizing .widget-box { outline: 2px solid var(--accent); outline-offset: 2px; }
-.widget-grid:has(.resizing), .widget-grid:has(.dragging) { user-select: none; }
-.widget-resize, .widget-grip { touch-action: none; user-select: none; }
+.widget-grid.is-dragging, .widget-grid.is-resizing { user-select: none; }
+.widget-grid.is-dragging, .widget-grid.is-dragging * { cursor: grabbing !important; }
 
 /* controls stay hidden until the widget is hovered or a control has focus */
-.widget-grip, .widget-resize { position: absolute; opacity: 0; transition: opacity 120ms var(--ease); }
-.widget:hover .widget-grip, .widget:hover .widget-resize, .widget-grip:focus-visible, .widget-resize:focus-visible, .widget.resizing .widget-resize { opacity: 1; }
+.widget-grip, .widget-resize { position: absolute; opacity: 0; transition: opacity 120ms var(--ease); touch-action: none; user-select: none; }
+.widget:hover .widget-grip, .widget:hover .widget-resize, .widget-grip:focus-visible, .widget-resize:focus-visible,
+.widget.dragging .widget-grip, .widget.resizing .widget-resize { opacity: 1; }
+/* the grip sits inside the card, centred in its top padding */
 .widget-grip {
-  top: -6px; left: 50%; translate: -50% 0; width: 40px; height: 16px; padding: 0; border-radius: 8px;
-  background: var(--surface); color: var(--muted); border: 1px solid var(--line-strong); cursor: grab;
+  top: 2px; left: 50%; translate: -50% 0; width: 40px; height: 14px; padding: 0; border: 0; border-radius: 4px;
+  background: transparent; color: var(--muted); cursor: grab;
 }
 .widget-grip:hover { filter: none; color: var(--text); background: var(--raised); }
-.widget-grip:active { cursor: grabbing; transform: none; }
+.widget-grip:active { transform: none; }
 .widget-resize {
-  right: 2px; bottom: 18px; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 0 0 10px 0;
-  background: transparent; cursor: nwse-resize;
+  right: 2px; bottom: 18px; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 0 0 10px 0; cursor: nwse-resize;
   /* two short diagonal strokes, drawn in the muted ink */
-  background-image: linear-gradient(135deg, transparent 0 55%, var(--muted) 55% 62%, transparent 62% 75%, var(--muted) 75% 82%, transparent 82%);
+  background: linear-gradient(135deg, transparent 0 55%, var(--muted) 55% 62%, transparent 62% 75%, var(--muted) 75% 82%, transparent 82%);
 }
 .widget-resize:hover { filter: none; }
 .widget-resize:active { transform: none; }
+.widget-hint {
+  position: absolute; right: 0; bottom: -12px; z-index: 2; padding: 4px 8px; border-radius: 6px; white-space: nowrap;
+  background: var(--accent); color: var(--on-accent); font-size: 12px; pointer-events: none;
+}
 .widget-reset { margin: 0; text-align: right; }
 
 @media (max-width: 900px) {
-  .widget { grid-column: span 30 !important; }
+  /* narrow screens: a plain two-column flow in the saved order; no free positions or resizing */
+  .widget-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: auto; gap: 12px; }
+  .widget { grid-column: auto !important; grid-row: auto !important; }
   .widget:has(.panel) { grid-column: 1 / -1 !important; }
-  .widget-resize { display: none; }
+  .widget-resize, .widget-hint { display: none; }
   .widget-box { height: auto !important; }
 }
 

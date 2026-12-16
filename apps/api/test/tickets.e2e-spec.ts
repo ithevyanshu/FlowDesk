@@ -115,4 +115,18 @@ describe('Tickets: create, list, view (e2e)', () => {
     await http().get('/api/tickets').query({ pageSize: 1000 }).set('Cookie', alice.cookie).expect(400);
     await http().get('/api/tickets/not-a-ticket').set('Cookie', alice.cookie).expect(400);
   });
+
+  it('filters by created date', async () => {
+    const { body: created } = await raise(alice, { type: 'incident', title: 'Date filter check' }).expect(201);
+    const list = (q: string) => http().get(`/api/tickets?requester=me&${q}`).set('Cookie', alice.cookie).expect(200);
+
+    const before = new Date(new Date(created.createdAt).getTime() - 60_000).toISOString();
+    const after = new Date(new Date(created.createdAt).getTime() + 60_000).toISOString();
+    const numbers = (body: { items: { number: string }[] }) => body.items.map((t) => t.number);
+
+    expect(numbers((await list(`from=${before}`)).body)).toContain(created.number);
+    expect(numbers((await list(`from=${after}`)).body)).not.toContain(created.number);
+    expect(numbers((await list(`to=${before}`)).body)).not.toContain(created.number);
+    await http().get('/api/tickets?from=not-a-date').set('Cookie', alice.cookie).expect(400);
+  });
 });
