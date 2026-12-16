@@ -7,6 +7,8 @@ async function bootstrap() {
     instrument: ObserveInstrument,
   });
   app.setGlobalPrefix('api');
+  // Behind the pilot's nginx: take the browser's address from X-Forwarded-For (sign-in limits use it).
+  if (process.env.TRUST_PROXY) app.getHttpAdapter().getInstance().set('trust proxy', Number(process.env.TRUST_PROXY));
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.enableCsrfProtection({ trustedOrigins: trustedOrigins() });
   app.enableShutdownHooks();

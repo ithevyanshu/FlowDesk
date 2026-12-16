@@ -1,0 +1,77 @@
+# The FlowDesk pilot, on this PC, for the office network (docs/pilot.md).
+#   docker compose -f compose.pilot.yml --env-file .env.pilot up -d --build
+# Separate from the development stack (docker-compose.yml): its own containers and data.
+name: flowdesk-pilot
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: flowdesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.pilot}
+      POSTGRES_DB: flowdesk
+    volumes: [pilot-pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flowdesk"]
+      interval: 5s
+      retries: 10
+    # No published port: only the API reaches the database.
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [pilot-redis:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    # Emails hold ticket details: the inbox is open on this PC only, never to the network.
+    ports: ["127.0.0.1:${MAILPIT_PORT:-8026}:8025"]
+    volumes: [pilot-mail:/data]
+    environment:
+      MP_DATABASE: /data/mailpit.db
+
+  api:
+    build: { context: ., dockerfile: docker/api.Dockerfile }
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://flowdesk:${POSTGRES_PASSWORD}@postgres:5432/flowdesk
+      REDIS_URL: redis://redis:6379
+      QUEUE_PREFIX: flowdesk
+      SMTP_URL: smtp://mailpit:1025
+      # Mailpit runs beside the API on the containers' own network and offers no TLS.
+      SMTP_STARTTLS: opportunistic
+      MAIL_FROM: ${MAIL_FROM:-FlowDesk <flowdesk@itsm.local>}
+      APP_URL: ${APP_URL:?set APP_URL in .env.pilot, e.g. http://192.168.1.20}
+      WEB_ORIGIN: ${APP_URL}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:?set SEED_ADMIN_EMAIL in .env.pilot}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?set SEED_ADMIN_PASSWORD in .env.pilot}
+      ALLOW_SIGNUP: "false"
+      # Plain HTTP on the office network: see "Security" in docs/pilot.md.
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY: "1"
+      SIGNIN_LIMIT: ${SIGNIN_LIMIT:-10}
+      REPORT_TIME_ZONE: Asia/Kolkata
+    volumes: [pilot-attachments:/data/attachments]
+
+  web:
+    build: { context: ., dockerfile: docker/web.Dockerfile }
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+    ports: ["${WEB_PORT:-80}:80"]
+
+volumes:
+  pilot-pgdata:
+  pilot-redis:
+  pilot-mail:
+  pilot-attachments:

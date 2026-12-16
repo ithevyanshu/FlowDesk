@@ -9,6 +9,8 @@ export interface User {
   name: string;
   emailVerified: boolean;
   roles: Role[];
+  /** The password was set by an admin; the web app asks for a new one before anything else. */
+  passwordChangeRequired?: boolean;
 }
 
 export const hasRole = (user: User | null | undefined, ...roles: Role[]) =>

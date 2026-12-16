@@ -23,3 +23,11 @@ export const updateUserSchema = z
 export type UpdateUserDto = z.infer<typeof updateUserSchema>;
 
 export const idSchema = z.uuid();
+
+export const importUsersSchema = z.object({
+  /** The CSV file's text: name, email, roles (separated by ;), group. */
+  csv: z.string().max(200_000),
+  /** Check the file and report who would be created, without creating anyone. */
+  dryRun: z.boolean().default(false),
+});
+export type ImportUsersDto = z.infer<typeof importUsersSchema>;

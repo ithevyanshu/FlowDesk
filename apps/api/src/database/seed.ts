@@ -153,6 +153,8 @@ async function seedWith(db: ReturnType<typeof drizzle<typeof schema>>) {
       roles: ['admin', 'manager', 'agent'],
       emailVerified: true,
       passwordHash: await new PasswordHasher().hash(adminPassword),
+      // The seed password sits in .env: the admin chooses their own at first sign-in.
+      passwordChangeRequired: true,
     })
     .onConflictDoNothing()
     .returning({ id: users.id });

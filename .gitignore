@@ -6,3 +6,5 @@ coverage/
 apps/api/generated/
 *.tsbuildinfo
 apps/api/storage/
+.env.pilot
+backups/

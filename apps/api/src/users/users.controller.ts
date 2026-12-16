@@ -1,13 +1,19 @@
-import { Body, Controller, Get, NotFoundException, Param, Patch, Post } from '@nestjs/common';
-import { CurrentUser } from '@nestjs/authentication';
+import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { CurrentUser, SignInService } from '@nestjs/authentication';
+import { ThrottlerGuard } from '@nestjs/throttler';
+import { changePasswordSchema, type ChangePasswordDto } from '../auth/auth.schemas.js';
 import { Can } from '@nestjs/authorization';
 import { CredentialsService } from '../auth/credentials.service.js';
 import type { User } from './user.js';
 import { UserPolicy } from './user.policy.js';
 import { UsersRepository } from './users.repository.js';
+import { UserImportService } from './user-import.service.js';
+import { temporaryPassword } from './user-import.js';
 import {
   createUserSchema,
   idSchema,
+  importUsersSchema,
+  type ImportUsersDto,
   updateUserSchema,
   type CreateUserDto,
   type UpdateUserDto,
@@ -18,12 +24,32 @@ export class UsersController {
   constructor(
     private readonly usersRepository: UsersRepository,
     private readonly credentialsService: CredentialsService,
+    private readonly signInService: SignInService,
+    private readonly userImportService: UserImportService,
   ) {}
 
   @Get('me')
   @Can.Anyone()
   me(@CurrentUser() user: User) {
     return user;
+  }
+
+  /**
+   * Changes the caller's own password. Every other session ends: a password someone else
+   * knew (the admin's temporary one, or a leaked one) stops working everywhere at once.
+   */
+  @Post('me/password')
+  @HttpCode(200)
+  @Can.Anyone()
+  @UseGuards(ThrottlerGuard)
+  async changePassword(@CurrentUser() user: User, @Body({ schema: changePasswordSchema }) body: ChangePasswordDto) {
+    if (!(await this.credentialsService.verify(user.email, body.currentPassword))) {
+      throw new BadRequestException('The current password is wrong');
+    }
+    await this.credentialsService.setPassword(user.id, body.newPassword, { temporary: false });
+    await this.signInService.signOutEverywhere(user.id);
+    await this.signInService.signIn(user.id, { method: 'password' });
+    return { ...user, passwordChangeRequired: false };
   }
 
   @Get('users')
@@ -35,7 +61,30 @@ export class UsersController {
   @Post('users')
   @Can(UserPolicy, 'manage')
   create(@Body({ schema: createUserSchema }) body: CreateUserDto) {
-    return this.credentialsService.register(body);
+    return this.credentialsService.register({ ...body, temporary: true });
+  }
+
+  /**
+   * Creates accounts from a CSV file, all or none. Each new person gets a temporary
+   * password, returned once here for the admin to hand over; they choose their own at sign-in.
+   */
+  @Post('users/import')
+  @HttpCode(200)
+  @Can(UserPolicy, 'manage')
+  import(@CurrentUser('id') actorId: string, @Body({ schema: importUsersSchema }) body: ImportUsersDto) {
+    return this.userImportService.import(actorId, body.csv, body.dryRun);
+  }
+
+  /** Gives a user a new temporary password, returned once, and signs them out everywhere. */
+  @Post('users/:id/reset-password')
+  @HttpCode(200)
+  @Can(UserPolicy, 'manage')
+  async resetPassword(@Param('id', { schema: idSchema }) id: string) {
+    if (!(await this.usersRepository.update(id, {}))) throw new NotFoundException();
+    const password = temporaryPassword();
+    await this.credentialsService.setPassword(id, password, { temporary: true });
+    await this.signInService.signOutEverywhere(id);
+    return { temporaryPassword: password };
   }
 
   @Patch('users/:id')
@@ -44,7 +93,11 @@ export class UsersController {
     const { password, ...changes } = body;
     const user = await this.usersRepository.update(id, changes);
     if (!user) throw new NotFoundException();
-    if (password) await this.credentialsService.setPassword(id, password);
+    if (password) {
+      // A reset: the old password and every session using it stop working.
+      await this.credentialsService.setPassword(id, password, { temporary: true });
+      await this.signInService.signOutEverywhere(id);
+    }
     return user;
   }
 }

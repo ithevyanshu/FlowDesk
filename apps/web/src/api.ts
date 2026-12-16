@@ -6,6 +6,8 @@ export interface User {
   name: string
   emailVerified: boolean
   roles: Role[]
+  /** An admin chose the password: the app asks for a new one before anything else. */
+  passwordChangeRequired?: boolean
 }
 
 export class ApiError extends Error {

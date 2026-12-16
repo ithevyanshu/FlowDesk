@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { ChevronDown, LogOut, Menu, Moon, Sun, X } from 'lucide-react'
+import { ChevronDown, KeyRound, LogOut, Menu, Moon, Sun, X } from 'lucide-react'
 import { api, type User } from './api'
 import { Logo } from './Logo'
 import { NavMenus, NavPanel } from './nav/Navigator'
@@ -81,6 +81,9 @@ export function TopBar({ user, onSignedOut }: { user: User; onSignedOut: () => v
         <button className="secondary icon wide-only" aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`} onClick={switchTheme}>
           {theme === 'dark' ? <Sun {...ICON} /> : <Moon {...ICON} />}
         </button>
+        <Link to="/account/password" className="button secondary icon wide-only" aria-label="Change password" title="Change password">
+          <KeyRound {...ICON} />
+        </Link>
         <button className="secondary icon wide-only" aria-label="Sign out" title="Sign out" onClick={signOut}>
           <LogOut {...ICON} />
         </button>
@@ -106,6 +109,10 @@ export function TopBar({ user, onSignedOut }: { user: User; onSignedOut: () => v
               {theme === 'dark' ? <Sun {...ICON} /> : <Moon {...ICON} />}
               {theme === 'dark' ? 'Light mode' : 'Dark mode'}
             </button>
+            <Link role="menuitem" className="menu-item" to="/account/password">
+              <KeyRound {...ICON} />
+              Change password
+            </Link>
             <button role="menuitem" className="menu-item" onClick={signOut}>
               <LogOut {...ICON} />
               Sign out

@@ -8,6 +8,7 @@ import { createObserveModule } from '@nestjs/observe';
 import { OutboxModule, OutboxStorage } from '@nestjs/outbox';
 import { fromDrizzle, PostgresOutboxStore } from '@nestjs/outbox/postgres';
 import { StorageModule } from '@nestjs/storage';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { AppController } from './app.controller.js';
 import { AuthModule } from './auth/auth.module.js';
@@ -45,7 +46,16 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
         absoluteTtl: '14d',
         idleTtl: '1d',
         trustedOrigins: trustedOrigins(),
+        // Browsers keep a Secure cookie only over HTTPS (or on localhost). COOKIE_SECURE=false
+        // is for a plain-HTTP pilot on the office network; see docs/pilot.md.
+        cookie: { secure: process.env.COOKIE_SECURE !== 'false' },
       },
+    }),
+    // Only routes marked @UseGuards(ThrottlerGuard) are limited: sign-in and password changes.
+    ThrottlerModule.forRoot({
+      throttlers: [{ ttl: 60_000, limit: Number(process.env.SIGNIN_LIMIT ?? 10) }],
+      // Per person and address: one user's typos never lock out a colleague behind the same NAT.
+      getTracker: (req) => (req.user as { id?: string } | undefined)?.id ?? `${req.ip}|${String(req.body?.email ?? '').trim().toLowerCase()}`,
     }),
     AuthorizationModule.forRoot(),
     StorageModule.forRootAsync({ useFactory: createStorageOptions }),

@@ -198,6 +198,27 @@ API:
 - `GET /api/reports/summary?from=&to=`, for staff
 - the ticket list takes `sla=at_risk` or `sla=breached`
 
+## Testing and the pilot (ITSM-14)
+
+**Tests.** `pnpm --filter api test` runs the unit tests and `pnpm --filter api test:e2e` the end-to-end suite (needs `pnpm infra:up`). Besides each feature's own tests:
+- `permissions.e2e-spec.ts` calls every endpoint as each role (anonymous, requester, approver, agent, manager, admin) and checks who gets in. It also checks who sees whose ticket.
+- `plan.e2e-spec.ts` checks the running SLA targets against the plan's P1 to P4 table.
+- `account.e2e-spec.ts` covers changing your own password, admin resets, the sign-in limit and CSV import.
+
+**Accounts.**
+- **Own password:** everyone can change it (key icon, or the account menu), which signs out their other devices.
+- **Temporary passwords:** a password an admin chooses is temporary: a new account, a reset (*Reset password* on the Users page), an import, or the seeded admin. The person picks their own at next sign-in.
+- **Sign-in limit:** `SIGNIN_LIMIT` attempts a minute per person and address (10 by default).
+- **Import:** *Users, Import people from a file* takes a CSV (`name,email,roles,group`). It checks the file first and creates everyone or no one, with each temporary password shown once.
+
+**Pilot.** [docs/pilot.md](docs/pilot.md) is the runbook. `compose.pilot.yml` runs the whole app on this PC for the office network: nginx serving the web app on port 80, the API, PostgreSQL, Redis, and Mailpit on `localhost:8026`. It reads `.env.pilot` (copy `.env.pilot.example`; never committed). The API migrates and seeds its database when it starts. New settings:
+- `COOKIE_SECURE`, false only for plain HTTP
+- `SMTP_STARTTLS`
+- `TRUST_PROXY`
+- `SIGNIN_LIMIT`
+
+Migration `0005_password_change_required`.
+
 ## Backlog status
 
 - [x] ITSM-1 Requirements draft (POA defaults, awaiting stakeholder sign-off)
@@ -213,4 +234,4 @@ API:
 - [x] ITSM-11 Email notifications
 - [x] ITSM-12 Requester portal and knowledge base
 - [x] ITSM-13 Dashboard
-- [ ] ITSM-14 Test permissions, workflows and SLAs, then run the pilot
+- [x] ITSM-14 Test permissions, workflows and SLAs; pilot ready to run (docs/pilot.md)

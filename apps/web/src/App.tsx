@@ -14,6 +14,7 @@ import TicketDetail from './pages/TicketDetail'
 import TicketList from './pages/TicketList'
 import Approvals from './pages/Approvals'
 import Catalog from './pages/Catalog'
+import ChangePassword from './pages/ChangePassword'
 import Routing from './pages/Routing'
 import Users from './pages/Users'
 
@@ -28,6 +29,12 @@ export default function App() {
 
   if (user === undefined) return <main className="center">Loading…</main>
   if (!user) return <SignIn onSignedIn={setUser} />
+  if (user.passwordChangeRequired)
+    return (
+      <main className="center">
+        <ChangePassword forced onChanged={setUser} onSignOut={() => api('/auth/sign-out', { method: 'POST' }).then(() => setUser(null))} />
+      </main>
+    )
 
   return (
     <BrowserRouter>
@@ -49,6 +56,15 @@ export default function App() {
             {user.roles.includes('admin') && <Route path="/routing" element={<Routing />} />}
             {user.roles.includes('admin') && <Route path="/catalog" element={<Catalog />} />}
             {user.roles.includes('approver') && <Route path="/approvals" element={<Approvals />} />}
+            <Route
+              path="/account/password"
+              element={
+                <section className="narrow">
+                  <h1>Change password</h1>
+                  <ChangePassword onChanged={setUser} />
+                </section>
+              }
+            />
             <Route path="*" element={<p>Page not found</p>} />
           </Routes>
         </main>
@@ -69,7 +85,13 @@ function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
     try {
       onSignedIn(await api<User>('/auth/sign-in', { body: { email: form.get('email'), password: form.get('password') } }))
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 401 ? 'Wrong email or password.' : 'Could not sign in. Try again.')
+      setError(
+        e instanceof ApiError && e.status === 401
+          ? 'Wrong email or password.'
+          : e instanceof ApiError && e.status === 429
+            ? 'Too many attempts. Wait a minute, then try again.'
+            : 'Could not sign in. Try again.',
+      )
     } finally {
       setBusy(false)
     }

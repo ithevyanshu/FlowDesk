@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, ApiError, type Role, type User } from '../api'
+import ImportUsers from './ImportUsers'
 
 type Row = User & { active: boolean }
 const ROLES: Role[] = ['requester', 'agent', 'approver', 'manager', 'admin']
@@ -28,7 +29,7 @@ export default function Users({ me }: { me: User }) {
       const user = await api<User>('/users', {
         body: { name: form.get('name'), email: form.get('email'), password: form.get('password'), roles: roles.length ? roles : ['requester'] },
       })
-      setNotice(`Added ${user.name}. Share the password with them securely.`)
+      setNotice(`Added ${user.name}. Share the password with them securely; they choose their own at first sign-in.`)
       formEl.reset()
       await load()
     } catch (e) {
@@ -48,9 +49,22 @@ export default function Users({ me }: { me: User }) {
     }
   }
 
+  async function reset(u: Row) {
+    if (!confirm(`Give ${u.name} a new temporary password? They are signed out everywhere and choose a new password at next sign-in.`)) return
+    setError('')
+    setNotice('')
+    try {
+      const { temporaryPassword } = await api<{ temporaryPassword: string }>(`/users/${u.id}/reset-password`, { method: 'POST' })
+      setNotice(`${u.name}'s temporary password is ${temporaryPassword}. It is shown only now: hand it over in person or by chat.`)
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not reset the password')
+    }
+  }
+
   return (
     <section>
       <h1>Users</h1>
+      <ImportUsers onImported={load} />
       <form className="form" onSubmit={add}>
         <h2 className="form-title">Add a user</h2>
         <div className="row3">
@@ -120,9 +134,16 @@ export default function Users({ me }: { me: User }) {
                   {u.id === me.id ? (
                     <span className="muted">You</span>
                   ) : (
-                    <button className="link" onClick={() => update(u.id, { active: !u.active })}>
-                      {u.active ? 'Deactivate' : 'Reactivate'}
-                    </button>
+                    <>
+                      <button className="link" onClick={() => update(u.id, { active: !u.active })}>
+                        {u.active ? 'Deactivate' : 'Reactivate'}
+                      </button>
+                      {u.active && (
+                        <button className="link" onClick={() => reset(u)}>
+                          Reset password
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
               </td>

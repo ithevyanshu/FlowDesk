@@ -10,7 +10,8 @@ export class CredentialsService {
     private readonly passwordHasher: PasswordHasher,
   ) {}
 
-  async register(input: { email: string; name: string; password: string; roles?: Role[] }): Promise<User> {
+  /** `temporary`: an admin chose the password, so the user is asked to replace it. */
+  async register(input: { email: string; name: string; password: string; roles?: Role[]; temporary?: boolean }): Promise<User> {
     if (await this.usersRepository.findByEmail(input.email)) {
       throw new ConflictException('Email already registered');
     }
@@ -19,6 +20,7 @@ export class CredentialsService {
       name: input.name,
       roles: input.roles,
       passwordHash: await this.passwordHasher.hash(input.password),
+      passwordChangeRequired: input.temporary ?? false,
     });
   }
 
@@ -36,7 +38,8 @@ export class CredentialsService {
     return found.user;
   }
 
-  async setPassword(userId: string, password: string) {
-    await this.usersRepository.updatePasswordHash(userId, await this.passwordHasher.hash(password));
+  /** `temporary`: set by an admin, to be replaced; otherwise chosen by the user. */
+  async setPassword(userId: string, password: string, { temporary }: { temporary: boolean }) {
+    await this.usersRepository.updatePasswordHash(userId, await this.passwordHasher.hash(password), temporary);
   }
 }

@@ -14,3 +14,11 @@ export const signInSchema = z.object({
   password: z.string().max(1024),
 });
 export type SignInDto = z.infer<typeof signInSchema>;
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().max(1024),
+    newPassword: password,
+  })
+  .refine((b) => b.newPassword !== b.currentPassword, { message: 'Choose a password different from the current one', path: ['newPassword'] });
+export type ChangePasswordDto = z.infer<typeof changePasswordSchema>;

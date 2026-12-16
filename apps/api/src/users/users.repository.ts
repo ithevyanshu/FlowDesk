@@ -18,6 +18,7 @@ export class UsersRepository {
     name: string;
     roles?: Role[];
     passwordHash?: string | null;
+    passwordChangeRequired?: boolean;
     emailVerified?: boolean;
   }): Promise<User> {
     const [row] = await this.db
@@ -27,6 +28,7 @@ export class UsersRepository {
         name: input.name.trim(),
         roles: input.roles ?? ['requester'],
         passwordHash: input.passwordHash ?? null,
+        passwordChangeRequired: input.passwordChangeRequired ?? false,
         emailVerified: input.emailVerified ?? false,
       })
       .returning();
@@ -57,19 +59,27 @@ export class UsersRepository {
   }
 
   async update(id: string, changes: { name?: string; roles?: Role[]; active?: boolean }): Promise<User | null> {
-    const [row] = await this.db.update(users).set(changes).where(eq(users.id, id)).returning();
+    // A password-only change has nothing to set here: just look the user up.
+    const [row] = Object.values(changes).some((v) => v !== undefined)
+      ? await this.db.update(users).set(changes).where(eq(users.id, id)).returning()
+      : await this.db.select().from(users).where(eq(users.id, id));
     return row ? toUser(row) : null;
   }
 
-  async updatePasswordHash(id: string, passwordHash: string): Promise<void> {
-    await this.db.update(users).set({ passwordHash }).where(eq(users.id, id));
+  /** `changeRequired` is left as it is unless given (a rehash on sign-in keeps it). */
+  async updatePasswordHash(id: string, passwordHash: string, changeRequired?: boolean): Promise<void> {
+    await this.db
+      .update(users)
+      .set({ passwordHash, ...(changeRequired === undefined ? {} : { passwordChangeRequired: changeRequired }) })
+      .where(eq(users.id, id));
   }
 }
 
-const toUser = ({ id, email, name, emailVerified, roles }: UserRow): User => ({
+const toUser = ({ id, email, name, emailVerified, roles, passwordChangeRequired }: UserRow): User => ({
   id,
   email,
   name,
   emailVerified,
   roles: [...roles],
+  passwordChangeRequired,
 });

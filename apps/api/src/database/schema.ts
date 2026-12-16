@@ -75,6 +75,8 @@ export const users = pgTable('users', {
   emailVerified: boolean('email_verified').notNull().default(false),
   roles: roleEnum('roles').array().notNull().default(['requester']),
   active: boolean('active').notNull().default(true),
+  /** Set when an admin chose the password (new account, reset, import): the user picks their own at next sign-in. */
+  passwordChangeRequired: boolean('password_change_required').notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
