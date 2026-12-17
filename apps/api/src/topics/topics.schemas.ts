@@ -156,6 +156,7 @@ export const runTopicSchema = z
       .object({
         at: z.string().min(1).max(64),
         vars: z.record(variableSchema, z.string().max(2000)).refine((v) => Object.keys(v).length <= 40, 'Too many variables'),
+        sig: z.string().max(100),
       })
       .optional(),
     answer: z.string().trim().min(1).max(2000).optional(),

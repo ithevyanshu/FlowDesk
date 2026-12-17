@@ -1,4 +1,5 @@
-import { BadRequestException, ForbiddenException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { BadRequestException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { ZodError } from 'zod';
@@ -25,16 +26,46 @@ export interface TopicTurn {
   messages: TopicMessage[]
   /** The question it is waiting on, with buttons when it has choices. */
   ask?: { question: string; choices: string[] }
-  /** Send back with the answer. */
-  state?: { at: string; vars: Record<string, string> }
+  /** Send back with the answer, unchanged: `sig` proves the server handed it out. */
+  state?: RunState
   done: boolean
 }
 
 /** A flow that runs longer than this in one turn has a loop with no question in it. */
 const MAX_STEPS = 60;
+/** Records one turn may create or change, so a loop can't flood the desk. */
+const MAX_WRITES = 5;
+const WRITES = new Set(['create_incident', 'create_request', 'update_ticket', 'create_article']);
+
+type RunState = { at: string; vars: Record<string, string>; sig: string };
+
+/**
+ * Signs run state. The browser keeps the state between turns, so the server signs it, bound to
+ * the topic, its saved version and the person, and takes back only what it handed out: no edited
+ * answers, no jumping past a branch, no replaying someone else's run. The key comes from
+ * SECRETS_KEY when it is set, else from a random key for this process (a restart then asks open
+ * topics to start again).
+ */
+const STATE_KEY = (() => {
+  const raw = Buffer.from(process.env.SECRETS_KEY ?? '', 'base64');
+  return raw.length === 32 ? createHash('sha256').update('flowdesk-topic-state\0').update(raw).digest() : randomBytes(32);
+})();
+
+function stateSig(topic: { id: string; updatedAt: Date }, userId: string, at: string, vars: Record<string, string>) {
+  const sorted = Object.keys(vars).sort().map((k) => [k, vars[k]]);
+  return createHmac('sha256', STATE_KEY).update(JSON.stringify([topic.id, topic.updatedAt.toISOString(), userId, at, sorted])).digest('base64url');
+}
+
+function sigMatches(given: string, expected: string) {
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 @Injectable()
 export class TopicsService {
+  private readonly logger = new Logger(TopicsService.name);
+
   constructor(
     @InjectDrizzle() private readonly db: Db,
     private readonly tickets: TicketsService,
@@ -120,12 +151,21 @@ export class TopicsService {
 
   /** One turn: start the topic, or take the answer to its question, then go on until the next question or the end. */
   async run(user: User, id: string, { where, state, answer }: RunTopicDto): Promise<TopicTurn> {
-    const { flow } = await this.runnable(user, id, where);
+    const topic = await this.runnable(user, id, where);
+    const { flow } = topic;
+    if (state && !sigMatches(state.sig, stateSig(topic, user.id, state.at, state.vars))) {
+      throw new BadRequestException('This topic has changed since it started. Start it again.');
+    }
+    const sign = (at: string, v: Record<string, string>): RunState => ({ at, vars: v, sig: stateSig(topic, user.id, at, v) });
     const byId = new Map(flow.nodes.map((n) => [n.id, n]));
     const next = (from: string, handle = 'next') => flow.edges.find((e) => e.source === from && (e.sourceHandle ?? 'next') === handle)?.target;
-    const vars: Record<string, string> = state
-      ? { ...state.vars }
-      : { user_name: user.name, user_first_name: user.name.split(' ')[0] ?? user.name, user_email: user.email };
+    // Who is chatting always comes from the session, never from the state sent back.
+    const vars: Record<string, string> = {
+      ...state?.vars,
+      user_name: user.name,
+      user_first_name: user.name.split(' ')[0] ?? user.name,
+      user_email: user.email,
+    };
     const fill = (text: unknown) => (typeof text === 'string' ? text : '').replace(/\{([a-z][a-z0-9_]*)\}/g, (_, name: string) => vars[name] ?? '');
     const messages: TopicMessage[] = [];
 
@@ -147,12 +187,18 @@ export class TopicsService {
       at = next(flow.nodes.find((n) => n.type === 'start')!.id);
     }
 
+    let writes = 0;
     for (let steps = 0; at && steps < MAX_STEPS; steps++) {
       const node = byId.get(at)!;
+      if (WRITES.has(node.type) && ++writes > MAX_WRITES) {
+        messages.push({ text: `This topic tried to change more than ${MAX_WRITES} records at once, so it stopped. Tell an admin.`, failed: true });
+        return { messages, done: true };
+      }
       try {
         at = await this.step(user, node, { vars, fill, next, messages });
       } catch (e) {
-        if (e instanceof Asked) return { messages, ask: e.ask, state: { at: node.id, vars }, done: false };
+        if (e instanceof Asked) return { messages, ask: e.ask, state: sign(node.id, vars), done: false };
+        if (!(e instanceof HttpException) && !(e instanceof ZodError)) this.logger.error(`Topic ${topic.id} block ${node.id} failed`, e instanceof Error ? e.stack : String(e));
         messages.push({ text: `That didn’t work: ${reason(e)}`, failed: true });
         return { messages, done: true };
       }

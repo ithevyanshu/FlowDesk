@@ -114,6 +114,49 @@ describe('Topics (e2e)', () => {
     expect(JSON.stringify(comments.body)).toContain('with a topic');
   });
 
+  it('only take back the state they handed out: no edits, jumps, or another person’s run', async () => {
+    const url = `/api/topics/${topicId}/run`;
+    const first = await http().post(url).set('Cookie', requester.cookie).send({ where: 'portal' }).expect(200);
+    const state = first.body.state;
+    const send = (cookie: string, body: object) => http().post(url).set('Cookie', cookie).send({ where: 'portal', ...body });
+
+    // Claiming to be someone else in what the topic writes.
+    await send(requester.cookie, { state: { ...state, vars: { ...state.vars, user_name: 'Asha Rao', user_email: 'ceo@example.com' } }, answer: 'Printer' }).expect(400);
+    // Jumping past the branch to a later question.
+    await send(requester.cookie, { state: { ...state, at: 'details' }, answer: 'urgent' }).expect(400);
+    // An unsigned state.
+    await send(requester.cookie, { state: { at: 'details', vars: {} }, answer: 'urgent' }).expect(400);
+    // Someone else's run.
+    await send(admin, { state, answer: 'Printer' }).expect(400);
+    // The real one still works.
+    await send(requester.cookie, { state, answer: 'Printer' }).expect(200);
+  });
+
+  it('stop a run that would write too many records in one go', async () => {
+    const loop = {
+      name: 'Runaway loop',
+      enabled: true,
+      flow: {
+        nodes: [
+          { id: 's', type: 'start', position: at(0), data: {} },
+          { id: 'c', type: 'create_incident', position: at(1), data: { title: 'Loop {user_first_name}' } },
+          { id: 'm', type: 'message', position: at(2), data: { text: 'again' } },
+        ],
+        edges: [
+          { id: 'e1', source: 's', target: 'c' },
+          { id: 'e2', source: 'c', target: 'm' },
+          { id: 'e3', source: 'm', target: 'c' },
+        ],
+      },
+    };
+    const created = await http().post('/api/topics').set('Cookie', admin).send(loop).expect(201);
+    const res = await http().post(`/api/topics/${created.body.id}/run`).set('Cookie', requester.cookie).send({ where: 'portal' }).expect(200);
+    const raised = res.body.messages.filter((m: { text: string }) => m.text.startsWith('Raised'));
+    expect(raised).toHaveLength(5);
+    expect(res.body.messages.at(-1)).toMatchObject({ failed: true });
+    await http().delete(`/api/topics/${created.body.id}`).set('Cookie', admin).expect(204);
+  });
+
   it('refuse a stale or forged state, and say plainly when a block is not allowed', async () => {
     await http()
       .post(`/api/topics/${topicId}/run`)

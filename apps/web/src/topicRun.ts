@@ -6,7 +6,8 @@ import type { TopicSummary } from './pages/topicTypes'
 interface Turn {
   messages: { text: string; links?: { kind: 'ticket' | 'article'; ref: string; label: string }[]; failed?: boolean }[]
   ask?: { question: string; choices: string[] }
-  state?: { at: string; vars: Record<string, string> }
+  /** Handed back unchanged with the answer; the server signs it. */
+  state?: { at: string; vars: Record<string, string>; sig: string }
   done: boolean
 }
 
