@@ -116,9 +116,9 @@ function Screen({ name, alt, eager }: { name: string; alt: string; eager?: boole
   )
 }
 
-/** A spot the operator fills in before going live. */
+/** A spot the operator fills in before going live: marked while it still reads [like this]. */
 function Fill({ children }: { children: string }) {
-  return <mark className="fill">{children}</mark>
+  return children.startsWith('[') ? <mark className="fill">{children}</mark> : <>{children}</>
 }
 
 // ------------------------------------------------------------------ home
@@ -389,7 +389,7 @@ function Privacy() {
       </p>
 
       <h2>How long</h2>
-      <p>While your workspace exists. When it is deleted, its data goes with it, and from backups within <Fill>[30 days]</Fill>.</p>
+      <p>While your workspace exists. When it is deleted, its data goes with it, and from backups within 30 days.</p>
 
       <h2>Your rights</h2>
       <p>

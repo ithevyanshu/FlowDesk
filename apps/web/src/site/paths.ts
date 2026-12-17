@@ -4,11 +4,11 @@ export const SIGNED_OUT = ['/', '/sign-in', '/sign-up', ...PUBLIC_DOCS] as const
 
 export const isPublicDoc = (path: string) => (PUBLIC_DOCS as readonly string[]).includes(path)
 
-/** The parts of the legal pages whoever runs this server fills in, shown marked until they do. */
+/** The parts of the legal pages whoever runs this server fills in. A value still in [brackets] shows marked. */
 export const OPERATOR = {
-  name: '[Operator name]',
+  name: 'Divyanshu Mishra',
   address: '[Registered address]',
-  country: '[Country]',
+  country: 'India',
   email: '[contact email]',
-  updated: '[date]',
+  updated: '17 December 2026',
 }
