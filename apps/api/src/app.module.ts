@@ -16,6 +16,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { AppController } from './app.controller.js';
 import { AssistantModule } from './assistant/assistant.module.js';
+import { TopicsModule } from './topics/topics.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import type { Db } from './database/db.js';
@@ -93,6 +94,7 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     KbModule,
     ReportsModule,
     AssistantModule,
+    TopicsModule,
   ],
   controllers: [AppController],
   providers: [

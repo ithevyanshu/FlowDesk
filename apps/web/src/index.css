@@ -950,3 +950,107 @@ label.button:has(input:focus-visible) { outline: 2px solid var(--accent); outlin
 .resize-handle:focus-visible { outline: none; }
 .resizing, .resizing * { cursor: col-resize !important; user-select: none; }
 @media (max-width: 1079px) { .resize-handle { display: none; } }
+
+/* Chat turns: a message with its links, answer buttons and topic offers under it. */
+.chat-turn { display: grid; gap: 8px; }
+.chat-turn.user { justify-items: end; }
+.chat-turn.assistant { justify-items: start; }
+.chat-turn .va-links, .chat-turn .va-choices { justify-self: stretch; }
+.chat-leave { font-size: 14px; }
+.va-choices .topic-chip { border-color: var(--accent); color: var(--accent-ink); }
+.va-choices .topic-chip:disabled { opacity: 0.6; cursor: default; }
+.try-panel { z-index: 40; }
+
+/* Topic designer: blocks on the left, the canvas, and the selected block's form on the right. */
+.designer-page { display: grid; gap: 12px; container-type: inline-size; }
+.designer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.designer-head h1 { margin: 0; overflow-wrap: break-word; min-width: 0; }
+.designer-head p { margin: 4px 0 0; }
+.toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.toolbar-actions button { display: inline-flex; align-items: center; gap: 6px; }
+.designer {
+  display: grid; grid-template-columns: 200px minmax(0, 1fr) 300px; gap: 0;
+  height: calc(100dvh - 200px); min-height: 520px;
+  border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden; background: var(--surface);
+}
+.designer-palette, .designer-inspector { overflow-y: auto; padding: 16px; display: grid; align-content: start; gap: 12px; }
+.designer-palette { border-right: 1px solid var(--line); }
+.designer-inspector { border-left: 1px solid var(--line); }
+.designer-palette > p { margin: 0; }
+.palette-group { display: grid; gap: 6px; }
+.palette-group h2, .designer-form h2 { font-size: 14px; font-weight: 600; margin: 4px 0 0; }
+.palette-block {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding: 0 10px;
+  background: var(--raised); color: var(--text); border: 1px solid var(--line); border-left: 3px solid var(--block-ink); border-radius: 8px;
+  font-size: 14px; font-weight: 500; cursor: grab; text-align: left;
+}
+.palette-block:hover { border-color: var(--line-strong); border-left-color: var(--block-ink); filter: none; }
+.palette-block:active { cursor: grabbing; }
+.palette-add { margin-left: auto; color: var(--muted); }
+.talk { --block-ink: var(--accent); }
+.logic { --block-ink: var(--text-2); }
+.records { --block-ink: var(--series-2); }
+.designer-canvas { position: relative; min-width: 0; }
+.designer-canvas .react-flow {
+  --xy-background-color: var(--bg);
+  --xy-background-pattern-color: var(--line-strong);
+  --xy-edge-stroke: var(--muted);
+  --xy-edge-stroke-selected: var(--accent);
+  --xy-connectionline-stroke: var(--accent);
+  --xy-handle-background-color: var(--surface);
+  --xy-handle-border-color: var(--text-2);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--raised);
+  --xy-controls-button-color: var(--text);
+  --xy-controls-button-color-hover: var(--text);
+  --xy-controls-button-border-color: var(--line);
+  --xy-minimap-background-color: var(--surface);
+  --xy-minimap-mask-background-color: var(--line);
+  --xy-minimap-node-background-color: var(--line-strong);
+}
+.flow-block {
+  width: 200px; box-sizing: border-box; padding: 10px 12px; display: grid; gap: 4px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-top: 3px solid var(--block-ink); border-radius: 10px;
+  font-size: 13px;
+}
+.flow-block.start { width: 160px; background: var(--accent-soft); }
+.flow-block.selected { outline: 2px solid var(--accent); outline-offset: 2px; }
+.flow-block-title { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
+.flow-block-summary { color: var(--text-2); overflow-wrap: anywhere; }
+.flow-outs { display: flex; justify-content: space-around; gap: 4px; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.flow-outs span { flex: 1; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flow-handle { width: 12px; height: 12px; border-width: 2px; }
+.designer-form { display: grid; gap: 12px; }
+.designer-form > p { margin: 0; }
+.designer-form-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.designer-field { display: grid; gap: 4px; font-size: 14px; font-weight: 500; }
+.designer-field .small { font-weight: 400; }
+.designer-field textarea { resize: vertical; }
+.designer-choices { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 12px; display: grid; gap: 8px; margin: 0; }
+.designer-choices legend { font-size: 14px; font-weight: 500; padding: 0 4px; }
+.designer-choices p { margin: 0; }
+.choice-row { display: flex; gap: 4px; align-items: center; }
+.choice-row input { flex: 1; min-width: 0; }
+.designer-remove { display: inline-flex; align-items: center; gap: 6px; justify-self: start; }
+/* Follows the page's own width, which the nav and a pinned Agent Panel take from. */
+@container (max-width: 1000px) {
+  .designer { grid-template-columns: 170px minmax(0, 1fr); grid-template-rows: minmax(420px, 1fr) auto; height: auto; }
+  .designer-canvas { height: 60dvh; }
+  .designer-inspector { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
+}
+@container (max-width: 600px) {
+  .designer { grid-template-columns: minmax(0, 1fr); }
+  .designer-palette { border-right: 0; border-bottom: 1px solid var(--line); grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .designer-palette > p { grid-column: 1 / -1; }
+}
+/* React Flow's controls are buttons: keep the app's button style off them. */
+.designer-canvas .react-flow__controls { border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; box-shadow: none; }
+.designer-canvas .react-flow__controls-button {
+  width: 28px; height: 28px; padding: 6px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+  background: var(--surface); color: var(--text); font-weight: 400;
+}
+.designer-canvas .react-flow__controls-button:last-child { border-bottom: 0; }
+.designer-canvas .react-flow__controls-button:hover { background: var(--raised); filter: none; }
+.designer-canvas .react-flow__controls-button svg { fill: currentColor; max-width: 12px; max-height: 12px; }
+.designer-canvas .react-flow__minimap { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+@container (max-width: 600px) { .designer-canvas .react-flow__minimap { display: none; } }

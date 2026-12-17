@@ -690,3 +690,36 @@ export const aiAgents = pgTable('ai_agents', {
   createdAt: createdAt(),
   updatedAt: at('updated_at').notNull().defaultNow(),
 });
+
+/** Where a topic runs: the portal's AgentDesk, the desk's Agent Panel, or both. */
+export const TOPIC_AUDIENCES = ['portal', 'desk', 'both'] as const;
+export type TopicAudience = (typeof TOPIC_AUDIENCES)[number];
+
+/**
+ * A topic's flow as the designer draws it: nodes on a canvas joined by edges. `sourceHandle`
+ * names the way out of a node: next, yes/no for a condition, choice-<n> for a choice question.
+ * The shape of each node's data is checked in topics.schemas.ts.
+ */
+export interface TopicFlow {
+  nodes: { id: string; type: string; position: { x: number; y: number }; data: Record<string, unknown> }[];
+  edges: { id: string; source: string; sourceHandle?: string | null; target: string }[];
+}
+
+/** A conversation the Virtual Agent and the Agent Panel can hold without AI: asks, branches and records. */
+export const topics = pgTable(
+  'topics',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    /** Typed text containing one of these starts, or offers, the topic. */
+    keywords: text('keywords').array().notNull().default([]),
+    audience: text('audience').$type<TopicAudience>().notNull().default('both'),
+    flow: jsonb('flow').$type<TopicFlow>().notNull(),
+    enabled: boolean('enabled').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('topics_org_idx').on(t.orgId)],
+);

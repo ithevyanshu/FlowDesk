@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { Send } from 'lucide-react'
 import { api, ApiError } from './api'
 import { Markdown } from './Markdown'
+import type { TopicSummary } from './pages/topicTypes'
 
 export interface ChatMessage {
   role: 'user' | 'assistant'
@@ -9,27 +11,89 @@ export interface ChatMessage {
   /** What the agent did on the way to this answer. */
   actions?: { tool: string; label: string }[]
   failed?: boolean
+  /** Tickets, articles and pages it points at. */
+  links?: { to: string; label: string; note?: string }[]
+  /** Topics it offers to walk through. */
+  topics?: TopicSummary[]
+  /** Answers to pick from, for the question it just asked. */
+  choices?: string[]
 }
 
 export const CHAT_ICON = { size: 18, strokeWidth: 1.75, 'aria-hidden': true } as const
 
-/** Sends a conversation to an AI agent and returns its answer as a message. */
-export async function askAgent(agentId: string, history: ChatMessage[], via?: 'virtual-agent'): Promise<ChatMessage> {
+/** Sends a conversation to an AI agent and returns its answer as a message, with any topic it picked. */
+export async function askAgent(agentId: string, history: ChatMessage[], via?: 'virtual-agent', topics: TopicSummary[] = []): Promise<ChatMessage> {
   try {
     const res = await api<{ reply: string; actions: ChatMessage['actions'] }>(`/agents/${agentId}/chat`, {
-      body: { messages: history.filter((m) => !m.failed).slice(-40).map(({ role, content }) => ({ role, content })), ...(via && { via }) },
+      body: { messages: history.filter((m) => !m.failed && m.content).slice(-40).map(({ role, content }) => ({ role, content })), ...(via && { via }) },
     })
-    return { role: 'assistant', content: res.reply || '(No answer)', actions: res.actions }
+    // The agent marks a topic that fits with [[topic:<id>]]; it becomes a button.
+    const picked = [...res.reply.matchAll(/\[\[topic:([0-9a-f-]{36})\]\]/g)].map((m) => m[1])
+    const offers = topics.filter((t) => picked.includes(t.id))
+    const content = res.reply.replace(/\s*\[\[topic:[^\]]*\]\]/g, '').trim()
+    return { role: 'assistant', content: content || '(No answer)', actions: res.actions, ...(offers.length && { topics: offers }) }
   } catch (e) {
     return { role: 'assistant', content: e instanceof ApiError ? e.message : 'Something went wrong. Try again.', failed: true }
   }
 }
 
-export function MessageBubble({ message }: { message: ChatMessage }) {
+/** Topics whose keywords appear in what was typed. */
+export function matchTopics(text: string, topics: TopicSummary[]) {
+  const said = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `
+  return topics.filter((t) => t.keywords.some((k) => said.includes(` ${k.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `)))
+}
+
+/**
+ * A message, with its links, topic offers and answer buttons. Buttons only work on the newest
+ * message (`live`), so an old question can't be answered twice.
+ */
+export function MessageBubble({
+  message,
+  live = false,
+  onTopic,
+  onChoice,
+}: {
+  message: ChatMessage
+  live?: boolean
+  onTopic?: (topic: TopicSummary) => void
+  onChoice?: (choice: string) => void
+}) {
   return (
-    <div className={`chat-msg ${message.role}${message.failed ? ' failed' : ''}`}>
-      {message.actions && message.actions.length > 0 && <p className="chat-actions">Used: {[...new Set(message.actions.map((a) => a.label))].join('; ')}</p>}
-      {message.role === 'assistant' && !message.failed ? <Markdown source={message.content} /> : <p className="prewrap">{message.content}</p>}
+    <div className={`chat-turn ${message.role}`}>
+      {message.content && (
+        <div className={`chat-msg ${message.role}${message.failed ? ' failed' : ''}`}>
+          {message.actions && message.actions.length > 0 && <p className="chat-actions">Used: {[...new Set(message.actions.map((a) => a.label))].join('; ')}</p>}
+          {message.role === 'assistant' && !message.failed ? <Markdown source={message.content} /> : <p className="prewrap">{message.content}</p>}
+        </div>
+      )}
+      {message.links && message.links.length > 0 && (
+        <ul className="va-links">
+          {message.links.map((l) => (
+            <li key={l.to + l.label}>
+              <Link to={l.to}>{l.label}</Link>
+              {l.note && <span className="muted"> {l.note}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {live && message.choices && message.choices.length > 0 && onChoice && (
+        <div className="va-choices" role="group" aria-label="Answer">
+          {message.choices.map((c) => (
+            <button key={c} className="secondary" onClick={() => onChoice(c)}>
+              {c}
+            </button>
+          ))}
+        </div>
+      )}
+      {message.topics && message.topics.length > 0 && onTopic && (
+        <div className="va-choices topic-offers" role="group" aria-label="Topics">
+          {message.topics.map((t) => (
+            <button key={t.id} className="secondary topic-chip" disabled={!live} title={t.description || undefined} onClick={() => onTopic(t)}>
+              {t.name}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

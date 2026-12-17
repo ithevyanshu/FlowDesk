@@ -12,6 +12,7 @@ import { TOOL_NAMES, TOOLS, type ToolName } from './flowdesk.tools.js';
 import { appUrl } from './links.js';
 import { ModelFactory } from './model-factory.js';
 import { decryptSecret, encryptSecret } from './secrets.js';
+import { TopicsService } from '../topics/topics.service.js';
 
 type AgentRow = typeof aiAgents.$inferSelect;
 
@@ -33,6 +34,7 @@ export class AgentsService {
     @InjectDrizzle() private readonly db: Db,
     private readonly ai: AiService,
     private readonly models: ModelFactory,
+    private readonly topics: TopicsService,
   ) {}
 
   private admin(user: User) {
@@ -145,7 +147,7 @@ export class AgentsService {
     try {
       const result = await this.ai.generateText({
         model: this.models.create(agent.provider, agent.model, decryptSecret(agent.apiKeyEncrypted)),
-        instructions: await this.instructions(asVirtualAgent ? { ...agent, name: va!.name } : agent, user, tools),
+        instructions: await this.instructions(asVirtualAgent ? { ...agent, name: va!.name } : agent, user, tools, asVirtualAgent ? 'portal' : 'desk'),
         messages,
         tools,
         caller: { request },
@@ -222,8 +224,9 @@ export class AgentsService {
     }
   }
 
-  private async instructions(agent: AgentRow, user: User, tools: ToolName[]) {
+  private async instructions(agent: AgentRow, user: User, tools: ToolName[], where: 'portal' | 'desk') {
     const [org] = await this.db.select({ name: organisations.name }).from(organisations).where(eq(organisations.id, orgId()));
+    const topics = await this.topics.available(user, where);
     const writes = tools.filter((t) => TOOLS[t].write);
     return [
       `You are ${agent.name}, an assistant inside FlowDesk, the IT service desk of ${org?.name ?? 'this organisation'} (${appUrl()}).`,
@@ -235,6 +238,12 @@ export class AgentsService {
         ? 'Before raising a ticket, look for a help article that answers it. Before you raise a ticket, add a comment or change a status, say what you will do and wait for a yes, unless the person asked for exactly that.'
         : '',
       'Link tickets and articles with the URLs the tools return. Keep answers short and plain.',
+      topics.length
+        ? [
+            'These guided topics walk the person through a task step by step. When one fits what they want, say so in a sentence and end your reply with its marker, exactly as written; the chat turns it into a button. Offer at most one.',
+            ...topics.map((t) => `- ${t.name}${t.description ? `: ${t.description}` : ''} [[topic:${t.id}]]`),
+          ].join('\n')
+        : '',
       agent.instructions,
     ]
       .filter(Boolean)

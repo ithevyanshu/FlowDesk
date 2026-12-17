@@ -48,6 +48,8 @@ import { BrandProvider } from './brand'
 import { AgentPanel } from './DeskAgentPanel'
 import { VirtualAgent } from './VirtualAgent'
 import VirtualAgentSettings from './pages/VirtualAgentSettings'
+import Topics from './pages/Topics'
+import TopicDesigner from './pages/TopicDesigner'
 import PublicSite from './site/Site'
 import { isPublicDoc } from './site/paths'
 
@@ -191,6 +193,9 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {admin && <Route path="/branding" element={<Branding />} />}
       {admin && <Route path="/agents" element={<Agents me={user} />} />}
       {admin && <Route path="/agentdesk" element={<VirtualAgentSettings me={user} />} />}
+      {admin && <Route path="/topics" element={<Topics me={user} />} />}
+      {admin && <Route path="/topics/new" element={<TopicDesigner />} />}
+      {admin && <Route path="/topics/:id" element={<TopicDesigner />} />}
       {admin && <Route path="/agents/new" element={<AgentForm />} />}
       {admin && <Route path="/agents/:id" element={<AgentForm />} />}
         </>

@@ -57,7 +57,8 @@ export default function VirtualAgentSettings({ me }: { me: User }) {
       <RecordHeader title="AgentDesk" />
       <p className="muted">
         AgentDesk is the helper at the bottom right of the portal. On its own it guides people: report a problem, request something, check their tickets, and find
-        help articles for what they type. Give it an AI agent and it answers in its own words, acting as the person chatting.
+        help articles for what they type. Give it an AI agent and it answers in its own words, acting as the person chatting.{' '}
+        <Link to="/topics">Topics</Link> add guided conversations that raise and update tickets step by step.
       </p>
 
       <form className="form" onSubmit={submit}>

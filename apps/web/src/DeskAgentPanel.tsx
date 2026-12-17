@@ -5,7 +5,11 @@ import { AgentDeskMark } from './Logo'
 import { ResizeHandle } from './ResizeHandle'
 import { api, type User } from './api'
 import { setAgentPanel, useAgentPanel } from './agentPanelState'
-import { askAgent, CHAT_ICON, ChatInput, MessageBubble, useScrollToEnd, type ChatMessage } from './ChatThread'
+import { askAgent, CHAT_ICON, ChatInput, matchTopics, MessageBubble, useScrollToEnd, type ChatMessage } from './ChatThread'
+import type { TopicSummary } from './pages/topicTypes'
+import { useTopicRun } from './topicRun'
+
+const DESK_PATHS = { ticket: (n: string) => `/tickets/${n}`, article: (s: string) => `/kb/${s}` }
 
 interface AvailableAgent {
   id: string
@@ -40,11 +44,16 @@ export function AgentPanel({ user }: { user: User }) {
   const [agents, setAgents] = useState<AvailableAgent[] | null>(null)
   const [agentId, setAgentId] = useState('')
   const [threads, setThreads] = useState<Record<string, ChatMessage[]>>({})
+  const [topics, setTopics] = useState<TopicSummary[]>([])
   const [busy, setBusy] = useState(false)
   const admin = user.roles.includes('admin')
+  const run = useTopicRun('desk', DESK_PATHS)
 
   useEffect(() => {
     if (!open || agents) return
+    api<TopicSummary[]>('/topics/available?where=desk')
+      .then(setTopics)
+      .catch(() => setTopics([]))
     api<AvailableAgent[]>('/agents/available')
       .then((list) => {
         setAgents(list)
@@ -86,19 +95,45 @@ export function AgentPanel({ user }: { user: User }) {
     }
   }, [dropdown])
 
-  const messages = threads[agentId] ?? []
+  // One conversation per agent; with no AI agent, one for topics.
+  const thread = agentId || 'topics'
+  const messages = threads[thread] ?? []
   const end = useScrollToEnd([messages.length, busy, open])
   const agent = agents?.find((a) => a.id === agentId)
+  const say = (...next: ChatMessage[]) => setThreads((t) => ({ ...t, [thread]: [...(t[thread] ?? []), ...next] }))
 
-  async function send(text: string) {
-    if (!agent) return
-    const history: ChatMessage[] = [...messages, { role: 'user', content: text }]
-    setThreads((t) => ({ ...t, [agent.id]: history }))
+  async function work(job: () => Promise<void>) {
     setBusy(true)
-    const answer = await askAgent(agent.id, history)
-    setThreads((t) => ({ ...t, [agent.id]: [...history, answer] }))
-    setBusy(false)
+    try {
+      await job()
+    } finally {
+      setBusy(false)
+    }
   }
+
+  function startTopic(topic: TopicSummary) {
+    say({ role: 'user', content: topic.name })
+    void work(async () => say(...(await run.start(topic))))
+  }
+
+  function send(text: string) {
+    const history: ChatMessage[] = [...messages, { role: 'user', content: text }]
+    say(history.at(-1)!)
+    void work(async () => {
+      if (run.active?.waiting) return say(...(await run.answer(text)))
+      const matches = matchTopics(text, topics)
+      if (matches.length) return say({ role: 'assistant', content: 'I can walk you through this:', topics: matches })
+      if (agent) return say(await askAgent(agent.id, history, undefined, topics))
+      say({ role: 'assistant', content: 'I can only run topics here: pick one below.', topics })
+    })
+  }
+
+  function reset() {
+    run.stop()
+    setThreads((t) => ({ ...t, [thread]: [] }))
+  }
+
+  const idle = !busy && !run.active && (messages.length === 0 || messages.at(-1)?.role === 'assistant')
 
   return (
     <aside ref={panel} id="agent-panel" className={`agent-panel${pinned ? ' pinned' : ' dropdown'}`} style={pinned ? undefined : anchor} aria-label="Agent Panel" hidden={!open}>
@@ -121,16 +156,17 @@ export function AgentPanel({ user }: { user: User }) {
 
       {agents === null ? (
         <p className="agent-panel-note">Loading…</p>
-      ) : agents.length === 0 ? (
+      ) : agents.length === 0 && topics.length === 0 ? (
         <div className="agent-panel-note">
           <AgentDeskMark size={36} />
-          <p>No AI agent is switched on for the desk yet.</p>
+          <p>No AI agent or topic is switched on for the desk yet.</p>
           {admin ? (
             <p>
-              <Link to="/agents/new">Add Claude, ChatGPT or Gemini</Link> with your own API key, and set it to chat with staff or everyone.
+              <Link to="/agents/new">Add Claude, ChatGPT or Gemini</Link> with your own API key, or <Link to="/topics/new">design a topic</Link> that walks
+              people through a task.
             </p>
           ) : (
-            <p>Ask an admin to add one under Administration, AI agents.</p>
+            <p>Ask an admin to add one under Administration.</p>
           )}
         </div>
       ) : (
@@ -150,22 +186,37 @@ export function AgentPanel({ user }: { user: User }) {
           <div className="chat-log" aria-live="polite">
             {messages.length === 0 && (
               <p className="chat-intro">
-                Ask {agent?.name} to find a ticket, sum one up, draft a reply or look something up in the help articles. It acts as you, and asks
-                before changing anything. It’s AI: check what matters.
+                {agent
+                  ? `Ask ${agent.name} to find a ticket, sum one up, draft a reply or look something up in the help articles. It acts as you, and asks before changing anything. It’s AI: check what matters.`
+                  : 'Pick a topic to walk through a task, step by step.'}
               </p>
             )}
             {messages.map((m, i) => (
-              <MessageBubble key={i} message={m} />
+              <MessageBubble key={i} message={m} live={i === messages.length - 1 && !busy} onTopic={startTopic} onChoice={send} />
             ))}
-            {busy && <p className="chat-thinking">{agent?.name} is working…</p>}
+            {busy && <p className="chat-thinking">{run.active ? run.active.topic.name : (agent?.name ?? 'It')} is working…</p>}
+            {idle && topics.length > 0 && (
+              <div className="va-choices topic-offers" role="group" aria-label="Topics">
+                {topics.map((t) => (
+                  <button key={t.id} className="secondary topic-chip" title={t.description || undefined} onClick={() => startTopic(t)}>
+                    {t.name}
+                  </button>
+                ))}
+              </div>
+            )}
             <div ref={end} />
           </div>
-          {messages.length > 0 && (
-            <button className="link-button agent-panel-clear" onClick={() => setThreads((t) => ({ ...t, [agentId]: [] }))}>
-              New conversation
+          {(messages.length > 0 || run.active) && (
+            <button className="link-button agent-panel-clear" onClick={reset}>
+              {run.active ? `Leave ${run.active.topic.name}` : 'New conversation'}
             </button>
           )}
-          <ChatInput busy={busy} onSend={send} autoFocus={open} placeholder={`Message ${agent?.name ?? ''}`} />
+          <ChatInput
+            busy={busy}
+            onSend={send}
+            autoFocus={open}
+            placeholder={run.active?.waiting ? 'Type your answer' : agent ? `Message ${agent.name}` : 'Type a topic, or pick one'}
+          />
         </>
       )}
     </aside>

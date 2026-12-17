@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Link, useLocation } from 'react-router'
+import { useLocation } from 'react-router'
 import { X } from 'lucide-react'
-import { AgentDeskMark } from './Logo'
 import { api, STATUS_LABEL, type KbArticleSummary, type Page, type TicketListItem, type User } from './api'
-import { askAgent, CHAT_ICON, ChatInput, MessageBubble, useScrollToEnd, type ChatMessage } from './ChatThread'
+import { askAgent, CHAT_ICON, ChatInput, matchTopics, MessageBubble, useScrollToEnd, type ChatMessage } from './ChatThread'
+import { AgentDeskMark } from './Logo'
+import type { TopicSummary } from './pages/topicTypes'
+import { useTopicRun } from './topicRun'
 
 export interface VirtualAgentInfo {
   enabled: boolean
@@ -15,11 +17,7 @@ export interface VirtualAgentInfo {
 }
 
 const OPEN = 'new,pending_approval,assigned,in_progress,on_hold'
-
-/** A turn in the conversation: plain chat, or the guided agent's links and choices. */
-interface Turn extends ChatMessage {
-  links?: { to: string; label: string; note?: string }[]
-}
+const PORTAL_PATHS = { ticket: (n: string) => `/portal/tickets/${n}`, article: (s: string) => `/portal/kb/${s}` }
 
 type Choice = 'report' | 'request' | 'tickets' | 'article'
 const CHOICES: { id: Choice; label: string }[] = [
@@ -36,15 +34,18 @@ export function defaultGreeting(info: Pick<VirtualAgentInfo, 'name' | 'ai'>, fir
 }
 
 /**
- * AgentDesk, the portal's helper. Without AI it is guided: choices, help-article search and your tickets.
- * With an AI agent set by an admin, free text goes to that agent, which acts as the person chatting.
+ * AgentDesk, the portal's helper. Without AI it is guided: choices, topics, help-article search
+ * and your tickets. With an AI agent set by an admin, free text goes to that agent, which acts as
+ * the person chatting and can offer a topic. Topics run step by step, as the person chatting.
  */
 export function VirtualAgent({ user }: { user: User }) {
   const [info, setInfo] = useState<VirtualAgentInfo | null>(null)
+  const [topics, setTopics] = useState<TopicSummary[]>([])
   const [open, setOpen] = useState(false)
-  const [turns, setTurns] = useState<Turn[]>([])
+  const [turns, setTurns] = useState<ChatMessage[]>([])
   const [busy, setBusy] = useState(false)
   const location = useLocation()
+  const run = useTopicRun('portal', PORTAL_PATHS)
   const end = useScrollToEnd([turns.length, busy, open])
   const firstName = user.name.split(' ')[0] ?? user.name
 
@@ -52,10 +53,15 @@ export function VirtualAgent({ user }: { user: User }) {
     api<VirtualAgentInfo>('/virtual-agent')
       .then(setInfo)
       .catch(() => setInfo(null))
+    api<TopicSummary[]>('/topics/available?where=portal')
+      .then(setTopics)
+      .catch(() => setTopics([]))
   }, [])
 
   // Following one of its links closes the panel.
-  useEffect(() => setOpen(false), [location.pathname])
+  useEffect(() => {
+    setOpen(false)
+  }, [location.pathname])
 
   useEffect(() => {
     if (!open) return
@@ -66,46 +72,66 @@ export function VirtualAgent({ user }: { user: User }) {
 
   if (!info?.enabled) return null
   const greeting = info.greeting.trim() || defaultGreeting(info, firstName)
-  const say = (...next: Turn[]) => setTurns((t) => [...t, ...next])
+  const say = (...next: ChatMessage[]) => setTurns((t) => [...t, ...next])
 
-  async function choose(choice: Choice) {
+  async function work(job: () => Promise<void>) {
+    setBusy(true)
+    try {
+      await job()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function startTopic(topic: TopicSummary) {
+    say({ role: 'user', content: topic.name })
+    void work(async () => say(...(await run.start(topic))))
+  }
+
+  function leaveTopic() {
+    run.stop()
+    say({ role: 'assistant', content: 'Left the topic. What else can I help with?' })
+  }
+
+  function choose(choice: Choice) {
+    run.stop()
     const label = CHOICES.find((c) => c.id === choice)!.label
     say({ role: 'user', content: label })
     if (choice === 'report') say({ role: 'assistant', content: 'Tell me what happened on the form and the desk takes it from there.', links: [{ to: '/portal/report', label: 'Report an incident' }] })
     if (choice === 'request') say({ role: 'assistant', content: 'Pick what you need from the catalogue.', links: [{ to: '/portal/request', label: 'Request something' }] })
     if (choice === 'article') say({ role: 'assistant', content: 'Describe it in a few words, like “VPN keeps dropping”, and I’ll look.' })
-    if (choice === 'tickets') {
-      setBusy(true)
-      try {
-        const page = await api<Page<TicketListItem>>(`/tickets?${new URLSearchParams({ requester: 'me', status: OPEN, pageSize: '5' })}`)
-        say(
-          page.items.length
-            ? {
-                role: 'assistant',
-                content: page.total > page.items.length ? `You have ${page.total} open tickets. The latest:` : 'Your open tickets:',
-                links: [
-                  ...page.items.map((t) => ({ to: `/portal/tickets/${t.number}`, label: `${t.number} ${t.title}`, note: STATUS_LABEL[t.status] })),
-                  { to: '/portal/tickets', label: 'All your tickets' },
-                ],
-              }
-            : { role: 'assistant', content: 'You have no open tickets.', links: [{ to: '/portal/tickets?show=closed', label: 'See closed ones' }] },
-        )
-      } catch {
-        say({ role: 'assistant', content: 'I couldn’t load your tickets. Try again.', failed: true })
-      }
-      setBusy(false)
-    }
+    if (choice === 'tickets')
+      void work(async () => {
+        try {
+          const page = await api<Page<TicketListItem>>(`/tickets?${new URLSearchParams({ requester: 'me', status: OPEN, pageSize: '5' })}`)
+          say(
+            page.items.length
+              ? {
+                  role: 'assistant',
+                  content: page.total > page.items.length ? `You have ${page.total} open tickets. The latest:` : 'Your open tickets:',
+                  links: [
+                    ...page.items.map((t) => ({ to: `/portal/tickets/${t.number}`, label: `${t.number} ${t.title}`, note: STATUS_LABEL[t.status] })),
+                    { to: '/portal/tickets', label: 'All your tickets' },
+                  ],
+                }
+              : { role: 'assistant', content: 'You have no open tickets.', links: [{ to: '/portal/tickets?show=closed', label: 'See closed ones' }] },
+          )
+        } catch {
+          say({ role: 'assistant', content: 'I couldn’t load your tickets. Try again.', failed: true })
+        }
+      })
   }
 
-  async function send(text: string) {
-    const asked: Turn = { role: 'user', content: text }
+  function send(text: string) {
+    const asked: ChatMessage = { role: 'user', content: text }
     const history = [...turns, asked]
     setTurns(history)
-    setBusy(true)
-    if (info?.ai) {
-      // The AI sees the conversation without the guided links.
-      say(await askAgent(info.ai.id, [{ role: 'assistant', content: greeting }, ...history], 'virtual-agent'))
-    } else {
+    void work(async () => {
+      // A topic waiting on an answer takes what was typed.
+      if (run.active?.waiting) return say(...(await run.answer(text)))
+      const matches = matchTopics(text, topics)
+      if (matches.length) return say({ role: 'assistant', content: 'I can walk you through this:', topics: matches })
+      if (info?.ai) return say(await askAgent(info.ai.id, [{ role: 'assistant', content: greeting }, ...history], 'virtual-agent', topics))
       let articles: KbArticleSummary[] = []
       try {
         articles = (await api<KbArticleSummary[]>(`/kb/articles?${new URLSearchParams({ q: text })}`)).slice(0, 3)
@@ -118,11 +144,11 @@ export function VirtualAgent({ user }: { user: User }) {
         content: articles.length ? 'These might help:' : 'I found no help article for that. The desk can look into it.',
         links: [...articles.map((a) => ({ to: `/portal/kb/${a.slug}`, label: a.title })), raise],
       })
-    }
-    setBusy(false)
+    })
   }
 
-  const showChoices = !busy && (turns.length === 0 || turns.at(-1)?.role === 'assistant')
+  const last = turns.at(-1)
+  const idle = !busy && !run.active && (turns.length === 0 || last?.role === 'assistant')
 
   return (
     <>
@@ -139,6 +165,11 @@ export function VirtualAgent({ user }: { user: User }) {
               <AgentDeskMark size={22} />
               <strong>{info.name}</strong>
             </span>
+            {run.active && (
+              <button className="link-button chat-leave" onClick={leaveTopic}>
+                Leave topic
+              </button>
+            )}
             <button className="icon-button" aria-label={`Close ${info.name}`} onClick={() => setOpen(false)}>
               <X {...CHAT_ICON} />
             </button>
@@ -146,33 +177,31 @@ export function VirtualAgent({ user }: { user: User }) {
           <div className="chat-log" aria-live="polite">
             <MessageBubble message={{ role: 'assistant', content: greeting }} />
             {turns.map((t, i) => (
-              <div key={i} className="va-turn">
-                <MessageBubble message={t} />
-                {t.links && (
-                  <ul className="va-links">
-                    {t.links.map((l) => (
-                      <li key={l.to + l.label}>
-                        <Link to={l.to}>{l.label}</Link>
-                        {l.note && <span className="muted"> {l.note}</span>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+              <MessageBubble key={i} message={t} live={i === turns.length - 1 && !busy} onTopic={startTopic} onChoice={send} />
             ))}
             {busy && <p className="chat-thinking">{info.name} is working…</p>}
-            {showChoices && (
+            {idle && (
               <div className="va-choices" role="group" aria-label="Choose">
                 {CHOICES.map((c) => (
                   <button key={c.id} className="secondary" onClick={() => choose(c.id)}>
                     {c.label}
                   </button>
                 ))}
+                {topics.slice(0, 6).map((t) => (
+                  <button key={t.id} className="secondary topic-chip" title={t.description || undefined} onClick={() => startTopic(t)}>
+                    {t.name}
+                  </button>
+                ))}
               </div>
             )}
             <div ref={end} />
           </div>
-          <ChatInput busy={busy} onSend={send} autoFocus placeholder={info.ai ? 'Type a message' : 'Describe the problem'} />
+          <ChatInput
+            busy={busy}
+            onSend={send}
+            autoFocus
+            placeholder={run.active?.waiting ? 'Type your answer' : info.ai ? 'Type a message' : 'Describe the problem'}
+          />
           {info.ai && <p className="chat-foot">AI answers, acting as you. Check what matters.</p>}
         </section>
       )}
