@@ -4,7 +4,9 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../database/db.js';
-import { auditLog, groups, subtaskNumberSeq, subtasks, tickets, users } from '../database/schema.js';
+import { auditLog, groups, subtasks, tickets, users } from '../database/schema.js';
+import { nextNumber } from '../tenancy/numbers.js';
+import { inOrg, orgId } from '../tenancy/tenant.js';
 import { AccessService } from '../access/access.service.js';
 import { FieldsService } from '../fields/fields.service.js';
 import { RoutingService } from '../routing/routing.service.js';
@@ -53,11 +55,12 @@ export class SubtasksService {
     const custom = this.fields.prepare('subtasks', { values, custom: input.custom, state: 'open', scope: 'create' });
 
     const id = await this.db.transaction(async (tx) => {
-      const { rows } = await tx.execute<{ n: string }>(sql`select nextval(${subtaskNumberSeq.seqName}) as n`);
+      const n = await nextNumber(tx, 'subtask');
       const [row] = await tx
         .insert(subtasks)
         .values({
-          number: formatSubtaskNumber(Number(rows[0].n)),
+          orgId: orgId(),
+          number: formatSubtaskNumber(n),
           parentId: parent.id,
           title: input.title,
           description: input.description,
@@ -81,7 +84,7 @@ export class SubtasksService {
 
   async findAll(user: User, query: ListSubtasksQuery) {
     await this.authorizationService.authorize(SubtaskPolicy, 'view', user);
-    const filters: SQL[] = [];
+    const filters: SQL[] = [inOrg(subtasks.orgId)];
     if (query.parent) {
       const parent = await this.tickets.findOne(user, query.parent);
       filters.push(eq(subtasks.parentId, parent.id));
@@ -143,7 +146,7 @@ export class SubtasksService {
       .innerJoin(groups, eq(groups.id, subtasks.assignedGroupId))
       .innerJoin(createdBy, eq(createdBy.id, subtasks.createdById))
       .leftJoin(assignee, eq(assignee.id, subtasks.assigneeId))
-      .where(SUBTASK_NUMBER.test(ref) ? eq(subtasks.number, ref.toUpperCase()) : eq(subtasks.id, ref));
+      .where(and(inOrg(subtasks.orgId), SUBTASK_NUMBER.test(ref) ? eq(subtasks.number, ref.toUpperCase()) : eq(subtasks.id, ref)));
     if (!row) throw new NotFoundException('Subtask not found');
     const { subtask, ...related } = row;
     const parentOpen = EDITABLE.includes(row.parent.status);
@@ -257,7 +260,7 @@ export class SubtasksService {
       .select({ id: auditLog.id, action: auditLog.action, changes: auditLog.changes, createdAt: auditLog.createdAt, actor: { id: users.id, name: users.name } })
       .from(auditLog)
       .leftJoin(users, eq(users.id, auditLog.actorId))
-      .where(and(eq(auditLog.entityType, 'subtask'), eq(auditLog.entityId, id)))
+      .where(and(inOrg(auditLog.orgId), eq(auditLog.entityType, 'subtask'), eq(auditLog.entityId, id)))
       .orderBy(asc(auditLog.createdAt), asc(auditLog.id));
   }
 
@@ -267,26 +270,26 @@ export class SubtasksService {
   }
 
   private async row(id: string) {
-    const row = await this.db.query.subtasks.findFirst({ where: eq(subtasks.id, id) });
+    const row = await this.db.query.subtasks.findFirst({ where: and(eq(subtasks.id, id), inOrg(subtasks.orgId)) });
     if (!row) throw new NotFoundException('Subtask not found');
     return row;
   }
 
   private async group(id: string) {
-    const group = await this.db.query.groups.findFirst({ where: eq(groups.id, id) });
+    const group = await this.db.query.groups.findFirst({ where: and(eq(groups.id, id), inOrg(groups.orgId)) });
     if (!group) throw new BadRequestException('Group not found');
     return { id: group.id, name: group.name };
   }
 
   /** An assignee is an active agent in the subtask's group. */
   private async assignable(userId: string, group: { id: string; name: string }) {
-    const person = await this.db.query.users.findFirst({ where: eq(users.id, userId) });
+    const person = await this.db.query.users.findFirst({ where: and(eq(users.id, userId), inOrg(users.orgId)) });
     if (!person?.active || !isStaff(person)) throw new BadRequestException('Assignee must be an active agent');
     if (!(await this.routing.isMember(group.id, person.id))) throw new BadRequestException(`${person.name} is not a member of ${group.name}`);
     return { id: person.id, name: person.name };
   }
 
   private audit(tx: Pick<Db, 'insert'>, entityType: 'ticket' | 'subtask', entityId: string, actorId: string | null, action: string, changes?: Changes) {
-    return tx.insert(auditLog).values({ entityType, entityId, actorId, action, changes });
+    return tx.insert(auditLog).values({ orgId: orgId(), entityType, entityId, actorId, action, changes });
   }
 }

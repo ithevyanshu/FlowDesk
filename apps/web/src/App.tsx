@@ -37,6 +37,9 @@ import GroupsList from './pages/GroupsList'
 import UserForm from './pages/UserForm'
 import UsersImport from './pages/UsersImport'
 import UsersList from './pages/UsersList'
+import Organisation from './pages/Organisation'
+import PublicSite from './site/Site'
+import { isPublicDoc } from './site/paths'
 
 export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
@@ -53,7 +56,23 @@ export default function App() {
         <span className="muted">Loading…</span>
       </main>
     )
-  if (!user) return <SignIn onSignedIn={setUser} />
+  const path = window.location.pathname
+  // Signed out: the homepage, the public pages, and the ways in.
+  if (!user)
+    return (
+      <BrowserRouter>
+        <PublicSite user={null} onSignedIn={setUser} signIn={<SignIn onSignedIn={setUser} />} />
+      </BrowserRouter>
+    )
+  // Help, terms and privacy stay readable when signed in.
+  if (isPublicDoc(path))
+    return (
+      <BrowserRouter>
+        <PublicSite user={user} onSignedIn={setUser} signIn={null} />
+      </BrowserRouter>
+    )
+  // Signed in already: the ways in lead to the desk.
+  if (path === '/sign-in' || path === '/sign-up') window.history.replaceState(null, '', '/')
   if (user.passwordChangeRequired)
     return (
       <Lobby>
@@ -122,6 +141,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {admin && <Route path="/acl/new" element={<AclForm />} />}
       {admin && <Route path="/acl/:id" element={<AclForm />} />}
       {admin && <Route path="/access" element={<Navigate to="/acl" replace />} />}
+      {admin && <Route path="/organisation" element={<Organisation />} />}
       {admin && <Route path="/tables" element={<TablesList me={user} />} />}
       {admin && <Route path="/tables/:table" element={<TableFields me={user} />} />}
       {admin && <Route path="/tables/:table/fields/new" element={<FieldForm />} />}
@@ -194,7 +214,10 @@ function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
     setBusy(true)
     setError('')
     try {
-      onSignedIn(await api<User>('/auth/sign-in', { body: { email: form.get('email'), password: form.get('password') } }))
+      const user = await api<User>('/auth/sign-in', { body: { email: form.get('email'), password: form.get('password') } })
+      // From the homepage's sign-in page to the desk.
+      if (window.location.pathname === '/sign-in') window.history.replaceState(null, '', '/')
+      onSignedIn(user)
     } catch (e) {
       setError(
         e instanceof ApiError && e.status === 401
@@ -229,6 +252,9 @@ function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
         <p className="muted small">Forgot your password? Your IT admin can reset it.</p>
+        <p className="muted small">
+          New here? <Link to="/sign-up">Create a workspace</Link> or go <Link to="/">back to the homepage</Link>.
+        </p>
       </form>
     </Lobby>
   )

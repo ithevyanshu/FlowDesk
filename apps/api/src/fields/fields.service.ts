@@ -3,6 +3,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '../database/db.js';
 import { auditLog, tableFields } from '../database/schema.js';
+import { orgId } from '../tenancy/tenant.js';
 import { CUSTOM_TABLES, keyFor, mergeCustom, missingFields, TABLES, type CustomTable, type TableField } from './field-catalog.js';
 import type { FieldDto, NewFieldDto } from './fields.schemas.js';
 
@@ -10,7 +11,7 @@ type Row = typeof tableFields.$inferSelect;
 const ENTITY = '00000000-0000-0000-0000-000000000000';
 
 /**
- * Admins' fields and field rules, kept in memory and reloaded after each change (one API
+ * Admins' fields and field rules, every workspace's kept in memory and reloaded after each change (one API
  * instance, like the access rules). Every table's service asks it to check a record's
  * values before saving: which added columns it may hold, and which fields must be filled.
  */
@@ -24,13 +25,19 @@ export class FieldsService implements OnModuleInit {
     await this.reload();
   }
 
+  /** This workspace's rows. */
+  private ours() {
+    const org = orgId();
+    return this.rows.filter((r) => r.orgId === org);
+  }
+
   private async reload() {
     this.rows = await this.db.select().from(tableFields).orderBy(tableFields.sortOrder, tableFields.createdAt);
   }
 
   /** A table's fields: built-in ones first, in their own order, then added columns. */
   fields(table: CustomTable): TableField[] {
-    const rows = this.rows.filter((r) => r.table === table);
+    const rows = this.ours().filter((r) => r.table === table);
     const builtIn = TABLES[table].fields.map((f): TableField => {
       const row = rows.find((r) => r.builtIn && r.key === f.key);
       return {
@@ -130,9 +137,10 @@ export class FieldsService implements OnModuleInit {
     let key = base;
     for (let n = 2; taken.has(key); n++) key = `${base}_${n}`;
     const states = this.checkStates(table, input.states);
-    const sortOrder = this.rows.filter((r) => r.table === table && !r.builtIn).length + 1;
+    const sortOrder = this.ours().filter((r) => r.table === table && !r.builtIn).length + 1;
     await this.db.transaction(async (tx) => {
       await tx.insert(tableFields).values({
+        orgId: orgId(),
         table,
         key,
         builtIn: false,
@@ -147,7 +155,7 @@ export class FieldsService implements OnModuleInit {
         sortOrder,
         updatedById: actorId,
       });
-      await tx.insert(auditLog).values({ entityType: 'table_field', entityId: ENTITY, actorId, action: 'created', changes: { [`${table}.${key}`]: { from: null, to: input.label } } });
+      await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'table_field', entityId: ENTITY, actorId, action: 'created', changes: { [`${table}.${key}`]: { from: null, to: input.label } } });
     });
     await this.reload();
     return this.get(table, key);
@@ -178,10 +186,10 @@ export class FieldsService implements OnModuleInit {
     }
     if (!Object.keys(changes).length) return before;
     await this.db.transaction(async (tx) => {
-      const existing = this.rows.find((r) => r.table === table && r.key === key);
-      if (existing) await tx.update(tableFields).set(set).where(and(eq(tableFields.table, table), eq(tableFields.key, key)));
-      else await tx.insert(tableFields).values({ table, key, builtIn: true, ...set });
-      await tx.insert(auditLog).values({ entityType: 'table_field', entityId: ENTITY, actorId, action: 'updated', changes: { field: { from: null, to: `${table}.${key}` }, ...changes } });
+      const existing = this.ours().find((r) => r.table === table && r.key === key);
+      if (existing) await tx.update(tableFields).set(set).where(and(eq(tableFields.orgId, orgId()), eq(tableFields.table, table), eq(tableFields.key, key)));
+      else await tx.insert(tableFields).values({ orgId: orgId(), table, key, builtIn: true, ...set });
+      await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'table_field', entityId: ENTITY, actorId, action: 'updated', changes: { field: { from: null, to: `${table}.${key}` }, ...changes } });
     });
     await this.reload();
     return this.get(table, key);

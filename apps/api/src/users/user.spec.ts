@@ -1,6 +1,6 @@
 import { hasRole, isStaff, type User } from './user.js';
 
-const user = (roles: User['roles']): User => ({ id: '1', email: 'a@b.c', name: 'A', emailVerified: true, roles });
+const user = (roles: User['roles']): User => ({ id: '1', email: 'a@b.c', name: 'A', orgId: 'org', emailVerified: true, roles });
 
 describe('roles', () => {
   it('hasRole matches any of the given roles', () => {

@@ -2,6 +2,7 @@ import { useEffect, type ComponentType } from 'react'
 import { useLocation } from 'react-router'
 import {
   BookOpen,
+  Building2,
   CheckSquare,
   FilePlus,
   FolderKanban,
@@ -79,6 +80,7 @@ export function modulesFor(user: User): ModuleGroup[] {
     ...(can(user, 'catalog', 'write') ? [{ path: '/catalog', label: 'Service catalog', icon: ShoppingBag }] : []),
     ...(can(user, 'slas', 'read') ? [{ path: '/slas', label: 'SLA definitions', icon: Timer }] : []),
     ...(can(user, 'slas', 'read') ? [{ path: '/ticket-slas', label: 'Ticket SLAs', icon: Hourglass }] : []),
+    ...(user.roles.includes('admin') ? [{ path: '/organisation', label: 'Workspace', icon: Building2 }] : []),
     ...(user.roles.includes('admin') ? [{ path: '/acl', label: 'Access control', icon: ShieldCheck }] : []),
     ...(user.roles.includes('admin') ? [{ path: '/tables', label: 'Tables and fields', icon: Table2 }] : []),
   ]

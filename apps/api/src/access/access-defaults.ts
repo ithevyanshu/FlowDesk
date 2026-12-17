@@ -87,3 +87,16 @@ export const DEFAULT_RULES: RuleSpec[] = [
   { table: 'slas', operation: 'create', roles: ['admin'], description: 'Admins add SLA definitions.' },
   { table: 'slas', operation: 'write', roles: ['admin'], description: 'Admins change SLA definitions.' },
 ];
+
+/** The rules a new workspace starts with: the same access each role always had. */
+export const defaultRules = (orgId: string) => DEFAULT_RULES.map((spec) => ({ orgId, ...toRow(spec) }));
+
+const toRow = (spec: RuleSpec) => ({
+  table: spec.table,
+  operation: spec.operation,
+  field: spec.field ?? null,
+  roles: spec.roles,
+  condition: spec.condition ?? 'all',
+  description: spec.description,
+  locked: spec.locked ?? false,
+});

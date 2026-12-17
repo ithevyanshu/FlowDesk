@@ -5,6 +5,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../database/db.js';
 import { auditLog, catalogItems, categories, groupMembers, groups, users } from '../database/schema.js';
 import { FieldsService } from '../fields/fields.service.js';
+import { inOrg, orgId } from '../tenancy/tenant.js';
 import { isStaff } from '../users/user.js';
 import type { CreateCategoryDto, CreateGroupDto, UpdateCategoryDto, UpdateGroupDto } from './routing.schemas.js';
 
@@ -31,11 +32,11 @@ export class RoutingService {
    */
   async routeFor(ticket: { categoryId?: string | null; catalogItemId?: string | null }): Promise<string | null> {
     if (ticket.catalogItemId) {
-      const item = await this.db.query.catalogItems.findFirst({ where: eq(catalogItems.id, ticket.catalogItemId) });
+      const item = await this.db.query.catalogItems.findFirst({ where: and(eq(catalogItems.id, ticket.catalogItemId), inOrg(catalogItems.orgId)) });
       if (item?.fulfilmentGroupId) return item.fulfilmentGroupId;
     }
     if (ticket.categoryId) {
-      const category = await this.db.query.categories.findFirst({ where: eq(categories.id, ticket.categoryId) });
+      const category = await this.db.query.categories.findFirst({ where: and(eq(categories.id, ticket.categoryId), inOrg(categories.orgId)) });
       if (category?.defaultGroupId) return category.defaultGroupId;
     }
     return null;
@@ -68,11 +69,13 @@ export class RoutingService {
         })
         .from(groups)
         .leftJoin(manager, eq(manager.id, groups.managerId))
+        .where(inOrg(groups.orgId))
         .orderBy(asc(groups.name)),
       this.db
         .select({ groupId: groupMembers.groupId, id: users.id, name: users.name, email: users.email, active: users.active, availability: users.availability })
         .from(groupMembers)
         .innerJoin(users, eq(users.id, groupMembers.userId))
+        .where(inOrg(users.orgId))
         .orderBy(asc(users.name)),
     ]);
     return rows.map((g) => ({
@@ -85,7 +88,10 @@ export class RoutingService {
     if (input.managerId) await this.requireStaff(input.managerId, 'Manager');
     const custom = this.fields.prepare('groups', { values: this.fields.valuesOf('groups', input), custom: input.custom, scope: 'create' });
     try {
-      const [group] = await this.db.insert(groups).values({ ...input, custom }).returning();
+      const [group] = await this.db
+        .insert(groups)
+        .values({ ...input, custom, orgId: orgId() })
+        .returning();
       await this.audit('group', group.id, actorId, 'created', { name: { from: null, to: group.name } });
       return group;
     } catch (e) {
@@ -95,7 +101,7 @@ export class RoutingService {
   }
 
   async updateGroup(actorId: string, id: string, input: UpdateGroupDto) {
-    const before = await this.db.query.groups.findFirst({ where: eq(groups.id, id) });
+    const before = await this.db.query.groups.findFirst({ where: and(eq(groups.id, id), inOrg(groups.orgId)) });
     if (!before) throw new NotFoundException('Group not found');
     if (input.managerId) await this.requireStaff(input.managerId, 'Manager');
     const custom = this.fields.prepare('groups', { values: this.fields.valuesOf('groups', { ...before, ...input }), custom: input.custom, before: before.custom, scope: 'update' });
@@ -103,7 +109,7 @@ export class RoutingService {
       const [after] = await this.db
         .update(groups)
         .set({ ...input, ...(input.custom && { custom }) })
-        .where(eq(groups.id, id))
+        .where(and(eq(groups.id, id), inOrg(groups.orgId)))
         .returning();
       const changes = { ...diff(before, after, Object.keys(input).filter((k) => k !== 'custom')), ...this.fields.describeChanges('groups', before.custom, after.custom) };
       await this.audit('group', id, actorId, 'updated', changes);
@@ -128,7 +134,7 @@ export class RoutingService {
       .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)))
       .returning();
     if (!removed.length) return;
-    const user = await this.db.query.users.findFirst({ where: eq(users.id, userId) });
+    const user = await this.db.query.users.findFirst({ where: and(eq(users.id, userId), inOrg(users.orgId)) });
     await this.audit('group', groupId, actorId, 'member_removed', { member: { from: user?.name ?? userId, to: null } });
   }
 
@@ -145,7 +151,7 @@ export class RoutingService {
         custom: categories.custom,
       })
       .from(categories)
-      .where(includeInactive ? undefined : eq(categories.active, true))
+      .where(and(inOrg(categories.orgId), includeInactive ? undefined : eq(categories.active, true)))
       .orderBy(asc(categories.sortOrder), asc(categories.name));
   }
 
@@ -153,7 +159,10 @@ export class RoutingService {
     if (input.defaultGroupId) await this.requireGroup(input.defaultGroupId);
     const custom = this.fields.prepare('categories', { values: this.fields.valuesOf('categories', input), custom: input.custom, scope: 'create' });
     try {
-      const [category] = await this.db.insert(categories).values({ ...input, custom }).returning();
+      const [category] = await this.db
+        .insert(categories)
+        .values({ ...input, custom, orgId: orgId() })
+        .returning();
       await this.audit('category', category.id, actorId, 'created', { name: { from: null, to: category.name } });
       return category;
     } catch (e) {
@@ -163,7 +172,7 @@ export class RoutingService {
   }
 
   async updateCategory(actorId: string, id: string, input: UpdateCategoryDto) {
-    const before = await this.db.query.categories.findFirst({ where: eq(categories.id, id) });
+    const before = await this.db.query.categories.findFirst({ where: and(eq(categories.id, id), inOrg(categories.orgId)) });
     if (!before) throw new NotFoundException('Category not found');
     if (input.defaultGroupId) await this.requireGroup(input.defaultGroupId);
     const custom = this.fields.prepare('categories', {
@@ -176,7 +185,7 @@ export class RoutingService {
       const [after] = await this.db
         .update(categories)
         .set({ ...input, ...(input.custom && { custom }) })
-        .where(eq(categories.id, id))
+        .where(and(eq(categories.id, id), inOrg(categories.orgId)))
         .returning();
       const changes = { ...diff(before, after, Object.keys(input).filter((k) => k !== 'custom')), ...this.fields.describeChanges('categories', before.custom, after.custom) };
       if (changes.defaultGroupId) {
@@ -202,20 +211,20 @@ export class RoutingService {
   // ------------------------------------------------------------ helpers
 
   private async requireGroup(id: string) {
-    const group = await this.db.query.groups.findFirst({ where: eq(groups.id, id) });
+    const group = await this.db.query.groups.findFirst({ where: and(eq(groups.id, id), inOrg(groups.orgId)) });
     if (!group) throw new BadRequestException('Group not found');
     return group;
   }
 
   private async requireStaff(userId: string, label: string) {
-    const user = await this.db.query.users.findFirst({ where: eq(users.id, userId) });
+    const user = await this.db.query.users.findFirst({ where: and(eq(users.id, userId), inOrg(users.orgId)) });
     if (!user?.active || !isStaff(user)) throw new BadRequestException(`${label} must be an active agent, manager or admin`);
     return user;
   }
 
   private async audit(entityType: string, entityId: string, actorId: string, action: string, changes: Changes) {
     if (!Object.keys(changes).length) return;
-    await this.db.insert(auditLog).values({ entityType, entityId, actorId, action, changes });
+    await this.db.insert(auditLog).values({ orgId: orgId(), entityType, entityId, actorId, action, changes });
   }
 }
 

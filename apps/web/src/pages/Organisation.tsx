@@ -1,0 +1,72 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { api, ApiError } from '../api'
+import { Notice, RecordHeader } from '../Record'
+
+interface Organisation {
+  id: string
+  name: string
+  kind: 'company' | 'individual'
+  createdAt: string
+}
+
+/** This workspace: its name and whether a company or one person runs it. Admins only. */
+export default function OrganisationPage() {
+  const [org, setOrg] = useState<Organisation | null>(null)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    api<Organisation>('/organisation')
+      .then(setOrg)
+      .catch(() => setError('Could not load the workspace'))
+  }, [])
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      setOrg(await api<Organisation>('/organisation', { method: 'PATCH', body: { name: String(form.get('name')).trim(), kind: form.get('kind') } }))
+      setNotice('Saved.')
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not save the workspace')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="narrow">
+      <RecordHeader title="Workspace" meta={org ? `Created ${new Date(org.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}` : undefined} />
+      {!org ? (
+        error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>
+      ) : (
+        <form className="form" onSubmit={submit}>
+          <label>
+            Name
+            <input name="name" required minLength={2} maxLength={120} defaultValue={org.name} />
+          </label>
+          <label>
+            Run by
+            <select name="kind" defaultValue={org.kind}>
+              <option value="company">A company</option>
+              <option value="individual">One person</option>
+            </select>
+          </label>
+          <p className="muted small">
+            Everything in this workspace stays in it: people in other workspaces on this server can’t see your tickets, people or settings. Read the <a href="/privacy">privacy notice</a>.
+          </p>
+          <Notice error={error} notice={notice} />
+          <div className="actions">
+            <button type="submit" disabled={busy}>
+              {busy ? 'Saving…' : 'Save changes'}
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
+  )
+}

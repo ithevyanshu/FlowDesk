@@ -6,11 +6,11 @@
 //   SAMPLE_PASSWORD=<12+ chars> pnpm db:samples            (dev, against the API on :3000)
 //   inside the pilot's api container: npx tsx src/database/sample-data.ts
 import { PasswordHasher } from '@nestjs/authentication';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { normalizeEmail } from '../users/normalize-email.js';
 import * as schema from './schema.js';
-import { tickets, users, type Role } from './schema.js';
+import { organisations, tickets, users, type Role } from './schema.js';
 
 const API = (process.env.SAMPLE_API_URL ?? `http://127.0.0.1:${process.env.PORT ?? 3000}`) + '/api';
 
@@ -69,13 +69,16 @@ async function main() {
   try {
     // People who are already there are kept (a run that stopped part way); with tickets, it's done.
     const passwordHash = await new PasswordHasher().hash(password);
+    // The samples join the first workspace: the one the seed made.
+    const [org] = await db.select({ id: organisations.id }).from(organisations).orderBy(asc(organisations.createdAt)).limit(1);
+    if (!org) throw new Error('No workspace yet: run pnpm db:seed first');
     for (const p of PEOPLE) {
       const existing = await db.query.users.findFirst({ where: eq(users.email, emailOf(p)) });
       const [row] = existing
         ? [existing]
         : await db
             .insert(users)
-            .values({ email: emailOf(p), name: p.name, roles: p.roles, passwordHash, emailVerified: true, passwordChangeRequired: false })
+            .values({ orgId: org.id, email: emailOf(p), name: p.name, roles: p.roles, passwordHash, emailVerified: true, passwordChangeRequired: false })
             .returning({ id: users.id });
       ids[p.key] = row.id;
     }

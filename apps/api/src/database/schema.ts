@@ -8,7 +8,6 @@ import {
   integer,
   jsonb,
   pgEnum,
-  pgSequence,
   pgTable,
   primaryKey,
   text,
@@ -89,10 +88,40 @@ export const CUSTOM_FIELD_TYPES = ['text', 'textarea', 'number', 'date', 'checkb
 export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
 export const kbStatusEnum = pgEnum('kb_status', KB_STATUSES);
 
+// ---------------------------------------------------------------- organisations
+
+/** Who runs a workspace: a company with a team, or one person running their own desk. */
+export const ORG_KINDS = ['company', 'individual'] as const;
+export type OrgKind = (typeof ORG_KINDS)[number];
+export const orgKindEnum = pgEnum('org_kind', ORG_KINDS);
+
+/**
+ * A workspace. Everything people make in FlowDesk belongs to one, and nobody sees another's:
+ * every query filters by the signed-in person's organisation (tenancy/tenant.ts).
+ */
+export const organisations = pgTable('organisations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  kind: orgKindEnum('kind').notNull().default('company'),
+  /** The last ticket and subtask numbers used: each workspace counts from 1001. */
+  ticketCounter: integer('ticket_counter').notNull().default(1000),
+  subtaskCounter: integer('subtask_counter').notNull().default(1000),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** The workspace a row belongs to. */
+const orgId = () =>
+  uuid('org_id')
+    .notNull()
+    .references(() => organisations.id, { onDelete: 'cascade' });
+
 // ---------------------------------------------------------------- people
 
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
+  /** One account per email address, across every workspace: signing in finds the workspace. */
+  orgId: orgId(),
   email: text('email').notNull().unique(), // stored normalized (trim, NFC, lower case)
   name: text('name').notNull(),
   /** Null for accounts that only sign in through SSO. */
@@ -107,7 +136,7 @@ export const users = pgTable('users', {
   custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-});
+}, (t) => [index().on(t.orgId)]);
 
 /**
  * Links a user to an external identity provider (OIDC: Entra ID, Google, Okta...).
@@ -130,7 +159,8 @@ export const userIdentities = pgTable(
 
 export const groups = pgTable('groups', {
   id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull().unique(),
+  orgId: orgId(),
+  name: text('name').notNull(),
   description: text('description'),
   email: text('email'),
   managerId: uuid('manager_id').references(() => users.id, { onDelete: 'set null' }),
@@ -138,7 +168,7 @@ export const groups = pgTable('groups', {
   custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-});
+}, (t) => [uniqueIndex('groups_org_name_uq').on(t.orgId, t.name)]);
 
 export const groupMembers = pgTable(
   'group_members',
@@ -157,7 +187,8 @@ export const groupMembers = pgTable(
 
 export const categories = pgTable('categories', {
   id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull().unique(),
+  orgId: orgId(),
+  name: text('name').notNull(),
   description: text('description'),
   /** Auto-routing target for New -> Assigned. */
   defaultGroupId: uuid('default_group_id').references(() => groups.id, { onDelete: 'set null' }),
@@ -165,7 +196,7 @@ export const categories = pgTable('categories', {
   sortOrder: integer('sort_order').notNull().default(0),
   /** Values of the columns admins added to this table (table_fields), by key. */
   custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
-});
+}, (t) => [uniqueIndex('categories_org_name_uq').on(t.orgId, t.name)]);
 
 export interface WorkingHours {
   /** 0 = Sunday ... 6 = Saturday. */
@@ -177,10 +208,11 @@ export interface WorkingHours {
 
 export const businessCalendars = pgTable('business_calendars', {
   id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull().unique(),
+  orgId: orgId(),
+  name: text('name').notNull(),
   timeZone: text('time_zone').notNull(), // IANA, e.g. 'Asia/Kolkata'
   workingHours: jsonb('working_hours').$type<WorkingHours[]>().notNull(),
-});
+}, (t) => [uniqueIndex('business_calendars_org_name_uq').on(t.orgId, t.name)]);
 
 export const holidays = pgTable(
   'holidays',
@@ -198,6 +230,7 @@ export const slaPolicies = pgTable(
   'sla_policies',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
     name: text('name').notNull().default(''),
     description: text('description').notNull().default(''),
     priority: priorityEnum('priority').notNull(),
@@ -216,7 +249,7 @@ export const slaPolicies = pgTable(
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
   // One active definition per priority and ticket type; old ones stay for the tickets that used them.
-  (t) => [uniqueIndex('sla_policies_priority_type_uq').on(t.priority, t.ticketType).where(sql`${t.active}`)],
+  (t) => [uniqueIndex('sla_policies_priority_type_uq').on(t.orgId, t.priority, t.ticketType).where(sql`${t.active}`)],
 );
 
 export interface CatalogField {
@@ -229,7 +262,8 @@ export interface CatalogField {
 
 export const catalogItems = pgTable('catalog_items', {
   id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull().unique(),
+  orgId: orgId(),
+  name: text('name').notNull(),
   description: text('description'),
   categoryId: uuid('category_id').references(() => categories.id, { onDelete: 'set null' }),
   fulfilmentGroupId: uuid('fulfilment_group_id').references(() => groups.id, { onDelete: 'set null' }),
@@ -243,7 +277,7 @@ export const catalogItems = pgTable('catalog_items', {
 
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-});
+}, (t) => [uniqueIndex('catalog_items_org_name_uq').on(t.orgId, t.name)]);
 
 /** An item's approval chain, in order: step 1 decides first. */
 export const catalogItemApprovers = pgTable(
@@ -262,14 +296,13 @@ export const catalogItemApprovers = pgTable(
 
 // ---------------------------------------------------------------- tickets
 
-/** Feeds human-readable numbers: INC0001001, REQ0001002. */
-export const ticketNumberSeq = pgSequence('ticket_number_seq', { startWith: 1001 });
-
 export const tickets = pgTable(
   'tickets',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    number: text('number').notNull().unique(),
+    orgId: orgId(),
+    /** INC0001001, REQ0001002: counted per workspace (organisations.ticket_counter). */
+    number: text('number').notNull(),
     type: ticketTypeEnum('type').notNull(),
     status: ticketStatusEnum('status').notNull().default('new'),
     priority: priorityEnum('priority').notNull(),
@@ -298,16 +331,14 @@ export const tickets = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
-    index().on(t.status),
+    uniqueIndex('tickets_org_number_uq').on(t.orgId, t.number),
+    index().on(t.orgId, t.status),
     index().on(t.requesterId),
     index().on(t.assignedGroupId, t.status),
     index().on(t.assigneeId, t.status),
     index().on(t.createdAt),
   ],
 );
-
-/** Feeds subtask numbers: TASK0001001. */
-export const subtaskNumberSeq = pgSequence('subtask_number_seq', { startWith: 1001 });
 
 /**
  * A piece of an incident or request handed to a group, e.g. "Order the laptop" for Procurement.
@@ -317,7 +348,9 @@ export const subtasks = pgTable(
   'subtasks',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    number: text('number').notNull().unique(),
+    orgId: orgId(),
+    /** TASK0001001: counted per workspace (organisations.subtask_counter). */
+    number: text('number').notNull(),
     parentId: uuid('parent_id')
       .notNull()
       .references(() => tickets.id, { onDelete: 'cascade' }),
@@ -340,7 +373,7 @@ export const subtasks = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index().on(t.parentId), index().on(t.assignedGroupId, t.status), index().on(t.assigneeId, t.status), index().on(t.createdAt)],
+  (t) => [uniqueIndex('subtasks_org_number_uq').on(t.orgId, t.number), index().on(t.parentId), index().on(t.assignedGroupId, t.status), index().on(t.assigneeId, t.status), index().on(t.createdAt)],
 );
 
 export const ticketComments = pgTable(
@@ -432,6 +465,7 @@ export const auditLog = pgTable(
   'audit_log',
   {
     id: bigserial('id', { mode: 'number' }).primaryKey(),
+    orgId: orgId(),
     entityType: text('entity_type').notNull(), // 'ticket', 'user', 'catalog_item', ...
     entityId: uuid('entity_id').notNull(),
     /** Null for system actions (auto-routing, auto-close, SLA breach). */
@@ -449,8 +483,9 @@ export const kbArticles = pgTable(
   'kb_articles',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
     title: text('title').notNull(),
-    slug: text('slug').notNull().unique(),
+    slug: text('slug').notNull(),
     body: text('body').notNull(),
     categoryId: uuid('category_id').references(() => categories.id, { onDelete: 'set null' }),
     status: kbStatusEnum('status').notNull().default('draft'),
@@ -463,7 +498,7 @@ export const kbArticles = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index().on(t.status), index('kb_articles_search_index').using('gin', kbSearchVector(t.title, t.body))],
+  (t) => [uniqueIndex('kb_articles_org_slug_uq').on(t.orgId, t.slug), index().on(t.orgId, t.status), index('kb_articles_search_index').using('gin', kbSearchVector(t.title, t.body))],
 );
 
 /** Title words weigh more than body words. The search query must use this same expression to use the index. */
@@ -516,6 +551,7 @@ export const aclRules = pgTable(
   'acl_rules',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
     table: text('table').$type<AccessTable>().notNull(),
     operation: aclOperationEnum('operation').notNull(),
     /** Null for the whole record. */
@@ -530,16 +566,21 @@ export const aclRules = pgTable(
     createdAt: createdAt(),
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
-  (t) => [index().on(t.table, t.operation)],
+  (t) => [index().on(t.orgId, t.table, t.operation)],
 );
 
 /** The columns a list shows, for everyone. Set by people with the list_editor role. */
-export const listLayouts = pgTable('list_layouts', {
-  list: text('list').primaryKey(),
-  columns: text('columns').array().notNull(),
-  updatedById: uuid('updated_by_id').references(() => users.id),
-  updatedAt: at('updated_at').notNull().defaultNow(),
-});
+export const listLayouts = pgTable(
+  'list_layouts',
+  {
+    orgId: orgId(),
+    list: text('list').notNull(),
+    columns: text('columns').array().notNull(),
+    updatedById: uuid('updated_by_id').references(() => users.id),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.list] })],
+);
 
 /** A field's setting in one state: overrides the field's own mandatory and hidden. */
 export interface FieldStateRule {
@@ -556,6 +597,7 @@ export const tableFields = pgTable(
   'table_fields',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
     table: text('table').$type<AccessTable>().notNull(),
     /** Built-in: the field's name (e.g. 'category'). Added columns: u_ and a name from the label. */
     key: text('key').notNull(),
@@ -576,5 +618,5 @@ export const tableFields = pgTable(
     createdAt: createdAt(),
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('table_fields_table_key_uq').on(t.table, t.key)],
+  (t) => [uniqueIndex('table_fields_table_key_uq').on(t.orgId, t.table, t.key)],
 );

@@ -1,8 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { FieldsService } from '../fields/fields.service.js';
 import type { Db } from '../database/db.js';
+import { inOrg, orgId } from '../tenancy/tenant.js';
 import { auditLog, catalogItemApprovers, catalogItems, categories, groups, users } from '../database/schema.js';
 import type { CreateCatalogItemDto, UpdateCatalogItemDto } from './catalog.schemas.js';
 
@@ -31,7 +32,7 @@ export class CatalogService {
 
   /** What requesters can order. */
   listActive() {
-    return this.db.select(publicColumns).from(catalogItems).where(eq(catalogItems.active, true)).orderBy(asc(catalogItems.name));
+    return this.db.select(publicColumns).from(catalogItems).where(and(inOrg(catalogItems.orgId), eq(catalogItems.active, true))).orderBy(asc(catalogItems.name));
   }
 
   /** Every item with its fulfilment group, state and approval chain, for admins. */
@@ -40,11 +41,13 @@ export class CatalogService {
       this.db
         .select({ ...publicColumns, fulfilmentGroupId: catalogItems.fulfilmentGroupId, active: catalogItems.active, custom: catalogItems.custom })
         .from(catalogItems)
+        .where(inOrg(catalogItems.orgId))
         .orderBy(asc(catalogItems.name)),
       this.db
         .select({ catalogItemId: catalogItemApprovers.catalogItemId, id: users.id, name: users.name, active: users.active })
         .from(catalogItemApprovers)
         .innerJoin(users, eq(users.id, catalogItemApprovers.userId))
+        .where(inOrg(users.orgId))
         .orderBy(asc(catalogItemApprovers.step)),
     ]);
     return items.map((item) => ({
@@ -63,7 +66,7 @@ export class CatalogService {
       .select({ id: users.id, name: users.name, active: users.active, roles: users.roles })
       .from(catalogItemApprovers)
       .innerJoin(users, eq(users.id, catalogItemApprovers.userId))
-      .where(eq(catalogItemApprovers.catalogItemId, catalogItemId))
+      .where(and(eq(catalogItemApprovers.catalogItemId, catalogItemId), inOrg(users.orgId)))
       .orderBy(asc(catalogItemApprovers.step));
     return rows.filter((u) => u.active && u.roles.includes('approver')).map(({ id, name }) => ({ id, name }));
   }
@@ -76,7 +79,7 @@ export class CatalogService {
       return await this.db.transaction(async (tx) => {
         const [item] = await tx
           .insert(catalogItems)
-          .values({ ...values, custom })
+          .values({ ...values, custom, orgId: orgId() })
           .returning();
         await this.setChain(tx, item.id, approverIds);
         await this.audit(tx, item.id, actorId, 'created', { name: { from: null, to: item.name } });
@@ -89,7 +92,7 @@ export class CatalogService {
   }
 
   async update(actorId: string, id: string, input: UpdateCatalogItemDto) {
-    const before = await this.db.query.catalogItems.findFirst({ where: eq(catalogItems.id, id) });
+    const before = await this.db.query.catalogItems.findFirst({ where: and(eq(catalogItems.id, id), inOrg(catalogItems.orgId)) });
     if (!before) throw new NotFoundException('Catalog item not found');
     const { approverIds, ...values } = input;
     const chainBefore = (
@@ -107,7 +110,11 @@ export class CatalogService {
     try {
       return await this.db.transaction(async (tx) => {
         const [after] = Object.keys(values).length
-          ? await tx.update(catalogItems).set(values).where(eq(catalogItems.id, id)).returning()
+          ? await tx
+              .update(catalogItems)
+              .set(values)
+              .where(and(eq(catalogItems.id, id), inOrg(catalogItems.orgId)))
+              .returning()
           : [before];
         const changes: Changes = {};
         for (const key of Object.keys(values) as (keyof typeof values)[]) {
@@ -139,14 +146,17 @@ export class CatalogService {
     requiresApproval: boolean,
     chain = newApprovers,
   ) {
-    if (values.categoryId && !(await this.db.query.categories.findFirst({ where: eq(categories.id, values.categoryId) }))) {
+    if (values.categoryId && !(await this.db.query.categories.findFirst({ where: and(eq(categories.id, values.categoryId), inOrg(categories.orgId)) }))) {
       throw new BadRequestException('Category not found');
     }
-    if (values.fulfilmentGroupId && !(await this.db.query.groups.findFirst({ where: eq(groups.id, values.fulfilmentGroupId) }))) {
+    if (values.fulfilmentGroupId && !(await this.db.query.groups.findFirst({ where: and(eq(groups.id, values.fulfilmentGroupId), inOrg(groups.orgId)) }))) {
       throw new BadRequestException('Fulfilment group not found');
     }
     if (newApprovers.length) {
-      const found = await this.db.select().from(users).where(inArray(users.id, newApprovers));
+      const found = await this.db
+        .select()
+        .from(users)
+        .where(and(inArray(users.id, newApprovers), inOrg(users.orgId)));
       const bad = newApprovers.filter((id) => {
         const u = found.find((f) => f.id === id);
         return !u?.active || !u.roles.includes('approver');
@@ -167,13 +177,16 @@ export class CatalogService {
 
   private async names(ids: string[]) {
     if (!ids.length) return new Map<string, string>();
-    const rows = await this.db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids));
+    const rows = await this.db
+      .select({ id: users.id, name: users.name })
+      .from(users)
+      .where(and(inArray(users.id, ids), inOrg(users.orgId)));
     return new Map(rows.map((r) => [r.id, r.name]));
   }
 
   private async audit(tx: Tx, entityId: string, actorId: string, action: string, changes: Changes) {
     if (!Object.keys(changes).length) return;
-    await tx.insert(auditLog).values({ entityType: 'catalog_item', entityId, actorId, action, changes });
+    await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'catalog_item', entityId, actorId, action, changes });
   }
 }
 

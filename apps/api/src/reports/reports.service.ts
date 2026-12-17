@@ -4,6 +4,7 @@ import { and, count, gte, inArray, lt, min, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../database/db.js';
 import { ticketSlas, tickets } from '../database/schema.js';
 import { ACTIVE_STATUSES, slaFlagged } from '../sla/sla-flags.js';
+import { inOrg, orgId } from '../tenancy/tenant.js';
 import type { SummaryQuery } from './reports.schemas.js';
 
 export type Bucket = 'day' | 'week' | 'month';
@@ -36,11 +37,12 @@ export class ReportsService {
     let from = query.from;
     if (!from) {
       // All time: from the first ticket, but at least the last 30 days so the trend has a shape.
-      const [first] = await this.db.select({ at: min(tickets.createdAt) }).from(tickets);
+      const [first] = await this.db.select({ at: min(tickets.createdAt) }).from(tickets).where(inOrg(tickets.orgId));
       const monthAgo = new Date(to.getTime() - 30 * DAY);
       from = first.at && first.at < monthAgo ? first.at : monthAgo;
     }
-    const opened = and(gte(tickets.createdAt, from), lt(tickets.createdAt, to))!;
+    // Everything below counts this workspace's tickets only.
+    const opened = and(inOrg(tickets.orgId), gte(tickets.createdAt, from), lt(tickets.createdAt, to))!;
     const bucket = bucketFor(from, to);
 
     const [trend, slas, resolution, attention] = await Promise.all([
@@ -59,6 +61,7 @@ export class ReportsService {
     const tz = this.timeZone;
     const f = from.toISOString();
     const t = to.toISOString();
+    const org = orgId();
     const { rows } = await this.db.execute<{ start: string; created: number; resolved: number }>(sql`
       with buckets as (
         select gs as local_start,
@@ -72,9 +75,9 @@ export class ReportsService {
       )
       select to_char(b.local_start, 'YYYY-MM-DD') as start,
         (select count(*) from tickets x
-          where x.created_at >= greatest(b.starts, ${f}::timestamptz) and x.created_at < least(b.ends, ${t}::timestamptz))::int as created,
+          where x.org_id = ${org} and x.created_at >= greatest(b.starts, ${f}::timestamptz) and x.created_at < least(b.ends, ${t}::timestamptz))::int as created,
         (select count(*) from tickets x
-          where x.resolved_at >= greatest(b.starts, ${f}::timestamptz) and x.resolved_at < least(b.ends, ${t}::timestamptz))::int as resolved
+          where x.org_id = ${org} and x.resolved_at >= greatest(b.starts, ${f}::timestamptz) and x.resolved_at < least(b.ends, ${t}::timestamptz))::int as resolved
       from buckets b
       order by b.local_start`);
     return rows;
@@ -117,7 +120,7 @@ export class ReportsService {
 
   /** Open tickets whose clocks need attention now, whenever they were opened. */
   private async attention() {
-    const active = inArray(tickets.status, [...ACTIVE_STATUSES]);
+    const active = and(inOrg(tickets.orgId), inArray(tickets.status, [...ACTIVE_STATUSES]));
     const [[atRisk], [breached]] = await Promise.all([
       this.db.select({ n: count() }).from(tickets).where(and(active, slaFlagged(this.db, 'at_risk'))),
       this.db.select({ n: count() }).from(tickets).where(and(active, slaFlagged(this.db, 'breached'))),

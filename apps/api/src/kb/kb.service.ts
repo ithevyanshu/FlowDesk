@@ -5,6 +5,7 @@ import { FieldsService } from '../fields/fields.service.js';
 import type { Db } from '../database/db.js';
 import { auditLog, categories, kbArticles, kbSearchVector, users } from '../database/schema.js';
 import { AccessService } from '../access/access.service.js';
+import { inOrg, orgId } from '../tenancy/tenant.js';
 import type { User } from '../users/user.js';
 import type { CreateArticleDto, ListArticlesQuery, UpdateArticleDto } from './kb.schemas.js';
 
@@ -54,7 +55,7 @@ export class KbService {
   ) {}
 
   async list(user: User, query: ListArticlesQuery) {
-    const filters: SQL[] = [];
+    const filters: SQL[] = [inOrg(kbArticles.orgId)];
     if (!this.access.can(user, 'knowledge', 'read')) throw new ForbiddenException();
     // Readers see published articles only, whatever they ask for; writers see drafts too.
     if (!this.access.can(user, 'knowledge', 'write')) filters.push(eq(kbArticles.status, 'published'));
@@ -104,7 +105,7 @@ export class KbService {
       .from(kbArticles)
       .leftJoin(categories, eq(categories.id, kbArticles.categoryId))
       .innerJoin(users, eq(users.id, kbArticles.authorId))
-      .where(eq(kbArticles.slug, slug));
+      .where(and(eq(kbArticles.slug, slug), inOrg(kbArticles.orgId)));
     const canEdit = this.access.can(user, 'knowledge', 'write');
     const canRead = row && (row.status === 'published' ? this.access.can(user, 'knowledge', 'read') : canEdit);
     if (!row || !canRead) throw new NotFoundException('Article not found');
@@ -120,6 +121,7 @@ export class KbService {
       const [article] = await tx
         .insert(kbArticles)
         .values({
+          orgId: orgId(),
           title: input.title,
           slug,
           body: input.body,
@@ -137,7 +139,7 @@ export class KbService {
 
   /** The slug stays as it was when the title changes, so links keep working. */
   async update(user: User, slug: string, input: UpdateArticleDto) {
-    const article = await this.db.query.kbArticles.findFirst({ where: eq(kbArticles.slug, slug) });
+    const article = await this.db.query.kbArticles.findFirst({ where: and(eq(kbArticles.slug, slug), inOrg(kbArticles.orgId)) });
     if (!article) throw new NotFoundException('Article not found');
     if (input.categoryId !== undefined) await this.checkCategory(input.categoryId);
     const changes: Changes = {};
@@ -177,7 +179,7 @@ export class KbService {
     }
     if (Object.keys(set).length) {
       await this.db.transaction(async (tx) => {
-        await tx.update(kbArticles).set(set).where(eq(kbArticles.id, article.id));
+        await tx.update(kbArticles).set(set).where(and(eq(kbArticles.id, article.id), inOrg(kbArticles.orgId)));
         await this.audit(tx, article.id, user.id, 'updated', changes);
       });
     }
@@ -186,7 +188,7 @@ export class KbService {
 
   private async checkCategory(id: string | null | undefined) {
     if (!id) return;
-    const category = await this.db.query.categories.findFirst({ where: eq(categories.id, id) });
+    const category = await this.db.query.categories.findFirst({ where: and(eq(categories.id, id), inOrg(categories.orgId)) });
     if (!category?.active) throw new BadRequestException('Category not found');
   }
 
@@ -195,13 +197,13 @@ export class KbService {
     const taken = await this.db
       .select({ slug: kbArticles.slug })
       .from(kbArticles)
-      .where(or(eq(kbArticles.slug, base), like(kbArticles.slug, `${base}-%`)));
+      .where(and(inOrg(kbArticles.orgId), or(eq(kbArticles.slug, base), like(kbArticles.slug, `${base}-%`))));
     const used = new Set(taken.map((t) => t.slug));
     if (!used.has(base)) return base;
     for (let n = 2; ; n++) if (!used.has(`${base}-${n}`)) return `${base}-${n}`;
   }
 
   private async audit(tx: Tx, entityId: string, actorId: string, action: string, changes: Changes) {
-    await tx.insert(auditLog).values({ entityType: 'kb_article', entityId, actorId, action, changes });
+    await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'kb_article', entityId, actorId, action, changes });
   }
 }

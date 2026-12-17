@@ -2,10 +2,11 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Put } from '@nestjs/com
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../database/db.js';
 import { auditLog, listLayouts } from '../database/schema.js';
+import { inOrg, orgId } from '../tenancy/tenant.js';
 import { ListsPolicy } from './lists.policy.js';
 
 /** Layouts have no id of their own; the audit entry's changes name the list. */
@@ -24,7 +25,7 @@ export class ListsController {
   @Get()
   @Can.Anyone()
   async all() {
-    const rows = await this.db.select({ list: listLayouts.list, columns: listLayouts.columns }).from(listLayouts);
+    const rows = await this.db.select({ list: listLayouts.list, columns: listLayouts.columns }).from(listLayouts).where(inOrg(listLayouts.orgId));
     return Object.fromEntries(rows.map((r) => [r.list, r.columns]));
   }
 
@@ -32,13 +33,14 @@ export class ListsController {
   @Can(ListsPolicy, 'configure')
   async save(@CurrentUser('id') actorId: string, @Param('list', { schema: listKey }) list: string, @Body({ schema: layoutSchema }) body: z.infer<typeof layoutSchema>) {
     const columns = [...new Set(body.columns)];
-    const before = await this.db.query.listLayouts.findFirst({ where: eq(listLayouts.list, list) });
+    const before = await this.db.query.listLayouts.findFirst({ where: and(eq(listLayouts.list, list), inOrg(listLayouts.orgId)) });
     await this.db.transaction(async (tx) => {
       await tx
         .insert(listLayouts)
-        .values({ list, columns, updatedById: actorId })
-        .onConflictDoUpdate({ target: listLayouts.list, set: { columns, updatedById: actorId, updatedAt: new Date() } });
+        .values({ orgId: orgId(), list, columns, updatedById: actorId })
+        .onConflictDoUpdate({ target: [listLayouts.orgId, listLayouts.list], set: { columns, updatedById: actorId, updatedAt: new Date() } });
       await tx.insert(auditLog).values({
+        orgId: orgId(),
         entityType: 'list_layout',
         entityId: LIST_ENTITY,
         actorId,
@@ -54,9 +56,9 @@ export class ListsController {
   @HttpCode(204)
   @Can(ListsPolicy, 'configure')
   async reset(@CurrentUser('id') actorId: string, @Param('list', { schema: listKey }) list: string) {
-    const removed = await this.db.delete(listLayouts).where(eq(listLayouts.list, list)).returning();
+    const removed = await this.db.delete(listLayouts).where(and(eq(listLayouts.list, list), inOrg(listLayouts.orgId))).returning();
     if (removed.length) {
-      await this.db.insert(auditLog).values({ entityType: 'list_layout', entityId: LIST_ENTITY, actorId, action: 'reset', changes: { [list]: { from: removed[0].columns, to: null } } });
+      await this.db.insert(auditLog).values({ orgId: orgId(), entityType: 'list_layout', entityId: LIST_ENTITY, actorId, action: 'reset', changes: { [list]: { from: removed[0].columns, to: null } } });
     }
   }
 }

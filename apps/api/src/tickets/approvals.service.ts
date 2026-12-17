@@ -8,6 +8,7 @@ import { approvals, auditLog, catalogItems, groups, tickets, users } from '../da
 import { RoutingService } from '../routing/routing.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { SlaService } from '../sla/sla.service.js';
+import { inOrg, orgId } from '../tenancy/tenant.js';
 import type { User } from '../users/user.js';
 import type { DecisionDto } from './approvals.schemas.js';
 import { TicketPolicy } from './ticket.policy.js';
@@ -47,6 +48,7 @@ export class ApprovalsService {
       .leftJoin(catalogItems, eq(catalogItems.id, tickets.catalogItemId))
       .where(
         and(
+          inOrg(tickets.orgId),
           eq(approvals.approverId, user.id),
           eq(approvals.state, 'pending'),
           eq(tickets.status, 'pending_approval'),
@@ -90,7 +92,7 @@ export class ApprovalsService {
 
     // Routing reads outside the transaction; only the outcome of an approval needs it.
     const groupId = decision === 'approve' && last ? await this.routingService.routeFor(ticket) : null;
-    const group = groupId ? await this.db.query.groups.findFirst({ where: eq(groups.id, groupId) }) : undefined;
+    const group = groupId ? await this.db.query.groups.findFirst({ where: and(eq(groups.id, groupId), inOrg(groups.orgId)) }) : undefined;
 
     await this.db.transaction(async (tx) => {
       const decided = await tx
@@ -163,7 +165,7 @@ export class ApprovalsService {
   /** The visible ticket row with its chain, or 404. */
   private async ticketFor(user: User, ref: string) {
     const { id } = await this.ticketsService.findOne(user, ref);
-    const ticket = await this.db.query.tickets.findFirst({ where: eq(tickets.id, id) });
+    const ticket = await this.db.query.tickets.findFirst({ where: and(eq(tickets.id, id), inOrg(tickets.orgId)) });
     if (!ticket) throw new NotFoundException('Ticket not found');
     const approverIds = (await this.db.select({ id: approvals.approverId }).from(approvals).where(eq(approvals.ticketId, id))).map((a) => a.id);
     return { ...ticket, approverIds };
@@ -176,6 +178,6 @@ export class ApprovalsService {
     action: string,
     changes?: Record<string, { from: unknown; to: unknown }>,
   ) {
-    await tx.insert(auditLog).values({ entityType: 'ticket', entityId: ticketId, actorId, action, changes });
+    await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'ticket', entityId: ticketId, actorId, action, changes });
   }
 }

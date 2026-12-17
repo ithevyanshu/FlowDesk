@@ -50,7 +50,8 @@ Open http://localhost:5173 and sign in with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PAS
 
 - Email + password; sessions are `HttpOnly` cookies stored in PostgreSQL. Cross-site writes are refused.
 - Roles: `requester`, `agent`, `approver`, `manager`, `admin` (a user can have several). Every route is closed unless it declares a policy (`@Can(...)`) or is `@Public()`.
-- Admins create users (`POST /api/users`). Self sign-up for requesters is off unless `ALLOW_SIGNUP=true`.
+- Organisations sign up from the homepage (`POST /api/signup`): each gets its own workspace with the starter groups, SLAs, catalog and articles, and its first admin. `SIGNUP=closed` stops new workspaces. Inside a workspace, admins create users (`POST /api/users`).
+- Signed-out visitors get the public site (`apps/web/src/site/`): the homepage, Self-hosting, Help, Terms and Privacy. Terms and Privacy are plain-language drafts: fill in the operator's name, address, country, contact email and providers (`OPERATOR` in `site/paths.ts`, and the marked spots in `Site.tsx`) and have a lawyer review them before going live. The homepage's screenshots in `apps/web/public/screens/` are of the sample data.
 - **Adding SSO later:** `@nestjs/authentication` has a built-in OpenID Connect flow (Entra ID, Google, Okta). It creates the same session through `SignInService`, so `SessionAuth` and every policy stay unchanged. External accounts link to users through the `user_identities` table; `users.password_hash` is nullable for SSO-only accounts.
 
 ## Tickets (ITSM-5)

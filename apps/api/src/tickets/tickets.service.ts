@@ -12,7 +12,6 @@ import {
   groups,
   subtasks,
   ticketComments,
-  ticketNumberSeq,
   tickets,
   ticketSlas,
   users,
@@ -28,6 +27,8 @@ import { ACTIVE_STATUSES, slaFlagged } from '../sla/sla-flags.js';
 import { AccessService } from '../access/access.service.js';
 import { FieldsService } from '../fields/fields.service.js';
 import { OPEN_SUBTASK } from '../subtasks/subtask-workflow.js';
+import { nextNumber } from '../tenancy/numbers.js';
+import { inOrg, orgId } from '../tenancy/tenant.js';
 import { TICKET_FIELDS, tableFor, TicketPolicy, type TicketField } from './ticket.policy.js';
 import type { CreateTicketDto, ListTicketsQuery, TransitionDto, UpdateTicketDto } from './tickets.schemas.js';
 import { availableTransitions, checkTransition, EDITABLE, TRANSITIONS } from './workflow.js';
@@ -70,7 +71,7 @@ export class TicketsService {
     const requesterId = input.requesterId ?? user.id;
     if (requesterId !== user.id) {
       await this.authorizationService.authorize(TicketPolicy, 'createOnBehalf', user, input.type);
-      const target = await this.db.query.users.findFirst({ where: eq(users.id, requesterId) });
+      const target = await this.db.query.users.findFirst({ where: and(eq(users.id, requesterId), inOrg(users.orgId)) });
       if (!target?.active) throw new BadRequestException('Requester not found');
     }
 
@@ -78,7 +79,7 @@ export class TicketsService {
     let chain: { id: string; name: string }[] = [];
     let autoApproved = false;
     if (input.catalogItemId) {
-      const item = await this.db.query.catalogItems.findFirst({ where: eq(catalogItems.id, input.catalogItemId) });
+      const item = await this.db.query.catalogItems.findFirst({ where: and(eq(catalogItems.id, input.catalogItemId), inOrg(catalogItems.orgId)) });
       if (!item?.active) throw new BadRequestException('Catalog item not found');
       const missing = item.formFields.filter((f) => f.required && isBlank(input.formData?.[f.key])).map((f) => f.label);
       if (missing.length) throw new BadRequestException(`Required: ${missing.join(', ')}`);
@@ -92,7 +93,7 @@ export class TicketsService {
       }
     }
     if (categoryId) {
-      const category = await this.db.query.categories.findFirst({ where: eq(categories.id, categoryId) });
+      const category = await this.db.query.categories.findFirst({ where: and(eq(categories.id, categoryId), inOrg(categories.orgId)) });
       if (!category?.active) throw new BadRequestException('Category not found');
     }
     const custom = this.fields.prepare(tableFor(input.type), {
@@ -106,15 +107,15 @@ export class TicketsService {
     // routed now (New -> Assigned by the system); unrouted tickets wait for triage.
     const waiting = chain.length > 0;
     const groupId = waiting ? null : await this.routingService.routeFor({ categoryId, catalogItemId: input.catalogItemId });
-    const group = groupId ? await this.db.query.groups.findFirst({ where: eq(groups.id, groupId) }) : undefined;
+    const group = groupId ? await this.db.query.groups.findFirst({ where: and(eq(groups.id, groupId), inOrg(groups.orgId)) }) : undefined;
 
     const now = new Date();
     const id = await this.db.transaction(async (tx) => {
-      const { rows } = await tx.execute<{ n: string }>(sql`select nextval(${ticketNumberSeq.seqName}) as n`);
-      const n = rows[0].n;
+      const n = await nextNumber(tx, 'ticket');
       const [ticket] = await tx
         .insert(tickets)
         .values({
+          orgId: orgId(),
           number: formatTicketNumber(input.type, Number(n)),
           type: input.type,
           title: input.title,
@@ -162,7 +163,7 @@ export class TicketsService {
   }
 
   async findAll(user: User, query: ListTicketsQuery) {
-    const filters: SQL[] = [];
+    const filters: SQL[] = [inOrg(tickets.orgId)];
     // The access rules' read conditions, expressed in SQL: incidents and requests are separate tables.
     if (query.type && !this.access.can(user, tableFor(query.type), 'read')) throw new ForbiddenException();
     const readable = await this.access.ticketReadFilter(user, query.type);
@@ -253,9 +254,10 @@ export class TicketsService {
       .leftJoin(categories, eq(categories.id, tickets.categoryId))
       .leftJoin(catalogItems, eq(catalogItems.id, tickets.catalogItemId))
       .where(
-        TICKET_NUMBER.test(idOrNumber)
-          ? eq(tickets.number, idOrNumber.toUpperCase())
-          : eq(tickets.id, idOrNumber),
+        and(
+          inOrg(tickets.orgId),
+          TICKET_NUMBER.test(idOrNumber) ? eq(tickets.number, idOrNumber.toUpperCase()) : eq(tickets.id, idOrNumber),
+        ),
       );
     const approverIds = row
       ? (await this.db.select({ id: approvals.approverId }).from(approvals).where(eq(approvals.ticketId, row.ticket.id))).map((a) => a.id)
@@ -373,14 +375,14 @@ export class TicketsService {
       changes.priority = { from: ticket.priority, to: input.priority };
     }
     if (input.categoryId && input.categoryId !== ticket.categoryId) {
-      const category = await this.db.query.categories.findFirst({ where: eq(categories.id, input.categoryId) });
+      const category = await this.db.query.categories.findFirst({ where: and(eq(categories.id, input.categoryId), inOrg(categories.orgId)) });
       if (!category?.active) throw new BadRequestException('Category not found');
       set.categoryId = category.id;
       changes.category = { from: before.category?.name ?? null, to: category.name };
     }
     let groupName = before.group?.name ?? null;
     if (input.assignedGroupId && input.assignedGroupId !== ticket.assignedGroupId) {
-      const group = await this.db.query.groups.findFirst({ where: eq(groups.id, input.assignedGroupId) });
+      const group = await this.db.query.groups.findFirst({ where: and(eq(groups.id, input.assignedGroupId), inOrg(groups.orgId)) });
       if (!group) throw new BadRequestException('Group not found');
       set.assignedGroupId = group.id;
       changes.group = { from: groupName, to: group.name };
@@ -388,7 +390,7 @@ export class TicketsService {
     } else if (!input.assignedGroupId && set.categoryId && ticket.status === 'new' && !ticket.assignedGroupId) {
       // Triage: giving a New ticket a category routes it the way a new ticket would be.
       const routed = await this.routingService.routeFor({ categoryId: set.categoryId });
-      const group = routed ? await this.db.query.groups.findFirst({ where: eq(groups.id, routed) }) : undefined;
+      const group = routed ? await this.db.query.groups.findFirst({ where: and(eq(groups.id, routed), inOrg(groups.orgId)) }) : undefined;
       if (group) {
         set.assignedGroupId = group.id;
         changes.group = { from: null, to: group.name };
@@ -401,7 +403,7 @@ export class TicketsService {
     if (input.assigneeId !== undefined && input.assigneeId !== ticket.assigneeId) {
       let name: string | null = null;
       if (input.assigneeId) {
-        const target = await this.db.query.users.findFirst({ where: eq(users.id, input.assigneeId) });
+        const target = await this.db.query.users.findFirst({ where: and(eq(users.id, input.assigneeId), inOrg(users.orgId)) });
         if (!target?.active || !isStaff(target)) throw new BadRequestException('Assignee must be an active agent');
         if (groupId && !(await this.routingService.isMember(groupId, target.id))) {
           throw new BadRequestException(`${target.name} is not a member of ${groupName}`);
@@ -500,19 +502,19 @@ export class TicketsService {
       })
       .from(auditLog)
       .leftJoin(users, eq(users.id, auditLog.actorId))
-      .where(and(eq(auditLog.entityType, 'ticket'), eq(auditLog.entityId, id)))
+      .where(and(inOrg(auditLog.orgId), eq(auditLog.entityType, 'ticket'), eq(auditLog.entityId, id)))
       .orderBy(asc(auditLog.createdAt), asc(auditLog.id));
   }
 
   /** The ticket row with its approval chain: what the access rules' conditions look at. */
   async row(id: string) {
-    const ticket = await this.db.query.tickets.findFirst({ where: eq(tickets.id, id) });
+    const ticket = await this.db.query.tickets.findFirst({ where: and(eq(tickets.id, id), inOrg(tickets.orgId)) });
     if (!ticket) throw new NotFoundException('Ticket not found');
     const approverIds = (await this.db.select({ id: approvals.approverId }).from(approvals).where(eq(approvals.ticketId, id))).map((a) => a.id);
     return { ...ticket, approverIds };
   }
 
   private audit(tx: Pick<Db, 'insert'>, ticketId: string, actorId: string | null, action: string, changes?: Changes) {
-    return tx.insert(auditLog).values({ entityType: 'ticket', entityId: ticketId, actorId, action, changes });
+    return tx.insert(auditLog).values({ orgId: orgId(), entityType: 'ticket', entityId: ticketId, actorId, action, changes });
   }
 }

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { CredentialsService } from '../auth/credentials.service.js';
 import type { Db } from '../database/db.js';
+import { inOrg } from '../tenancy/tenant.js';
 import { groups } from '../database/schema.js';
 import { RoutingService } from '../routing/routing.service.js';
 import { readImport, temporaryPassword, type ImportProblem } from './user-import.js';
@@ -27,7 +28,7 @@ export class UserImportService {
   ) {}
 
   async import(actorId: string, csv: string, dryRun: boolean): Promise<ImportResult> {
-    const allGroups = await this.db.select({ id: groups.id, name: groups.name }).from(groups);
+    const allGroups = await this.db.select({ id: groups.id, name: groups.name }).from(groups).where(inOrg(groups.orgId));
     const { rows, problems } = readImport(
       csv,
       allGroups.map((g) => g.name),

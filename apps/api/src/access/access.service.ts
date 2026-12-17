@@ -14,8 +14,9 @@ import {
   type AclOperation,
   type TicketType,
 } from '../database/schema.js';
+import { orgId } from '../tenancy/tenant.js';
 import type { User } from '../users/user.js';
-import { ACL_FIELDS, DEFAULT_RULES, TICKET_TABLES, type RuleSpec } from './access-defaults.js';
+import { ACL_FIELDS, DEFAULT_RULES, defaultRules, TICKET_TABLES, type RuleSpec } from './access-defaults.js';
 
 export type AclRule = typeof aclRules.$inferSelect;
 export type RuleInput = Omit<RuleSpec, 'locked'> & { active?: boolean };
@@ -34,8 +35,9 @@ export interface TicketFacts {
 export const tableFor = (type: TicketType): 'incidents' | 'requests' => (type === 'incident' ? 'incidents' : 'requests');
 
 /**
- * Access control rules. Kept in memory and reloaded after each change, so policies can ask on
- * every request without a query. One API instance (the pilot), so the copy stays current.
+ * Access control rules. Every workspace's are kept in memory and reloaded after each change, so
+ * policies can ask on every request without a query; each person only ever meets their own
+ * workspace's. One API instance (the pilot), so the copy stays current.
  *
  * A record operation is allowed when an active rule for its table and operation (with no field)
  * names one of the user's roles, or no roles, and its condition holds for the record. A field is
@@ -48,13 +50,11 @@ export class AccessService implements OnModuleInit {
   constructor(@InjectDrizzle() private readonly db: Db) {}
 
   async onModuleInit() {
-    // A fresh database starts with the defaults: the same access each role always had.
-    const [{ n }] = await this.db.select({ n: sql<number>`count(*)::int` }).from(aclRules);
-    if (!n) await this.db.insert(aclRules).values(DEFAULT_RULES.map(toRow));
     await this.reload();
   }
 
-  private async reload() {
+  /** After a workspace was made, or rules changed: reads every workspace's rules again. */
+  async reload() {
     this.rules = await this.db.select().from(aclRules).orderBy(aclRules.table, aclRules.operation, aclRules.createdAt);
   }
 
@@ -65,6 +65,7 @@ export class AccessService implements OnModuleInit {
     if (!user) return [];
     return this.rules.filter(
       (r) =>
+        r.orgId === user.orgId &&
         r.active &&
         r.table === table &&
         r.operation === operation &&
@@ -93,7 +94,7 @@ export class AccessService implements OnModuleInit {
    */
   async canField(user: User | null | undefined, table: AccessTable, operation: AclOperation, field: string, ticket?: TicketFacts) {
     if (!user) return false;
-    const hasRules = this.rules.some((r) => r.active && r.table === table && r.operation === operation && r.field === field);
+    const hasRules = this.rules.some((r) => r.orgId === user.orgId && r.active && r.table === table && r.operation === operation && r.field === field);
     if (!hasRules) return true;
     const rules = this.matching(user, table, operation, field);
     return ticket ? this.holds(user, rules, ticket) : rules.length > 0;
@@ -159,7 +160,7 @@ export class AccessService implements OnModuleInit {
       }
       if (any.length) parts.push(and(eq(tickets.type, type), or(...any))!);
     }
-    return parts.length ? or(...parts)! : null;
+    return parts.length ? and(eq(tickets.orgId, user.orgId), or(...parts))! : null;
   }
 
   /** What this person can do with each table, for the web app to show and hide by. */
@@ -176,12 +177,18 @@ export class AccessService implements OnModuleInit {
 
   // ---------------------------------------------------------------- managing rules
 
+  /** This workspace's rules. */
+  private ours() {
+    const org = orgId();
+    return this.rules.filter((r) => r.orgId === org);
+  }
+
   list() {
-    return { rules: this.rules, fields: ACL_FIELDS, ticketTables: TICKET_TABLES };
+    return { rules: this.ours(), fields: ACL_FIELDS, ticketTables: TICKET_TABLES };
   }
 
   get(id: string) {
-    const rule = this.rules.find((r) => r.id === id);
+    const rule = this.ours().find((r) => r.id === id);
     if (!rule) throw new NotFoundException();
     return rule;
   }
@@ -189,8 +196,11 @@ export class AccessService implements OnModuleInit {
   async create(actorId: string, input: RuleInput) {
     const values = this.validate(input);
     const [rule] = await this.db.transaction(async (tx) => {
-      const rows = await tx.insert(aclRules).values(values).returning();
-      await tx.insert(auditLog).values({ entityType: 'acl_rule', entityId: rows[0].id, actorId, action: 'created', changes: describe(rows[0]) });
+      const rows = await tx
+        .insert(aclRules)
+        .values({ ...values, orgId: orgId() })
+        .returning();
+      await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'acl_rule', entityId: rows[0].id, actorId, action: 'created', changes: describe(rows[0]) });
       return rows;
     });
     await this.reload();
@@ -210,9 +220,9 @@ export class AccessService implements OnModuleInit {
       const rows = await tx
         .update(aclRules)
         .set({ ...values, updatedAt: new Date() })
-        .where(eq(aclRules.id, id))
+        .where(and(eq(aclRules.id, id), eq(aclRules.orgId, orgId())))
         .returning();
-      await tx.insert(auditLog).values({ entityType: 'acl_rule', entityId: id, actorId, action: 'updated', changes });
+      await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'acl_rule', entityId: id, actorId, action: 'updated', changes });
       return rows;
     });
     await this.reload();
@@ -223,8 +233,8 @@ export class AccessService implements OnModuleInit {
     const before = this.get(id);
     if (before.locked) throw new ConflictException('This rule is built in: it keeps admins in and the ticket forms working.');
     await this.db.transaction(async (tx) => {
-      await tx.delete(aclRules).where(eq(aclRules.id, id));
-      await tx.insert(auditLog).values({ entityType: 'acl_rule', entityId: id, actorId, action: 'deleted', changes: describe(before) });
+      await tx.delete(aclRules).where(and(eq(aclRules.id, id), eq(aclRules.orgId, orgId())));
+      await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'acl_rule', entityId: id, actorId, action: 'deleted', changes: describe(before) });
     });
     await this.reload();
   }
@@ -232,14 +242,16 @@ export class AccessService implements OnModuleInit {
   /** Puts back the rules FlowDesk starts with; rules added since are removed. */
   async reset(actorId: string) {
     await this.db.transaction(async (tx) => {
-      await tx.delete(aclRules);
-      await tx.insert(aclRules).values(DEFAULT_RULES.map(toRow));
+      const org = orgId();
+      await tx.delete(aclRules).where(eq(aclRules.orgId, org));
+      await tx.insert(aclRules).values(defaultRules(org));
       await tx.insert(auditLog).values({
+        orgId: org,
         entityType: 'acl_rule',
         entityId: '00000000-0000-0000-0000-000000000000',
         actorId,
         action: 'reset',
-        changes: { rules: { from: this.rules.length, to: DEFAULT_RULES.length } },
+        changes: { rules: { from: this.ours().length, to: DEFAULT_RULES.length } },
       });
     });
     await this.reload();
@@ -269,16 +281,6 @@ export class AccessService implements OnModuleInit {
     };
   }
 }
-
-const toRow = (spec: RuleSpec) => ({
-  table: spec.table,
-  operation: spec.operation,
-  field: spec.field ?? null,
-  roles: spec.roles,
-  condition: spec.condition ?? 'all',
-  description: spec.description,
-  locked: spec.locked ?? false,
-});
 
 const describe = (r: AclRule) => ({
   rule: { from: null, to: `${r.table} ${r.operation}${r.field ? ` ${r.field}` : ''} for ${r.roles.join(', ') || 'everyone'} (${r.condition})` },

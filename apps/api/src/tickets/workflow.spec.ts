@@ -2,7 +2,7 @@ import type { TicketStatus } from '../database/schema.js';
 import type { User } from '../users/user.js';
 import { availableTransitions, checkTransition } from './workflow.js';
 
-const user = (id: string, roles: User['roles']): User => ({ id, email: `${id}@x.io`, name: id, emailVerified: true, roles });
+const user = (id: string, roles: User['roles']): User => ({ id, email: `${id}@x.io`, name: id, orgId: 'org', emailVerified: true, roles });
 const agent = user('agent', ['agent']);
 const requester = user('req', ['requester']);
 const other = user('other', ['requester']);

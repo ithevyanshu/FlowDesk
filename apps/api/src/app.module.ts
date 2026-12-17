@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { AuthenticationModule } from '@nestjs/authentication';
 import { AuthorizationModule } from '@nestjs/authorization';
 import { BullModule } from '@nestjs/bullmq';
@@ -26,7 +26,9 @@ import { NotificationsModule } from './notifications/notifications.module.js';
 import { queueOptions } from './queue.config.js';
 import { createStorageOptions } from './storage/storage.config.js';
 import { RoutingModule } from './routing/routing.module.js';
+import { OrganisationsModule } from './organisations/organisations.module.js';
 import { SettingsModule } from './settings/settings.module.js';
+import { TenantMiddleware } from './tenancy/tenant.middleware.js';
 import { TicketsModule } from './tickets/tickets.module.js';
 import { UsersModule } from './users/users.module.js';
 
@@ -81,6 +83,7 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     ListsModule,
     UsersModule,
     SettingsModule,
+    OrganisationsModule,
     AuthModule,
     CatalogModule,
     RoutingModule,
@@ -99,4 +102,8 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(TenantMiddleware).forRoutes('*');
+  }
+}

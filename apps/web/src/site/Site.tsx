@@ -1,0 +1,528 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { api, ApiError, type User } from '../api'
+import { Logo } from '../Logo'
+import { OPERATOR } from './paths'
+import './site.css'
+
+interface Props {
+  /** Null when nobody is signed in. */
+  user: User | null
+  onSignedIn: (user: User) => void
+  /** The existing sign-in screen, shown at /sign-in. */
+  signIn: ReactNode
+}
+
+/**
+ * The public face of FlowDesk: what it is, how to run it, help and the legal pages, and
+ * sign-up for a new workspace. Signed-in people see the same pages, with a way back to the app.
+ */
+export default function PublicSite({ user, onSignedIn, signIn }: Props) {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [pathname])
+  return (
+    <Routes>
+      <Route path="/sign-in" element={signIn} />
+      <Route path="/sign-up" element={<SignUp onSignedIn={onSignedIn} />} />
+      <Route
+        path="*"
+        element={
+          <div className="site">
+            <SiteNav user={user} />
+            <main id="main">
+              <Routes>
+                <Route path="/" element={<Home />} />
+                <Route path="/self-hosting" element={<SelfHosting />} />
+                <Route path="/help" element={<Help />} />
+                <Route path="/terms" element={<Terms />} />
+                <Route path="/privacy" element={<Privacy />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </main>
+            <SiteFooter />
+          </div>
+        }
+      />
+    </Routes>
+  )
+}
+
+function SiteNav({ user }: { user: User | null }) {
+  return (
+    <header className="site-nav">
+      <div className="site-wrap site-nav-row">
+        <Link to="/" className="site-brand" aria-label="FlowDesk home">
+          <Logo size={28} />
+        </Link>
+        <nav aria-label="Site">
+          <NavLink to="/self-hosting">Self-hosting</NavLink>
+          <NavLink to="/help">Help</NavLink>
+        </nav>
+        <div className="site-nav-actions">
+          {user ? (
+            <a className="button" href="/">
+              Open FlowDesk
+            </a>
+          ) : (
+            <>
+              <Link to="/sign-in" className="site-link">
+                Sign in
+              </Link>
+              <Link to="/sign-up" className="button">
+                Create a workspace
+              </Link>
+            </>
+          )}
+        </div>
+      </div>
+    </header>
+  )
+}
+
+function SiteFooter() {
+  return (
+    <footer className="site-footer">
+      <div className="site-wrap site-footer-row">
+        <Logo size={24} />
+        <nav aria-label="Footer">
+          <Link to="/self-hosting">Self-hosting</Link>
+          <Link to="/help">Help</Link>
+          <Link to="/terms">Terms</Link>
+          <Link to="/privacy">Privacy</Link>
+          <Link to="/sign-in">Sign in</Link>
+        </nav>
+        <p className="site-small">
+          This server is run by <Fill>{OPERATOR.name}</Fill>. Free to run on your own server.
+        </p>
+      </div>
+    </footer>
+  )
+}
+
+/** A screenshot of FlowDesk itself, at the size it was taken. */
+function Screen({ name, alt, eager }: { name: string; alt: string; eager?: boolean }) {
+  return (
+    <img
+      className="site-screen"
+      src={`/screens/${name}.webp`}
+      alt={alt}
+      width={2880}
+      height={1800}
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
+    />
+  )
+}
+
+/** A spot the operator fills in before going live. */
+function Fill({ children }: { children: string }) {
+  return <mark className="fill">{children}</mark>
+}
+
+// ------------------------------------------------------------------ home
+
+const MODULES: [string, string][] = [
+  ['Incidents', 'Something broke: priority P1 to P4, routed to a group by category.'],
+  ['Service requests', 'Something wanted: ordered from a catalog with its own form.'],
+  ['Approvals', 'Ordered chains per catalog item; nobody set means approved at once.'],
+  ['SLAs', 'Response and resolution clocks on business hours and holidays, paused while on hold.'],
+  ['Subtasks', 'Hand part of a ticket to another group; it can’t resolve until they finish.'],
+  ['Knowledge base', 'Articles the portal suggests while someone is describing their problem.'],
+  ['Email', 'The requester, the assignee and the group hear about what changed.'],
+  ['Reports', 'Opened against resolved, SLA compliance, and what is at risk now.'],
+  ['Access control', 'Rules per table, field and role, down to “only my groups’ tickets”.'],
+  ['Tables and fields', 'Add columns, and make fields required or hidden by state.'],
+]
+
+function Home() {
+  return (
+    <>
+      <section className="site-hero">
+        <div className="site-wrap">
+          <div className="site-hero-copy">
+            <h1>Your service desk, on your own server.</h1>
+            <p className="site-lede">Incidents, requests, approvals and SLAs, for a company or one person.</p>
+            <div className="site-actions">
+              <Link to="/sign-up" className="button big">
+                Create a workspace
+              </Link>
+              <Link to="/self-hosting" className="button secondary big">
+                Run it yourself
+              </Link>
+            </div>
+          </div>
+          <Screen name="desk-dashboard" alt="The FlowDesk dashboard: open tickets along the flow, by priority and by group, and the latest tickets." eager />
+        </div>
+      </section>
+
+      <section className="site-section" aria-labelledby="flow">
+        <div className="site-wrap site-split">
+          <div>
+            <h2 id="flow">One ticket, from reported to resolved.</h2>
+            <ol className="site-steps">
+              <li>Someone reports it in the portal, or by email to the desk.</li>
+              <li>Its category routes it to a group’s queue.</li>
+              <li>An agent takes it; the SLA clock counts working hours only.</li>
+              <li>Resolved, it closes itself after three days without a reply.</li>
+            </ol>
+          </div>
+          <Screen name="ticket-detail" alt="An incident in progress: its path from new to closed, the conversation, and the assignment panel." />
+        </div>
+      </section>
+
+      <section className="site-section site-band" aria-labelledby="modules">
+        <div className="site-wrap">
+          <h2 id="modules">What’s in it</h2>
+          <dl className="site-modules">
+            {MODULES.map(([name, what]) => (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>{what}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+
+      <section className="site-section" aria-labelledby="who">
+        <div className="site-wrap">
+          <h2 id="who">For a company, or for one person.</h2>
+          <div className="site-kinds">
+            <div>
+              <h3>A company</h3>
+              <p>Starts with four groups (Service Desk, Desktop Support, Application Support, Network Team), a catalog and SLA targets. Bring your people in from a spreadsheet.</p>
+            </div>
+            <div>
+              <h3>An individual</h3>
+              <p>One person looking after IT for others. Starts with a single queue and the same targets, and grows into groups when you need them.</p>
+            </div>
+          </div>
+          <p className="site-small">Each workspace is its own: nobody in another one can see your tickets, people or settings.</p>
+        </div>
+      </section>
+
+      <section className="site-section site-band" aria-labelledby="free">
+        <div className="site-wrap site-split">
+          <div>
+            <h2 id="free">Free, and yours to run.</h2>
+            <p>FlowDesk costs nothing. Run it on one machine with Docker; the database, the queue and a test mailbox come with it.</p>
+            <div className="site-actions">
+              <Link to="/self-hosting" className="button secondary">
+                What you need
+              </Link>
+            </div>
+          </div>
+          <Screen name="portal" alt="The self-service portal a requester sees: search help articles, report a problem or request something." />
+        </div>
+      </section>
+    </>
+  )
+}
+
+// ------------------------------------------------------------------ self-hosting
+
+function SelfHosting() {
+  return (
+    <article className="site-doc site-wrap">
+      <h1>Run FlowDesk yourself</h1>
+      <p className="site-lede">Free to run. One machine on your network is enough for a team.</p>
+
+      <h2>What you need</h2>
+      <ul>
+        <li>A computer or server that stays on during working hours: Windows, macOS or Linux.</li>
+        <li>Docker with Compose. The stack brings PostgreSQL 17, Redis 7 and Mailpit for test email.</li>
+        <li>A fixed address on your network, and port 80 open to the people who will use it.</li>
+        <li>An SMTP server, when you want real emails instead of the test mailbox.</li>
+      </ul>
+
+      <h2>Start it</h2>
+      <ol>
+        <li>Get the FlowDesk code onto the machine.</li>
+        <li>
+          Copy <code>.env.pilot.example</code> to <code>.env.pilot</code>, and set the database password, the first admin’s email and password, and <code>APP_URL</code> to the address people will open.
+        </li>
+        <li>
+          Start it:
+          <pre>
+            <code>docker compose -f compose.pilot.yml --env-file .env.pilot up -d --build</code>
+          </pre>
+          The first start builds the images, creates the database and the first workspace with its admin.
+        </li>
+        <li>Open the address, sign in as that admin and choose your own password.</li>
+      </ol>
+
+      <h2>Who can sign up</h2>
+      <p>
+        Anyone who reaches your server can create a workspace of their own; nobody can join yours without an admin adding them. To stop new workspaces, set <code>SIGNUP=closed</code> in <code>.env.pilot</code> and start it again.
+      </p>
+
+      <h2>Keeping it safe</h2>
+      <ul>
+        <li>Back up the database every day; the runbook in <code>docs/pilot.md</code> has the command.</li>
+        <li>Put it behind HTTPS before anyone uses it from outside your office network.</li>
+        <li>Updates: get the new code and run the same start command. Migrations apply on their own.</li>
+      </ul>
+    </article>
+  )
+}
+
+// ------------------------------------------------------------------ help
+
+const FAQ: [string, ReactNode][] = [
+  ['I forgot my password.', 'Ask an admin of your workspace: they set a temporary one, and you choose your own when you next sign in.'],
+  ['How do I report a problem?', 'Sign in and choose Report an incident in the portal. Something you want, like software or access, is Request something.'],
+  ['Where do I see my tickets?', 'My tickets in the portal lists everything you raised, newest first, with where each one stands.'],
+  ['How do I add my team?', 'Admins add people one by one under Users, or import a spreadsheet of names, emails and roles.'],
+  [
+    'What do the roles do?',
+    'Requesters raise and follow tickets. Agents work them. Managers also see their groups’ load. Approvers decide requests. Admins set everything up.',
+  ],
+  ['When does an SLA count?', 'P1 and P2 count around the clock. P3 and P4 count working hours only, and every clock pauses while a ticket is on hold.'],
+  ['Why can’t I resolve a ticket?', 'It still has open subtasks, or a field your admin made required when resolving is empty. The page says which.'],
+  ['Can another company see our tickets?', 'No. Each workspace is separate: tickets, people, groups, articles and settings stay inside it.'],
+  [
+    'Something else?',
+    <>
+      Write to <Fill>{OPERATOR.email}</Fill>.
+    </>,
+  ],
+]
+
+function Help() {
+  return (
+    <article className="site-doc site-wrap">
+      <h1>Help</h1>
+      <p className="site-lede">Answers to what people ask first. Inside a workspace, its knowledge base has the rest.</p>
+      <div className="site-faq">
+        {FAQ.map(([q, a]) => (
+          <details key={q}>
+            <summary>{q}</summary>
+            <p>{a}</p>
+          </details>
+        ))}
+      </div>
+    </article>
+  )
+}
+
+// ------------------------------------------------------------------ legal
+
+function DraftNote() {
+  return (
+    <p className="site-draft" role="note">
+      A plain-language draft. Whoever runs this server fills in the marked parts and has a lawyer review it before anyone relies on it.
+    </p>
+  )
+}
+
+function Terms() {
+  return (
+    <article className="site-doc site-wrap">
+      <h1>Terms of use</h1>
+      <p className="site-small">
+        Last updated <Fill>{OPERATOR.updated}</Fill>
+      </p>
+      <DraftNote />
+
+      <h2>Who we are</h2>
+      <p>
+        This FlowDesk server is run by <Fill>{OPERATOR.name}</Fill>, <Fill>{OPERATOR.address}</Fill>, <Fill>{OPERATOR.country}</Fill> (“we”). These terms cover using it.
+      </p>
+
+      <h2>Your workspace</h2>
+      <p>When you create a workspace, you do it for your organisation, or for yourself if you run it alone, and you confirm you may agree to these terms for it. Its first admin decides who else gets in.</p>
+
+      <h2>What you put in it</h2>
+      <p>Tickets, files, articles and people’s details stay yours. We use them only to run the service for you. Don’t store anything you have no right to keep, and don’t use FlowDesk to break the law or to harm anyone.</p>
+
+      <h2>Keeping accounts safe</h2>
+      <p>Keep passwords to yourselves. Tell us at <Fill>{OPERATOR.email}</Fill> if you think someone got into your workspace.</p>
+
+      <h2>Price</h2>
+      <p>FlowDesk is free. We may change or stop this service; we will give notice by email first, and time to export your data.</p>
+
+      <h2>No guarantees</h2>
+      <p>The service is provided as it is, without warranties. As far as the law allows, we are not liable for indirect losses, or for losses caused by interruptions or lost data. Nothing here limits liability the law doesn’t let us limit.</p>
+
+      <h2>Ending</h2>
+      <p>You can stop at any time; ask us and we delete your workspace. We may suspend a workspace that breaks these terms.</p>
+
+      <h2>Law</h2>
+      <p>
+        These terms are governed by the law of <Fill>{OPERATOR.country}</Fill>.
+      </p>
+    </article>
+  )
+}
+
+function Privacy() {
+  return (
+    <article className="site-doc site-wrap">
+      <h1>Privacy notice</h1>
+      <p className="site-small">
+        Last updated <Fill>{OPERATOR.updated}</Fill>
+      </p>
+      <DraftNote />
+
+      <h2>Who looks after your data</h2>
+      <p>
+        <Fill>{OPERATOR.name}</Fill> runs this server. For a workspace’s own records, the organisation that created the workspace decides how they are used; we process them on its behalf.
+      </p>
+
+      <h2>What we keep</h2>
+      <ul>
+        <li>Account details: name, email, roles and a hashed password, never the password itself.</li>
+        <li>What you write and attach in tickets, comments, subtasks and articles.</li>
+        <li>A history of changes, so every ticket shows who did what and when.</li>
+        <li>Sign-in sessions, held in a cookie that only keeps you signed in. No advertising or tracking cookies.</li>
+        <li>Server logs, to keep the service running and find faults.</li>
+      </ul>
+
+      <h2>Why</h2>
+      <p>To run the service you signed up for, to send the emails it sends about your tickets, and to keep it secure.</p>
+
+      <h2>Who else sees it</h2>
+      <p>
+        People in your own workspace, as its admins allow. Nobody in another workspace. We don’t sell it. Our hosting and email providers: <Fill>[list providers]</Fill>.
+      </p>
+
+      <h2>How long</h2>
+      <p>While your workspace exists. When it is deleted, its data goes with it, and from backups within <Fill>[30 days]</Fill>.</p>
+
+      <h2>Your rights</h2>
+      <p>
+        You can ask to see, correct, export or delete your data, and complain to your data protection authority. Write to <Fill>{OPERATOR.email}</Fill>.
+      </p>
+    </article>
+  )
+}
+
+// ------------------------------------------------------------------ sign-up
+
+type Kind = 'company' | 'individual'
+
+function SignUp({ onSignedIn }: { onSignedIn: (user: User) => void }) {
+  const navigate = useNavigate()
+  const [open, setOpen] = useState<boolean | null>(null)
+  const [kind, setKind] = useState<Kind>('company')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    api<{ open: boolean }>('/signup')
+      .then((s) => setOpen(s.open))
+      .catch(() => setOpen(true))
+  }, [])
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setBusy(true)
+    setError('')
+    try {
+      const user = await api<User>('/signup', {
+        body: {
+          organisation: { name: form.get('organisation'), kind },
+          admin: { name: form.get('name'), email: form.get('email'), password: form.get('password') },
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        },
+      })
+      navigate('/', { replace: true })
+      onSignedIn(user)
+    } catch (e) {
+      setError(
+        e instanceof ApiError && (e.status === 409 || e.status === 403)
+          ? e.message
+          : e instanceof ApiError && e.status === 429
+            ? 'Too many attempts. Wait a minute, then try again.'
+            : e instanceof ApiError && e.status === 400
+              ? 'Check the form: the password needs at least 12 characters, and the name at least 2.'
+              : 'Could not create the workspace. Try again.',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="site site-signup">
+      <header className="site-wrap site-signup-head">
+        <Link to="/" className="site-brand" aria-label="FlowDesk home">
+          <Logo size={28} />
+        </Link>
+        <Link to="/sign-in" className="site-link">
+          Sign in instead
+        </Link>
+      </header>
+      <main id="main" className="site-wrap site-signup-body">
+        <div className="site-signup-intro">
+          <h1>Create a workspace</h1>
+          <p className="site-lede">Ready in a moment, with groups, SLA targets, a catalog and help articles to start from. Free.</p>
+        </div>
+        {open === false ? (
+          <div className="site-form">
+            <p>This server doesn’t take new workspaces. Ask whoever runs it for an account.</p>
+            <Link to="/sign-in" className="button">
+              Sign in
+            </Link>
+          </div>
+        ) : (
+          <form className="site-form" onSubmit={submit}>
+            <fieldset className="site-kind">
+              <legend>Who is it for?</legend>
+              <label className={kind === 'company' ? 'on' : ''}>
+                <input type="radio" name="kind" value="company" checked={kind === 'company'} onChange={() => setKind('company')} />
+                <span>
+                  <strong>A company</strong>
+                  <span className="site-small">Teams, groups and approvers</span>
+                </span>
+              </label>
+              <label className={kind === 'individual' ? 'on' : ''}>
+                <input type="radio" name="kind" value="individual" checked={kind === 'individual'} onChange={() => setKind('individual')} />
+                <span>
+                  <strong>Just me</strong>
+                  <span className="site-small">One person running IT for others</span>
+                </span>
+              </label>
+            </fieldset>
+            <label>
+              {kind === 'company' ? 'Company name' : 'Name for your workspace'}
+              <input name="organisation" required minLength={2} maxLength={120} autoComplete="organization" placeholder={kind === 'company' ? 'Acme Ltd' : 'Riya’s IT help'} />
+            </label>
+            <label>
+              Your name
+              <input name="name" required maxLength={200} autoComplete="name" />
+            </label>
+            <label>
+              Work email
+              <input name="email" type="email" required autoComplete="email" />
+            </label>
+            <label>
+              Password
+              <input name="password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" aria-describedby="pw-help" />
+              <span id="pw-help" className="site-small">
+                At least 12 characters. You’ll be this workspace’s admin.
+              </span>
+            </label>
+            <label className="site-check">
+              <input type="checkbox" required />
+              <span>
+                I agree to the <Link to="/terms">terms</Link> and have read the <Link to="/privacy">privacy notice</Link>.
+              </span>
+            </label>
+            {error && (
+              <p role="alert" className="error">
+                {error}
+              </p>
+            )}
+            <button type="submit" className="big" disabled={busy || open === null}>
+              {busy ? 'Creating your workspace…' : 'Create workspace'}
+            </button>
+          </form>
+        )}
+      </main>
+    </div>
+  )
+}

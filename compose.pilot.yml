@@ -55,7 +55,7 @@ services:
       WEB_ORIGIN: ${APP_URL}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:?set SEED_ADMIN_EMAIL in .env.pilot}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?set SEED_ADMIN_PASSWORD in .env.pilot}
-      ALLOW_SIGNUP: "false"
+      SIGNUP: ${SIGNUP:-open}
       # Plain HTTP on the office network: see "Security" in docs/pilot.md.
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       TRUST_PROXY: "1"

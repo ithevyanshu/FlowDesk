@@ -102,7 +102,7 @@ export function readImport(text: string, groupNames: string[]): { rows: ImportRo
     if (groupName) {
       group = groupsByName.get(groupName.toLowerCase()) ?? null;
       if (!group) return bad(`No group called ${groupName}`);
-      if (!isStaff({ id: '', email, name, emailVerified: false, roles })) return bad('Only agents, managers and admins join a group');
+      if (!isStaff({ roles })) return bad('Only agents, managers and admins join a group');
     }
     rows.push({ line, name, email, roles, group });
   });
