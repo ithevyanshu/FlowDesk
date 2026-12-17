@@ -813,3 +813,34 @@ table.access .meta { display: block; max-width: 34ch; margin-top: 2px; }
   .portal-nav { order: 3; flex-basis: 100%; height: 44px; margin: 0 -4px; }
   .portalbar .account-name { display: none; }
 }
+
+/* Lists: a list editor's Columns button sits above the table it changes. */
+.list-table { display: grid; gap: 8px; }
+.list-table .table-scroll { overflow-x: auto; border-radius: 12px; }
+.columns-btn { justify-self: end; display: inline-flex; gap: 6px; align-items: center; }
+.column-picker { width: min(420px, 92vw); }
+.column-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 2px; max-height: 50vh; overflow-y: auto; }
+.column-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 8px; }
+.column-list li:hover { background: var(--raised); }
+.column-list label { display: inline-flex; flex-direction: row; gap: 8px; align-items: center; font-size: 14px; }
+.column-list input { height: auto; }
+.column-move { display: inline-flex; gap: 2px; }
+.column-move button { height: 28px; width: 28px; padding: 0; display: inline-grid; place-items: center; background: transparent; color: var(--muted); border: 0; }
+.column-move button:hover:not(:disabled) { background: var(--surface); color: var(--text); filter: none; }
+.column-move button:disabled { opacity: 0.3; cursor: default; }
+
+/* Record forms: two fields side by side, and groups of checkboxes. */
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 640px) { .form-row { grid-template-columns: 1fr; } }
+fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 16px; }
+.form fieldset:not(.plain) { border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin: 0; display: grid; gap: 8px; }
+.form fieldset legend { padding: 0 4px; font-size: 14px; }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 16px; }
+.check-grid label.check { align-items: flex-start; }
+.check-grid label.check > span { display: grid; gap: 2px; }
+.target-input { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+
+/* A related list under a record: the ticket's SLAs, a definition's clocks. */
+.related-list { margin-top: 32px; display: grid; gap: 8px; }
+.related-list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.related-list-head h2 { margin: 0; font-size: 16px; }

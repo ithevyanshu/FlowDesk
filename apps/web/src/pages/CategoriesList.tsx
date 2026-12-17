@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, can, type Category, type Group, type User } from '../api'
+import { ListTable, type Column } from '../ListTable'
 import { RecordHeader } from '../Record'
 
 /** Categories and where each sends new tickets: a list only; each row opens its form. */
@@ -17,13 +18,35 @@ export default function CategoriesList({ me }: { me: User }) {
     if (can(me, 'groups', 'read')) api<Group[]>('/groups').then(setGroups).catch(() => {})
   }, [me, writable])
 
+  const columns: Column<Category>[] = [
+    {
+      key: 'name',
+      label: 'Category',
+      render: (c) => (
+        <>
+          <Link to={`/categories/${c.id}`}>{c.name}</Link>
+          {c.description && <span className="meta">{c.description}</span>}
+        </>
+      ),
+    },
+    {
+      key: 'group',
+      label: 'New tickets go to',
+      render: (c) => {
+        const group = groups.find((g) => g.id === c.defaultGroupId)
+        return group ? <Link to={`/groups/${group.id}`}>{group.name}</Link> : <span className="muted">Service desk triage (stays New)</span>
+      },
+    },
+    { key: 'active', label: 'On the ticket form', render: (c) => (c.active ? 'Shown' : <span className="muted">Hidden</span>) },
+  ]
+
   return (
     <section>
       <RecordHeader
         title="Categories and routing"
         meta="New tickets go to the group set for their category; a request goes to its catalog item's group."
         actions={
-          writable && (
+          can(me, 'categories', 'create') && (
             <Link className="button" to="/categories/new">
               New category
             </Link>
@@ -38,30 +61,7 @@ export default function CategoriesList({ me }: { me: User }) {
       {categories === null && !error ? (
         <p className="muted">Loading…</p>
       ) : (
-        <table className="tickets">
-          <thead>
-            <tr>
-              <th>Category</th>
-              <th>New tickets go to</th>
-              <th>On the ticket form</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(categories ?? []).map((c) => {
-              const group = groups.find((g) => g.id === c.defaultGroupId)
-              return (
-                <tr key={c.id} className={c.active ? undefined : 'inactive'}>
-                  <td>
-                    <Link to={`/categories/${c.id}`}>{c.name}</Link>
-                    {c.description && <span className="meta">{c.description}</span>}
-                  </td>
-                  <td>{group ? <Link to={`/groups/${group.id}`}>{group.name}</Link> : <span className="muted">Service desk triage (stays New)</span>}</td>
-                  <td>{c.active ? 'Shown' : <span className="muted">Hidden</span>}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+        <ListTable list="categories" columns={columns} rows={categories ?? []} rowKey={(c) => c.id} me={me} rowClassName={(c) => (c.active ? undefined : 'inactive')} />
       )}
     </section>
   )

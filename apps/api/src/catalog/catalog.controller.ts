@@ -30,7 +30,7 @@ export class CatalogController {
   }
 
   @Post()
-  @Can(CatalogPolicy, 'manage')
+  @Can(CatalogPolicy, 'create')
   create(@CurrentUser('id') actorId: string, @Body({ schema: createCatalogItemSchema }) body: CreateCatalogItemDto) {
     return this.catalogService.create(actorId, body);
   }

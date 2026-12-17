@@ -17,7 +17,12 @@ import TicketList from './pages/TicketList'
 import Approvals from './pages/Approvals'
 import Catalog from './pages/Catalog'
 import ChangePassword from './pages/ChangePassword'
-import Access from './pages/Access'
+import AclForm from './pages/AclForm'
+import AclList from './pages/AclList'
+import SlaForm from './pages/SlaForm'
+import SlaList from './pages/SlaList'
+import TicketSlasList from './pages/TicketSlasList'
+import { ListLayoutsProvider } from './ListTable'
 import CategoriesList from './pages/CategoriesList'
 import CategoryForm from './pages/CategoryForm'
 import GroupForm from './pages/GroupForm'
@@ -72,37 +77,45 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       <Route path="/portal" element={<Portal user={user} />} />
 
       {can(user, 'knowledge', 'read') && <Route path="/kb" element={<Knowledge user={user} />} />}
-      {can(user, 'knowledge', 'write') && <Route path="/kb/new" element={<ArticleEditor />} />}
+      {can(user, 'knowledge', 'create') && <Route path="/kb/new" element={<ArticleEditor />} />}
       {can(user, 'knowledge', 'write') && <Route path="/kb/:slug/edit" element={<ArticleEditor />} />}
       {can(user, 'knowledge', 'read') && <Route path="/kb/:slug" element={<Article />} />}
 
       {can(user, 'incidents', 'read') && <Route path="/incidents" element={<TicketList user={user} type="incident" />} />}
-      {can(user, 'incidents', 'write') && <Route path="/incidents/new" element={<NewTicket user={user} kind="incident" />} />}
+      {can(user, 'incidents', 'create') && <Route path="/incidents/new" element={<NewTicket user={user} kind="incident" />} />}
       {can(user, 'requests', 'read') && <Route path="/requests" element={<TicketList user={user} type="service_request" />} />}
-      {can(user, 'requests', 'write') && <Route path="/requests/new" element={<NewTicket user={user} kind="request" />} />}
+      {can(user, 'requests', 'create') && <Route path="/requests/new" element={<NewTicket user={user} kind="request" />} />}
       <Route path="/tickets" element={<TicketList user={user} />} />
       <Route path="/tickets/new" element={<NewTicketRedirect />} />
       <Route path="/tickets/:ref" element={<TicketDetail user={user} />} />
 
       {can(user, 'users', 'read') && <Route path="/users" element={<UsersList me={user} />} />}
-      {can(user, 'users', 'write') && <Route path="/users/new" element={<UserForm me={user} />} />}
-      {can(user, 'users', 'write') && <Route path="/users/import" element={<UsersImport />} />}
+      {can(user, 'users', 'create') && <Route path="/users/new" element={<UserForm me={user} />} />}
+      {can(user, 'users', 'create') && <Route path="/users/import" element={<UsersImport />} />}
       {can(user, 'users', 'read') && <Route path="/users/:id" element={<UserForm me={user} />} />}
 
       {can(user, 'groups', 'read') && <Route path="/groups" element={<GroupsList me={user} />} />}
-      {can(user, 'groups', 'write') && <Route path="/groups/new" element={<GroupForm me={user} />} />}
+      {can(user, 'groups', 'create') && <Route path="/groups/new" element={<GroupForm me={user} />} />}
       {can(user, 'groups', 'read') && <Route path="/groups/:id" element={<GroupForm me={user} />} />}
 
       {(staff || can(user, 'categories', 'write')) && <Route path="/categories" element={<CategoriesList me={user} />} />}
-      {can(user, 'categories', 'write') && <Route path="/categories/new" element={<CategoryForm me={user} />} />}
+      {can(user, 'categories', 'create') && <Route path="/categories/new" element={<CategoryForm me={user} />} />}
       {(staff || can(user, 'categories', 'write')) && <Route path="/categories/:id" element={<CategoryForm me={user} />} />}
       <Route path="/routing" element={<Navigate to="/categories" replace />} />
 
-      {can(user, 'catalog', 'write') && <Route path="/catalog" element={<Catalog />} />}
-      {can(user, 'catalog', 'write') && <Route path="/catalog/:id" element={<Catalog />} />}
+      {can(user, 'catalog', 'write') && <Route path="/catalog" element={<Catalog me={user} />} />}
+      {can(user, 'catalog', 'write') && <Route path="/catalog/:id" element={<Catalog me={user} />} />}
 
-      {admin && <Route path="/access" element={<Access />} />}
-      {user.roles.includes('approver') && <Route path="/approvals" element={<Approvals />} />}
+      {admin && <Route path="/acl" element={<AclList me={user} />} />}
+      {admin && <Route path="/acl/new" element={<AclForm />} />}
+      {admin && <Route path="/acl/:id" element={<AclForm />} />}
+      {admin && <Route path="/access" element={<Navigate to="/acl" replace />} />}
+
+      {can(user, 'slas', 'read') && <Route path="/slas" element={<SlaList me={user} />} />}
+      {can(user, 'slas', 'create') && <Route path="/slas/new" element={<SlaForm me={user} />} />}
+      {can(user, 'slas', 'read') && <Route path="/slas/:id" element={<SlaForm me={user} />} />}
+      {can(user, 'slas', 'read') && <Route path="/ticket-slas" element={<TicketSlasList me={user} />} />}
+      {user.roles.includes('approver') && <Route path="/approvals" element={<Approvals me={user} />} />}
       <Route
         path="/account/password"
         element={
@@ -118,18 +131,22 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
 
   if (portal) {
     return (
+      <ListLayoutsProvider>
       <div className="shell portal-shell">
         <PortalBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />
         <main className="content portal-content">{routes}</main>
       </div>
+      </ListLayoutsProvider>
     )
   }
   return (
+    <ListLayoutsProvider>
     <div className="shell">
       <TopBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />
       <PinnedNav user={user} />
       <main className="content">{routes}</main>
     </div>
+    </ListLayoutsProvider>
   )
 }
 

@@ -45,7 +45,7 @@ The pilot is separate from development: its own containers, database and files. 
 ## Set it up for the team (admin, about 30 minutes)
 
 1. **Sign in** at `http://192.168.1.10` with `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` from `.env.pilot`. You're asked to choose your own password first.
-2. **Access by role** (*Administration, Access by role*): the defaults suit most teams. Requesters raise and follow their own incidents and requests; agents and managers work every ticket; only admins manage people, groups and setup. Change a level only if the team works differently, for example if agents shouldn't see the user directory.
+2. **Access control** (*Administration, Access control*): the default rules suit most teams. Requesters raise and follow their own incidents and requests; agents and managers work every ticket; only admins manage people, groups and setup. Change a rule only if the team works differently, for example if agents should only see tickets in their groups, or shouldn't see the user directory. Check *SLA definitions* too, and give the **List editor** role to whoever should choose the columns on lists.
 3. **Categories and routing** (*Administration, Categories and routing*): check that each category goes to the pilot team's group.
 4. **The team's group** (*Administration, Groups*, then the group): set its manager (they get SLA escalations). Members are added here, or by the import in step 6.
 5. **Service catalog** (*Administration, Service catalog*): check the items the team fulfils, and the approver chain on each item that needs approval.

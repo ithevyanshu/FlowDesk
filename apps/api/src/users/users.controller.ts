@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException
 import { CurrentUser, SignInService } from '@nestjs/authentication';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { changePasswordSchema, type ChangePasswordDto } from '../auth/auth.schemas.js';
-import { Can } from '@nestjs/authorization';
+import { AuthorizationService, Can } from '@nestjs/authorization';
 import { AccessService } from '../access/access.service.js';
 import { CredentialsService } from '../auth/credentials.service.js';
 import type { User } from './user.js';
@@ -30,12 +30,13 @@ export class UsersController {
     private readonly signInService: SignInService,
     private readonly userImportService: UserImportService,
     private readonly accessService: AccessService,
+    private readonly authorizationService: AuthorizationService,
   ) {}
 
   @Get('me')
   @Can.Anyone()
   me(@CurrentUser() user: User) {
-    return { ...user, access: this.accessService.levelsFor(user) };
+    return { ...user, access: this.accessService.summaryFor(user) };
   }
 
   /** Each person sets their own availability: shown to the desk when assigning work. */
@@ -43,7 +44,7 @@ export class UsersController {
   @Can.Anyone()
   async updateMe(@CurrentUser() user: User, @Body({ schema: updateMeSchema }) body: UpdateMeDto) {
     const updated = await this.usersRepository.update(user.id, { availability: body.availability });
-    return { ...updated, access: this.accessService.levelsFor(user) };
+    return { ...updated, access: this.accessService.summaryFor(user) };
   }
 
   /**
@@ -61,7 +62,7 @@ export class UsersController {
     await this.credentialsService.setPassword(user.id, body.newPassword, { temporary: false });
     await this.signInService.signOutEverywhere(user.id);
     await this.signInService.signIn(user.id, { method: 'password' });
-    return { ...user, passwordChangeRequired: false, access: this.accessService.levelsFor(user) };
+    return { ...user, passwordChangeRequired: false, access: this.accessService.summaryFor(user) };
   }
 
   @Get('users')
@@ -71,8 +72,9 @@ export class UsersController {
   }
 
   @Post('users')
-  @Can(UserPolicy, 'manage')
-  create(@Body({ schema: createUserSchema }) body: CreateUserDto) {
+  @Can(UserPolicy, 'create')
+  async create(@CurrentUser() me: User, @Body({ schema: createUserSchema }) body: CreateUserDto) {
+    if (body.roles?.some((r) => r !== 'requester')) await this.authorizationService.authorize(UserPolicy, 'setRoles', me);
     return this.credentialsService.register({ ...body, temporary: true });
   }
 
@@ -82,8 +84,11 @@ export class UsersController {
    */
   @Post('users/import')
   @HttpCode(200)
-  @Can(UserPolicy, 'manage')
-  import(@CurrentUser('id') actorId: string, @Body({ schema: importUsersSchema }) body: ImportUsersDto) {
+  @Can(UserPolicy, 'create')
+  async import(@CurrentUser() me: User, @Body({ schema: importUsersSchema }) body: ImportUsersDto) {
+    // A file sets everyone's roles, so it needs the right to give roles as well.
+    await this.authorizationService.authorize(UserPolicy, 'setRoles', me);
+    const actorId = me.id;
     return this.userImportService.import(actorId, body.csv, body.dryRun);
   }
 
@@ -101,8 +106,9 @@ export class UsersController {
 
   @Patch('users/:id')
   @Can(UserPolicy, 'manage')
-  async update(@Param('id', { schema: idSchema }) id: string, @Body({ schema: updateUserSchema }) body: UpdateUserDto) {
+  async update(@CurrentUser() me: User, @Param('id', { schema: idSchema }) id: string, @Body({ schema: updateUserSchema }) body: UpdateUserDto) {
     const { password, ...changes } = body;
+    if (changes.roles) await this.authorizationService.authorize(UserPolicy, 'setRoles', me);
     const user = await this.usersRepository.update(id, changes);
     if (!user) throw new NotFoundException();
     if (password) {

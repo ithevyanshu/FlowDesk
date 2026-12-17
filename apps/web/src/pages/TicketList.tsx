@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, can, formatDate, isStaff, SLA_LABEL, STATUS_LABEL, TYPE_LABEL, type Page, type TicketListItem, type TicketType, type User } from '../api'
+import { ListTable, type Column } from '../ListTable'
 import { RecordHeader, type RelatedLink } from '../Record'
 
 const OPEN = 'new,pending_approval,assigned,in_progress,on_hold'
@@ -66,7 +67,7 @@ export default function TicketList({ user, type }: { user: User; type?: TicketTy
         title={type ? (isStaff(user) ? LISTS[type].staff : LISTS[type].mine) : isStaff(user) ? 'All tickets' : 'My tickets'}
         meta={data ? `${data.total} ${data.total === 1 ? 'ticket' : 'tickets'} in this view` : undefined}
         actions={(type ? [type] : (['incident', 'service_request'] as const))
-          .filter((t) => can(user, t === 'incident' ? 'incidents' : 'requests', 'write'))
+          .filter((t) => can(user, t === 'incident' ? 'incidents' : 'requests', 'create'))
           .map((t, i, all) => (
             <Link key={t} className={all.length > 1 && i === 0 ? 'button secondary' : 'button'} to={LISTS[t].newTo}>
               {LISTS[t].newLabel}
@@ -148,56 +149,7 @@ export default function TicketList({ user, type }: { user: User; type?: TicketTy
       {error && <p className="error">{error}</p>}
       {data && data.items.length === 0 && <p className="empty">No tickets in this view</p>}
       {data && data.items.length > 0 && (
-        <table className="tickets">
-          <thead>
-            <tr>
-              <th>Number</th>
-              <th>Title</th>
-              <th>Priority</th>
-              <th>Status</th>
-              {isStaff(user) && <th>Requester</th>}
-              <th>Assigned to</th>
-              <th>Opened</th>
-              {isStaff(user) && <th>Resolve by</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {data.items.map((t) => (
-              <tr key={t.id}>
-                <td className="num">
-                  <Link to={`/tickets/${t.number}`}>{t.number}</Link>
-                </td>
-                <td>
-                  {t.title}
-                  <span className="meta">
-                    <span>{TYPE_LABEL[t.type]}</span>
-                    {t.categoryName && <span>{t.categoryName}</span>}
-                  </span>
-                </td>
-                <td>
-                  <span className={`prio ${t.priority}`}>{t.priority}</span>
-                </td>
-                <td>
-                  <span className={`state ${t.status}`}>{STATUS_LABEL[t.status]}</span>
-                </td>
-                {isStaff(user) && <td>{t.requesterName}</td>}
-                <td>{t.assigneeName ?? t.groupName ?? <span className="muted">Unassigned</span>}</td>
-                <td className="when">{formatDate(t.createdAt)}</td>
-                {isStaff(user) && (
-                  <td className="when">
-                    {t.sla ? (
-                      <span className={`sla-due ${t.sla.state}`} title={SLA_LABEL[t.sla.state]}>
-                        {t.sla.state === 'met' ? 'Met' : formatDate(t.sla.dueAt)}
-                      </span>
-                    ) : (
-                      <span className="muted">None</span>
-                    )}
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ListTable list={type === 'incident' ? 'incidents' : type === 'service_request' ? 'requests' : 'tickets'} columns={ticketColumns(user)} rows={data.items} rowKey={(t) => t.id} me={user} />
       )}
 
       {data && pages > 1 && (
@@ -227,4 +179,52 @@ function related(user: User, type?: TicketType): RelatedLink[] {
   if (type === 'incident' && can(user, 'categories', 'write')) links.push({ to: '/categories', label: 'Categories' })
   if (can(user, 'knowledge', 'read')) links.push({ to: '/kb', label: 'Knowledge base' })
   return links
+}
+
+/** Every column a ticket list can show; requester and SLA columns are the desk's. */
+function ticketColumns(user: User): Column<TicketListItem>[] {
+  const staff = isStaff(user)
+  return [
+    { key: 'number', label: 'Number', className: 'num', render: (t) => <Link to={`/tickets/${t.number}`}>{t.number}</Link> },
+    {
+      key: 'title',
+      label: 'Title',
+      render: (t) => (
+        <>
+          {t.title}
+          <span className="meta">
+            <span>{TYPE_LABEL[t.type]}</span>
+            {t.categoryName && <span>{t.categoryName}</span>}
+          </span>
+        </>
+      ),
+    },
+    { key: 'type', label: 'Type', render: (t) => TYPE_LABEL[t.type], default: false },
+    { key: 'category', label: 'Category', render: (t) => t.categoryName ?? <span className="muted">Not set</span>, default: false },
+    { key: 'priority', label: 'Priority', render: (t) => <span className={`prio ${t.priority}`}>{t.priority}</span> },
+    { key: 'status', label: 'Status', render: (t) => <span className={`state ${t.status}`}>{STATUS_LABEL[t.status]}</span> },
+    ...(staff ? [{ key: 'requester', label: 'Requester', render: (t: TicketListItem) => t.requesterName }] : []),
+    { key: 'group', label: 'Assignment group', render: (t) => t.groupName ?? <span className="muted">None</span>, default: false },
+    { key: 'assignee', label: 'Assigned to', render: (t) => t.assigneeName ?? t.groupName ?? <span className="muted">Unassigned</span> },
+    { key: 'opened', label: 'Opened', className: 'when', render: (t) => formatDate(t.createdAt) },
+    { key: 'updated', label: 'Updated', className: 'when', render: (t) => formatDate(t.updatedAt), default: false },
+    ...(staff
+      ? [
+          {
+            key: 'sla',
+            label: 'Resolve by',
+            className: 'when',
+            render: (t: TicketListItem) =>
+              t.sla ? (
+                <span className={`sla-due ${t.sla.state}`} title={SLA_LABEL[t.sla.state]}>
+                  {t.sla.state === 'met' ? 'Met' : formatDate(t.sla.dueAt)}
+                </span>
+              ) : (
+                <span className="muted">None</span>
+              ),
+          },
+          { key: 'slaState', label: 'SLA stage', render: (t: TicketListItem) => (t.sla ? SLA_LABEL[t.sla.state] : <span className="muted">None</span>), default: false },
+        ]
+      : []),
+  ]
 }

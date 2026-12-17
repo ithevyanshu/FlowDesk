@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { api, ApiError, AVAILABILITY_LABEL, can, isStaffRoles, ROLE_LABEL, ROLES, type Group, type User } from '../api'
+import { api, ApiError, AVAILABILITY_LABEL, can, isStaffRoles, ROLE_LABEL, ROLE_NOTE, ROLES, type Group, type User } from '../api'
 import { Notice, RecordHeader } from '../Record'
 import type { Person } from './UsersList'
 
@@ -149,7 +149,10 @@ export default function UserForm({ me }: { me: User }) {
                   defaultChecked={person ? person.roles.includes(r) : r === 'requester'}
                   disabled={!writable || self}
                 />
-                {ROLE_LABEL[r]}
+                <span>
+                  {ROLE_LABEL[r]}
+                  <span className="hint"> {ROLE_NOTE[r]}</span>
+                </span>
               </label>
             ))}
           </fieldset>

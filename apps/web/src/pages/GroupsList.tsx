@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, can, type Category, type Group, type User } from '../api'
+import { ListTable, type Column } from '../ListTable'
 import { RecordHeader } from '../Record'
 
 /** Assignment groups: a list only. Each row opens the group, where its members are managed. */
@@ -20,13 +21,54 @@ export default function GroupsList({ me }: { me: User }) {
   const needle = q.trim().toLowerCase()
   const shown = (groups ?? []).filter((g) => !needle || g.name.toLowerCase().includes(needle))
 
+  const activeOf = (g: Group) => g.members.filter((m) => m.active)
+  const columns: Column<Group>[] = [
+    {
+      key: 'name',
+      label: 'Group',
+      render: (g) => (
+        <>
+          <Link to={`/groups/${g.id}`}>{g.name}</Link>
+          {g.description && <span className="meta">{g.description}</span>}
+        </>
+      ),
+    },
+    { key: 'manager', label: 'Manager', render: (g) => (g.manager ? <Link to={`/users/${g.manager.id}`}>{g.manager.name}</Link> : <span className="muted">None</span>) },
+    { key: 'members', label: 'Members', render: (g) => activeOf(g).length || <span className="warn">None</span> },
+    {
+      key: 'available',
+      label: 'Available now',
+      render: (g) => {
+        const active = activeOf(g)
+        const free = active.filter((m) => (m.availability ?? 'available') === 'available').length
+        return active.length ? (
+          <span className="avail-count">
+            <span className={`avail-dot ${free ? 'available' : 'offline'}`} aria-hidden="true" />
+            {free} of {active.length}
+          </span>
+        ) : (
+          <span className="muted">–</span>
+        )
+      },
+    },
+    {
+      key: 'categories',
+      label: 'Categories routed here',
+      render: (g) => {
+        const routed = categories.filter((c) => c.defaultGroupId === g.id)
+        return routed.length ? routed.map((c) => c.name).join(', ') : <span className="muted">None</span>
+      },
+    },
+    { key: 'email', label: 'Team email', render: (g) => g.email ?? <span className="muted">None</span>, default: false },
+  ]
+
   return (
     <section>
       <RecordHeader
         title="Groups"
         meta={groups ? `${groups.length} ${groups.length === 1 ? 'group' : 'groups'}` : undefined}
         actions={
-          can(me, 'groups', 'write') && (
+          can(me, 'groups', 'create') && (
             <Link className="button" to="/groups/new">
               New group
             </Link>
@@ -46,45 +88,7 @@ export default function GroupsList({ me }: { me: User }) {
       ) : shown.length === 0 ? (
         <p className="empty">No groups match.</p>
       ) : (
-        <table className="tickets">
-          <thead>
-            <tr>
-              <th>Group</th>
-              <th>Manager</th>
-              <th>Members</th>
-              <th>Available now</th>
-              <th>Categories routed here</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((g) => {
-              const active = g.members.filter((m) => m.active)
-              const free = active.filter((m) => (m.availability ?? 'available') === 'available').length
-              const routed = categories.filter((c) => c.defaultGroupId === g.id)
-              return (
-                <tr key={g.id}>
-                  <td>
-                    <Link to={`/groups/${g.id}`}>{g.name}</Link>
-                    {g.description && <span className="meta">{g.description}</span>}
-                  </td>
-                  <td>{g.manager ? <Link to={`/users/${g.manager.id}`}>{g.manager.name}</Link> : <span className="muted">None</span>}</td>
-                  <td>{active.length || <span className="warn">None</span>}</td>
-                  <td>
-                    {active.length ? (
-                      <span className="avail-count">
-                        <span className={`avail-dot ${free ? 'available' : 'offline'}`} aria-hidden="true" />
-                        {free} of {active.length}
-                      </span>
-                    ) : (
-                      <span className="muted">–</span>
-                    )}
-                  </td>
-                  <td>{routed.length ? routed.map((c) => c.name).join(', ') : <span className="muted">None</span>}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+        <ListTable list="groups" columns={columns} rows={shown} rowKey={(g) => g.id} me={me} />
       )}
     </section>
   )

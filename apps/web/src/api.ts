@@ -1,6 +1,21 @@
-export type Role = 'requester' | 'agent' | 'approver' | 'manager' | 'admin'
-export const ROLES: Role[] = ['requester', 'agent', 'approver', 'manager', 'admin']
-export const ROLE_LABEL: Record<Role, string> = { requester: 'Requester', agent: 'Agent', approver: 'Approver', manager: 'Manager', admin: 'Admin' }
+export type Role = 'requester' | 'agent' | 'approver' | 'manager' | 'admin' | 'list_editor'
+export const ROLES: Role[] = ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor']
+export const ROLE_LABEL: Record<Role, string> = {
+  requester: 'Requester',
+  agent: 'Agent',
+  approver: 'Approver',
+  manager: 'Manager',
+  admin: 'Admin',
+  list_editor: 'List editor',
+}
+export const ROLE_NOTE: Record<Role, string> = {
+  requester: 'Raises and follows their own tickets',
+  agent: 'Works tickets in their groups',
+  approver: 'Decides catalog requests',
+  manager: 'Gets SLA escalations',
+  admin: 'Manages people and setup',
+  list_editor: 'Chooses the columns everyone sees on lists',
+}
 
 export interface User {
   id: string
@@ -11,8 +26,8 @@ export interface User {
   /** An admin chose the password: the app asks for a new one before anything else. */
   passwordChangeRequired?: boolean
   availability?: Availability
-  /** How far this person's roles reach into each table (from /me). */
-  access?: Partial<Record<AccessTable, AccessLevel>>
+  /** What this person's roles let them do with each table, by the access rules (from /me). */
+  access?: Partial<Record<AccessTable, Record<AclOperation, boolean>>>
 }
 
 export type Availability = 'available' | 'busy' | 'away' | 'offline'
@@ -24,9 +39,8 @@ export const AVAILABILITY_NOTE: Record<Availability, string> = {
   offline: 'Not working today',
 }
 
-export type AccessTable = 'incidents' | 'requests' | 'users' | 'groups' | 'categories' | 'catalog' | 'knowledge' | 'reports'
-export type AccessLevel = 'none' | 'read' | 'write'
-export const ACCESS_TABLES: AccessTable[] = ['incidents', 'requests', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports']
+export type AccessTable = 'incidents' | 'requests' | 'users' | 'groups' | 'categories' | 'catalog' | 'knowledge' | 'reports' | 'slas'
+export const ACCESS_TABLES: AccessTable[] = ['incidents', 'requests', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas']
 export const ACCESS_TABLE_LABEL: Record<AccessTable, string> = {
   incidents: 'Incidents',
   requests: 'Service requests',
@@ -36,10 +50,49 @@ export const ACCESS_TABLE_LABEL: Record<AccessTable, string> = {
   catalog: 'Service catalog',
   knowledge: 'Knowledge base',
   reports: 'Reports and dashboard',
+  slas: 'SLAs',
 }
-const RANK: Record<AccessLevel, number> = { none: 0, read: 1, write: 2 }
-/** Whether the user's roles reach this far into a table. The API checks the same rules. */
-export const can = (user: User, table: AccessTable, need: 'read' | 'write') => RANK[user.access?.[table] ?? 'none'] >= RANK[need]
+/**
+ * Whether some access rule lets this person do this with the table. For tickets a rule may hold
+ * for some records only (their own, their groups'): the API decides per record.
+ */
+export const can = (user: User, table: AccessTable, operation: AclOperation) => !!user.access?.[table]?.[operation]
+
+export type AclOperation = 'read' | 'create' | 'write'
+export const ACL_OPERATIONS: AclOperation[] = ['read', 'create', 'write']
+export const OPERATION_LABEL: Record<AclOperation, string> = { read: 'Read', create: 'Create', write: 'Write' }
+export type AclCondition = 'all' | 'requested_by_me' | 'my_groups' | 'assigned_to_me' | 'awaiting_my_approval'
+export const ACL_CONDITIONS: AclCondition[] = ['all', 'requested_by_me', 'my_groups', 'assigned_to_me', 'awaiting_my_approval']
+export const CONDITION_LABEL: Record<AclCondition, string> = {
+  all: 'Every record',
+  requested_by_me: 'Raised by or for them',
+  my_groups: 'Assigned to one of their groups',
+  assigned_to_me: 'Assigned to them',
+  awaiting_my_approval: 'In their approval chain',
+}
+export interface AclRule {
+  id: string
+  table: AccessTable
+  operation: AclOperation
+  field: string | null
+  roles: Role[]
+  condition: AclCondition
+  description: string
+  active: boolean
+  locked: boolean
+  createdAt: string
+  updatedAt: string
+}
+export interface AclFieldInfo {
+  field: string
+  label: string
+  operations: AclOperation[]
+}
+export interface AclRuleList {
+  rules: AclRule[]
+  fields: Partial<Record<AccessTable, AclFieldInfo[]>>
+  ticketTables: AccessTable[]
+}
 
 export class ApiError extends Error {
   readonly status: number
@@ -98,7 +151,10 @@ export interface TicketListItem {
 
 export type SlaState = 'on_track' | 'at_risk' | 'breached' | 'paused' | 'met'
 export interface Sla {
+  id: string
   kind: 'response' | 'resolution'
+  definition: { id: string; name: string }
+  breachedAt: string | null
   state: SlaState
   targetMinutes: number
   /** Counted in working hours (Mon–Fri 9–18 IST) rather than around the clock. */
@@ -110,6 +166,47 @@ export interface Sla {
   /** Working minutes to go; negative once overdue, null once stopped. */
   minutesLeft: number | null
 }
+export const SLA_STATES: SlaState[] = ['on_track', 'at_risk', 'breached', 'paused', 'met']
+export const SLA_KIND_LABEL: Record<Sla['kind'], string> = { response: 'First response', resolution: 'Resolution' }
+
+/** The targets for a priority and ticket type. Tickets keep the targets they started with. */
+export interface SlaDefinition {
+  id: string
+  name: string
+  description: string
+  /** Null: both incidents and service requests. */
+  ticketType: TicketType | null
+  priority: Priority
+  responseMinutes: number
+  resolutionMinutes: number
+  /** Null: around the clock. */
+  calendarId: string | null
+  calendarName: string | null
+  warnAtPercent: number
+  active: boolean
+  createdAt: string
+  updatedAt: string
+  /** Clocks still running on it (list only). */
+  running?: number
+}
+
+/** One clock on one ticket, for the list of every ticket's SLAs. */
+export interface TicketSla {
+  id: string
+  kind: Sla['kind']
+  definition: { id: string; name: string }
+  ticket: { id: string; number: string; title: string; type: TicketType; priority: Priority; status: TicketStatus }
+  targetMinutes: number
+  businessHours: boolean
+  startedAt: string
+  dueAt: string
+  pausedAt: string | null
+  stoppedAt: string | null
+  breachedAt: string | null
+  state: SlaState
+  minutesLeft: number | null
+}
+
 export const SLA_LABEL: Record<SlaState, string> = {
   on_track: 'On track',
   at_risk: 'At risk',
@@ -162,6 +259,10 @@ export interface Ticket {
   catalogItem: (Ref & { formFields: CatalogField[] }) | null
   allowedTransitions: { to: TicketStatus; requires?: NoteKind }[]
   canEdit: boolean
+  /** Which fields the access rules let this person change now. */
+  editable: Record<'priority' | 'category' | 'group' | 'assignee', boolean>
+  canComment: boolean
+  canAddWorkNote: boolean
   slas: Sla[]
 }
 

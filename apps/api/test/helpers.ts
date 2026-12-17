@@ -76,3 +76,5 @@ export async function deliverEmails(app: INestApplication<App>) {
   }
   throw new Error('The email queue did not drain');
 }
+
+export type TestUser = Awaited<ReturnType<typeof createUser>>;

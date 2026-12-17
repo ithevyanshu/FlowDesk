@@ -90,7 +90,7 @@ export class CommentsService {
   /** The ticket's conversation, oldest first; work notes only for staff. */
   async list(user: User, ref: string) {
     const ticket = await this.ticketFor(user, ref);
-    const seesNotes = await this.authorizationService.can(TicketPolicy, 'readWorkNotes', user);
+    const seesNotes = await this.authorizationService.can(TicketPolicy, 'readWorkNotes', user, ticket);
     const rows = await this.db
       .select({
         id: ticketComments.id,
@@ -126,7 +126,7 @@ export class CommentsService {
       .where(and(eq(attachments.id, attachmentId), eq(attachments.ticketId, ticket.id)));
     if (!row) throw new NotFoundException('Attachment not found');
     // A file on a work note doesn't exist, as far as a requester can tell.
-    if (row.internal && !(await this.authorizationService.can(TicketPolicy, 'readWorkNotes', user))) {
+    if (row.internal && !(await this.authorizationService.can(TicketPolicy, 'readWorkNotes', user, ticket))) {
       throw new NotFoundException('Attachment not found');
     }
     return {
@@ -139,9 +139,7 @@ export class CommentsService {
   /** The visible ticket row, or 404 (TicketsService decides visibility). */
   private async ticketFor(user: User, ref: string) {
     const { id } = await this.ticketsService.findOne(user, ref);
-    const ticket = await this.db.query.tickets.findFirst({ where: eq(tickets.id, id) });
-    if (!ticket) throw new NotFoundException('Ticket not found');
-    return ticket;
+    return this.ticketsService.row(id);
   }
 
   /** Deletes stored uploads whose note was refused. */

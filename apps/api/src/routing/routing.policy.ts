@@ -16,7 +16,17 @@ export class RoutingPolicy {
     return this.access.can(user, 'groups', 'write');
   }
 
-  /** Add categories and set which group each goes to. */
+  /** Add groups. */
+  createGroups(user: User | null) {
+    return this.access.can(user, 'groups', 'create');
+  }
+
+  /** Add categories. */
+  createCategories(user: User | null) {
+    return this.access.can(user, 'categories', 'create');
+  }
+
+  /** Change categories and which group each goes to. */
   manageCategories(user: User | null) {
     return this.access.can(user, 'categories', 'write');
   }

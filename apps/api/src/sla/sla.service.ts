@@ -26,7 +26,8 @@ type SlaRow = typeof ticketSlas.$inferSelect;
 export const AUTO_CLOSE_DAYS = 3;
 const CALENDAR_TTL = 60_000;
 
-export type SlaState = 'on_track' | 'at_risk' | 'breached' | 'paused' | 'met';
+export const SLA_STATES = ['on_track', 'at_risk', 'breached', 'paused', 'met'] as const;
+export type SlaState = (typeof SLA_STATES)[number];
 
 /** A clock's state at `now`, from its timestamps alone. */
 export function slaState(row: Pick<SlaRow, 'dueAt' | 'warnAt' | 'pausedAt' | 'stoppedAt' | 'breachedAt'>, now = new Date()): SlaState {
@@ -139,10 +140,18 @@ export class SlaService {
 
   /** The ticket's clocks with their state and working minutes left. */
   async forTicket(ticketId: string, now = new Date()) {
-    const rows = await this.db.select().from(ticketSlas).where(eq(ticketSlas.ticketId, ticketId)).orderBy(asc(ticketSlas.kind));
+    const rows = await this.db
+      .select({ row: ticketSlas, definition: { id: slaPolicies.id, name: slaPolicies.name } })
+      .from(ticketSlas)
+      .innerJoin(slaPolicies, eq(slaPolicies.id, ticketSlas.policyId))
+      .where(eq(ticketSlas.ticketId, ticketId))
+      .orderBy(asc(ticketSlas.kind));
     return Promise.all(
-      rows.map(async (row) => ({
+      rows.map(async ({ row, definition }) => ({
+        id: row.id,
         kind: row.kind,
+        definition,
+        breachedAt: row.breachedAt,
         targetMinutes: row.targetMinutes,
         businessHours: !!row.calendarId,
         startedAt: row.startedAt,
@@ -279,7 +288,8 @@ export class SlaService {
     return rows.find((p) => p.ticketType === type) ?? rows[0];
   }
 
-  private async calendar(id: string | null): Promise<Calendar | null> {
+  /** A business calendar with its holidays, cached for a minute. */
+  async calendar(id: string | null): Promise<Calendar | null> {
     if (!id) return null;
     const cached = this.calendars.get(id);
     if (cached && Date.now() - cached.loadedAt < CALENDAR_TTL) return cached.calendar;

@@ -36,7 +36,7 @@ describe('user import', () => {
       { line: 2, email: 'nobody@x.io', message: 'Name is missing' },
       { line: 3, email: 'not-an-email', message: 'Email is not valid' },
       { line: 5, email: 'DUP@x.io', message: 'Same email as line 4' },
-      { line: 6, email: 'boss@x.io', message: 'Unknown role owner: use requester, agent, approver, manager, admin' },
+      { line: 6, email: 'boss@x.io', message: 'Unknown role owner: use requester, agent, approver, manager, admin, list_editor' },
       { line: 7, email: 'lost@x.io', message: 'No group called Moon Base' },
       { line: 8, email: 'req@x.io', message: 'Only agents, managers and admins join a group' },
     ]);

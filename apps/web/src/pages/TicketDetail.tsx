@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { recordVisit } from '../nav/navStore'
+import { ListTable } from '../ListTable'
+import { ticketSlaColumns } from '../sla'
 import {
   api,
+  can,
   ApiError,
   ATTACHMENT_ACCEPT,
   formatDate,
-  formatMinutes,
   formatSize,
   isStaff,
   isStaffRoles,
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS,
   PRIORITY_LABEL,
-  SLA_LABEL,
   STATUS_LABEL,
   TYPE_LABEL,
   type Activity,
@@ -23,7 +24,6 @@ import {
   type Group,
   type NoteKind,
   type Priority,
-  type Sla,
   type Ticket,
   type TicketStatus,
   type User,
@@ -136,12 +136,11 @@ export default function TicketDetail({ user }: { user: User }) {
           {LOCKED.includes(ticket.status) ? (
             <p className="muted">This ticket is {STATUS_LABEL[ticket.status].toLowerCase()}, so nothing more can be added.</p>
           ) : (
-            <Composer ticket={ticket} staff={isStaff(user)} onSent={reload} />
+            (ticket.canComment || ticket.canAddWorkNote) && <Composer ticket={ticket} staff={isStaff(user)} onSent={reload} />
           )}
         </article>
 
         <aside>
-          {ticket.slas.length > 0 && <SlaPanel slas={ticket.slas} />}
           {ticket.canEdit ? (
             <EditPanel key={ticket.updatedAt} ticket={ticket} onChanged={reload} />
           ) : (
@@ -162,6 +161,17 @@ export default function TicketDetail({ user }: { user: User }) {
           </dl>
         </aside>
       </div>
+
+      {ticket.slas.length > 0 && (
+        <section className="related-list" aria-labelledby="ticket-slas-title">
+          <div className="related-list-head">
+            <h2 id="ticket-slas-title">SLAs</h2>
+            {can(user, 'slas', 'read') && <Link to="/ticket-slas">All ticket SLAs</Link>}
+          </div>
+          <ListTable list="ticket-slas-related" columns={ticketSlaColumns(false)} rows={ticket.slas} rowKey={(s) => s.id} me={user} />
+          {ticket.slas.some((s) => s.businessHours) && <p className="muted small">Working hours: Mon–Fri 9:00–18:00 IST.</p>}
+        </section>
+      )}
     </section>
   )
 }
@@ -266,11 +276,13 @@ function EditPanel({ ticket, onChanged }: { ticket: Ticket; onChanged: () => voi
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const value = (k: string) => String(form.get(k) ?? '') || undefined
+    // Only the fields the access rules let this person change.
+    const can = ticket.editable
     const body: Record<string, unknown> = {
-      priority: value('priority'),
-      categoryId: value('categoryId'),
-      assignedGroupId: value('assignedGroupId'),
-      assigneeId: value('assigneeId') ?? null,
+      ...(can.priority && { priority: value('priority') }),
+      ...(can.category && { categoryId: value('categoryId') }),
+      ...(can.group && { assignedGroupId: value('assignedGroupId') }),
+      ...(can.assignee && { assigneeId: value('assigneeId') ?? null }),
     }
     setBusy(true)
     setError('')
@@ -288,7 +300,7 @@ function EditPanel({ ticket, onChanged }: { ticket: Ticket; onChanged: () => voi
     <form className="edit" onSubmit={save}>
       <label>
         Priority
-        <select name="priority" defaultValue={ticket.priority}>
+        <select name="priority" defaultValue={ticket.priority} disabled={!ticket.editable.priority}>
           {(Object.keys(PRIORITY_LABEL) as Priority[]).map((p) => (
             <option key={p} value={p}>
               {PRIORITY_LABEL[p]}
@@ -299,7 +311,7 @@ function EditPanel({ ticket, onChanged }: { ticket: Ticket; onChanged: () => voi
       <label>
         Category
         {/* Keyed on the options: a default set before they load would select the first one. */}
-        <select name="categoryId" key={categories.length} defaultValue={ticket.category?.id ?? ''}>
+        <select name="categoryId" key={categories.length} defaultValue={ticket.category?.id ?? ''} disabled={!ticket.editable.category}>
           {!ticket.category && <option value="">Not set</option>}
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
@@ -310,7 +322,7 @@ function EditPanel({ ticket, onChanged }: { ticket: Ticket; onChanged: () => voi
       </label>
       <label>
         Assignment group
-        <select name="assignedGroupId" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+        <select name="assignedGroupId" value={groupId} onChange={(e) => setGroupId(e.target.value)} disabled={!ticket.editable.group}>
           {!ticket.group && <option value="">Not assigned</option>}
           {groups.map((g) => (
             <option key={g.id} value={g.id}>
@@ -321,7 +333,9 @@ function EditPanel({ ticket, onChanged }: { ticket: Ticket; onChanged: () => voi
       </label>
       <label>
         Assigned to
-        <select name="assigneeId" key={`${groupId}:${people.map((p) => p.id).join()}`} defaultValue={people.some((p) => p.id === ticket.assignee?.id) ? ticket.assignee!.id : ''}>
+        <select name="assigneeId" key={`${groupId}:${people.map((p) => p.id).join()}`} defaultValue={people.some((p) => p.id === ticket.assignee?.id) ? ticket.assignee!.id : ''}
+          disabled={!ticket.editable.assignee}
+        >
           <option value="">{groupId ? 'Nobody yet (group queue)' : 'Nobody yet'}</option>
           {people.map((a) => (
             <option key={a.id} value={a.id}>
@@ -380,39 +394,6 @@ function Fact({ label, value }: { label: string; value?: string | null }) {
       <dd>{value ?? <span className="muted">—</span>}</dd>
     </div>
   )
-}
-
-const CLOCK_LABEL: Record<Sla['kind'], string> = { response: 'First response', resolution: 'Resolution' }
-
-/** Where each SLA clock stands: what's left, or how it ended. */
-function SlaPanel({ slas }: { slas: Sla[] }) {
-  return (
-    <section className="sla" aria-labelledby="sla-title">
-      <h2 id="sla-title">Service level</h2>
-      <ul>
-        {slas.map((s) => (
-          <li key={s.kind} className={s.state}>
-            <span className="sla-kind">{CLOCK_LABEL[s.kind]}</span>
-            <span className="sla-state">{SLA_LABEL[s.state]}</span>
-            <span className="sla-detail">{slaDetail(s)}</span>
-          </li>
-        ))}
-      </ul>
-      {slas.some((s) => s.businessHours) && <p className="muted small">Counted in working hours, Mon–Fri 9:00–18:00 IST.</p>}
-    </section>
-  )
-}
-
-function slaDetail(s: Sla) {
-  const target = formatMinutes(s.targetMinutes)
-  if (s.stoppedAt) {
-    const late = new Date(s.stoppedAt) > new Date(s.dueAt)
-    return `${late ? 'Missed' : 'Within'} the ${target} target`
-  }
-  const left = s.minutesLeft ?? 0
-  if (left < 0) return `Overdue by ${formatMinutes(left)} (was due ${formatDate(s.dueAt)})`
-  if (s.pausedAt) return `${formatMinutes(left)} left when work resumes`
-  return `${formatMinutes(left)} left, due ${formatDate(s.dueAt)}`
 }
 
 const STOPS: TicketStatus[] = ['new', 'assigned', 'in_progress', 'resolved', 'closed']
@@ -486,7 +467,7 @@ function Feed({ ticket, activity, comments }: { ticket: Ticket; activity: Activi
 
 /** Writes a reply (or, for staff, a work note) with up to five files. */
 function Composer({ ticket, staff, onSent }: { ticket: Ticket; staff: boolean; onSent: () => void }) {
-  const [internal, setInternal] = useState(false)
+  const [internal, setInternal] = useState(!ticket.canComment)
   const [files, setFiles] = useState<File[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -533,7 +514,7 @@ function Composer({ ticket, staff, onSent }: { ticket: Ticket; staff: boolean; o
 
   return (
     <form className={internal ? 'composer internal' : 'composer'} onSubmit={send}>
-      {staff && (
+      {ticket.canComment && ticket.canAddWorkNote && (
         <div className="tabs" role="tablist" aria-label="Who sees this">
           <button type="button" role="tab" aria-selected={!internal} className={internal ? 'tab' : 'tab active'} onClick={() => setInternal(false)}>
             Reply to requester

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { api, formatDate, isStaff, KB_STATUS_LABEL, type Category, type KbArticleSummary, type KbStatus, type User } from '../api'
+import { api, can, formatDate, isStaff, KB_STATUS_LABEL, type Category, type KbArticleSummary, type KbStatus, type User } from '../api'
 import { useArticles } from '../useArticles'
 
 /** Browse and search the knowledge base. */
@@ -28,7 +28,7 @@ export default function Knowledge({ user }: { user: User }) {
     <section className="kb">
       <div className="toolbar">
         <h1>Knowledge base</h1>
-        {staff && (
+        {can(user, 'knowledge', 'create') && (
           <Link to="/kb/new" className="button">
             New article
           </Link>

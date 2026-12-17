@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuthorizationService } from '@nestjs/authorization';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../database/db.js';
 import {
@@ -14,7 +14,6 @@ import {
   ticketNumberSeq,
   tickets,
   ticketSlas,
-  TICKET_TYPES,
   users,
   type TicketStatus,
   type TicketType,
@@ -26,7 +25,7 @@ import { SlaService, slaState } from '../sla/sla.service.js';
 import { isStaff, type User } from '../users/user.js';
 import { ACTIVE_STATUSES, slaFlagged } from '../sla/sla-flags.js';
 import { AccessService } from '../access/access.service.js';
-import { tableFor, TicketPolicy } from './ticket.policy.js';
+import { TICKET_FIELDS, tableFor, TicketPolicy, type TicketField } from './ticket.policy.js';
 import type { CreateTicketDto, ListTicketsQuery, TransitionDto, UpdateTicketDto } from './tickets.schemas.js';
 import { availableTransitions, checkTransition, TRANSITIONS } from './workflow.js';
 
@@ -66,7 +65,7 @@ export class TicketsService {
     await this.authorizationService.authorize(TicketPolicy, 'create', user, input.type);
     const requesterId = input.requesterId ?? user.id;
     if (requesterId !== user.id) {
-      await this.authorizationService.authorize(TicketPolicy, 'createOnBehalf', user);
+      await this.authorizationService.authorize(TicketPolicy, 'createOnBehalf', user, input.type);
       const target = await this.db.query.users.findFirst({ where: eq(users.id, requesterId) });
       if (!target?.active) throw new BadRequestException('Requester not found');
     }
@@ -116,6 +115,8 @@ export class TicketsService {
           categoryId,
           catalogItemId: input.catalogItemId,
           formData: input.formData,
+          // The same instant the SLA clocks start from, so targets count from when the ticket was raised.
+          createdAt: now,
           ...(waiting && { status: 'pending_approval' as const }),
           ...(group && { assignedGroupId: group.id, status: 'assigned' as const }),
         })
@@ -151,27 +152,12 @@ export class TicketsService {
 
   async findAll(user: User, query: ListTicketsQuery) {
     const filters: SQL[] = [];
-    if (!(await this.authorizationService.can(TicketPolicy, 'viewAll', user))) {
-      // Filter in the query: the policy's `view` rule, expressed in SQL.
-      filters.push(
-        or(
-          eq(tickets.requesterId, user.id),
-          eq(tickets.createdById, user.id),
-          exists(
-            this.db
-              .select({ one: sql`1` })
-              .from(approvals)
-              .where(and(eq(approvals.ticketId, tickets.id), eq(approvals.approverId, user.id))),
-          ),
-        )!,
-      );
-    }
+    // The access rules' read conditions, expressed in SQL: incidents and requests are separate tables.
+    if (query.type && !this.access.can(user, tableFor(query.type), 'read')) throw new ForbiddenException();
+    const readable = await this.access.ticketReadFilter(user, query.type);
+    filters.push(readable ?? sql`false`);
     if (query.status?.length) filters.push(inArray(tickets.status, query.status));
     if (query.priority?.length) filters.push(inArray(tickets.priority, query.priority));
-    // Only the types this user's roles can read: incidents and requests are separate tables.
-    const readable = TICKET_TYPES.filter((t) => this.access.can(user, tableFor(t), 'read'));
-    if (query.type && !readable.includes(query.type)) throw new ForbiddenException();
-    filters.push(inArray(tickets.type, query.type ? [query.type] : readable));
     if (query.from) filters.push(gte(tickets.createdAt, query.from));
     if (query.to) filters.push(lt(tickets.createdAt, query.to));
     if (query.sla) filters.push(inArray(tickets.status, [...ACTIVE_STATUSES]), slaFlagged(this.db, query.sla));
@@ -266,12 +252,19 @@ export class TicketsService {
       throw new NotFoundException('Ticket not found');
     }
     const { ticket, ...related } = row;
+    const facts = { ...ticket, approverIds };
+    const editable = Object.fromEntries(
+      await Promise.all(TICKET_FIELDS.map(async (f) => [f, await this.authorizationService.can(TicketPolicy, 'updateField', user, facts, f)] as const)),
+    ) as Record<TicketField, boolean>;
     const { requesterId: _r, createdById: _c, assigneeId: _a, assignedGroupId: _g, categoryId: _cat, catalogItemId: _ci, ...fields } = ticket;
     return {
       ...fields,
       ...related,
-      allowedTransitions: availableTransitions(user, ticket),
-      canEdit: await this.authorizationService.can(TicketPolicy, 'update', user, ticket),
+      allowedTransitions: (await this.authorizationService.can(TicketPolicy, 'transition', user, facts)) ? availableTransitions(user, ticket) : [],
+      canEdit: Object.values(editable).some(Boolean),
+      editable,
+      canComment: await this.authorizationService.can(TicketPolicy, 'comment', user, facts),
+      canAddWorkNote: await this.authorizationService.can(TicketPolicy, 'addWorkNote', user, facts),
       slas: await this.slaService.forTicket(ticket.id),
     };
   }
@@ -280,6 +273,7 @@ export class TicketsService {
   async transition(user: User, ref: string, { to, note }: TransitionDto) {
     const before = await this.findOne(user, ref);
     const ticket = await this.row(before.id);
+    await this.authorizationService.authorize(TicketPolicy, 'transition', user, ticket);
     const check = checkTransition(user, ticket, to, note);
     if (!check.ok) {
       if (check.reason === 'forbidden') throw new ForbiddenException('You cannot make this change');
@@ -338,7 +332,16 @@ export class TicketsService {
   async update(user: User, ref: string, input: UpdateTicketDto) {
     const before = await this.findOne(user, ref);
     const ticket = await this.row(before.id);
-    await this.authorizationService.authorize(TicketPolicy, 'update', user, ticket);
+    // Each field the request changes needs its own say-so: priority, category, group, assignee.
+    const asked: [TicketField, boolean][] = [
+      ['priority', !!input.priority && input.priority !== ticket.priority],
+      ['category', !!input.categoryId && input.categoryId !== ticket.categoryId],
+      ['group', !!input.assignedGroupId && input.assignedGroupId !== ticket.assignedGroupId],
+      ['assignee', input.assigneeId !== undefined && input.assigneeId !== ticket.assigneeId],
+    ];
+    const changing = asked.filter(([, changed]) => changed).map(([field]) => field);
+    if (!changing.length) await this.authorizationService.authorize(TicketPolicy, 'update', user, ticket);
+    for (const field of changing) await this.authorizationService.authorize(TicketPolicy, 'updateField', user, ticket, field);
 
     const set: Partial<TicketRow> = {};
     const changes: Changes = {};
@@ -453,10 +456,12 @@ export class TicketsService {
       .orderBy(asc(auditLog.createdAt), asc(auditLog.id));
   }
 
-  private async row(id: string) {
+  /** The ticket row with its approval chain: what the access rules' conditions look at. */
+  async row(id: string) {
     const ticket = await this.db.query.tickets.findFirst({ where: eq(tickets.id, id) });
     if (!ticket) throw new NotFoundException('Ticket not found');
-    return ticket;
+    const approverIds = (await this.db.select({ id: approvals.approverId }).from(approvals).where(eq(approvals.ticketId, id))).map((a) => a.id);
+    return { ...ticket, approverIds };
   }
 
   private audit(tx: Pick<Db, 'insert'>, ticketId: string, actorId: string | null, action: string, changes?: Changes) {

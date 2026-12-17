@@ -55,6 +55,7 @@ async function seedWith(db: ReturnType<typeof drizzle<typeof schema>>) {
     const existing = await db.query.slaPolicies.findFirst({ where: eq(slaPolicies.priority, sla.priority) });
     if (!existing) {
       await db.insert(slaPolicies).values({
+        name: `${sla.priority} tickets`,
         priority: sla.priority,
         responseMinutes: sla.response,
         resolutionMinutes: sla.resolution,

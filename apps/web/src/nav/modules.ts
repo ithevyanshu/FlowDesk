@@ -13,6 +13,8 @@ import {
   AlertTriangle,
   LayoutGrid,
   ShieldCheck,
+  Timer,
+  Hourglass,
   Tags,
   UserCheck,
   Users,
@@ -47,15 +49,15 @@ export function modulesFor(user: User): ModuleGroup[] {
           { path: '/tickets?group=mine', label: "My groups' queue", icon: UsersRound },
           { path: '/tickets?group=mine&assignee=none', label: 'Unassigned in my groups', icon: FolderKanban },
           { path: '/tickets?status=', label: 'All tickets', icon: ListChecks },
-          ...(can(user, 'incidents', 'write') ? [{ path: '/incidents/new', label: 'New incident', icon: PlusCircle }] : []),
-          ...(can(user, 'requests', 'write') ? [{ path: '/requests/new', label: 'New request', icon: FilePlus }] : []),
+          ...(can(user, 'incidents', 'create') ? [{ path: '/incidents/new', label: 'New incident', icon: PlusCircle }] : []),
+          ...(can(user, 'requests', 'create') ? [{ path: '/requests/new', label: 'New request', icon: FilePlus }] : []),
           { path: '/portal', label: 'Self-service portal', icon: LayoutGrid },
         ]
       : [
           { path: '/', label: 'Home', icon: Home },
           { path: '/tickets?requester=me', label: 'My tickets', icon: Inbox },
-          ...(can(user, 'incidents', 'write') ? [{ path: '/incidents/new', label: 'Report an incident', icon: PlusCircle }] : []),
-          ...(can(user, 'requests', 'write') ? [{ path: '/requests/new', label: 'Request something', icon: FilePlus }] : []),
+          ...(can(user, 'incidents', 'create') ? [{ path: '/incidents/new', label: 'Report an incident', icon: PlusCircle }] : []),
+          ...(can(user, 'requests', 'create') ? [{ path: '/requests/new', label: 'Request something', icon: FilePlus }] : []),
         ],
   })
   if (user.roles.includes('approver')) groups.push({ name: 'Approvals', items: [{ path: '/approvals', label: 'Waiting for my approval', icon: CheckSquare }] })
@@ -64,7 +66,7 @@ export function modulesFor(user: User): ModuleGroup[] {
       name: 'Knowledge',
       items: [
         { path: '/kb', label: 'Knowledge base', icon: BookOpen },
-        ...(can(user, 'knowledge', 'write') ? [{ path: '/kb/new', label: 'New article', icon: FilePlus }] : []),
+        ...(can(user, 'knowledge', 'create') ? [{ path: '/kb/new', label: 'New article', icon: FilePlus }] : []),
       ],
     })
   const admin: Module[] = [
@@ -72,7 +74,9 @@ export function modulesFor(user: User): ModuleGroup[] {
     ...(can(user, 'groups', 'read') ? [{ path: '/groups', label: 'Groups', icon: UsersRound }] : []),
     ...(staff || can(user, 'categories', 'write') ? [{ path: '/categories', label: 'Categories and routing', icon: Tags }] : []),
     ...(can(user, 'catalog', 'write') ? [{ path: '/catalog', label: 'Service catalog', icon: ShoppingBag }] : []),
-    ...(user.roles.includes('admin') ? [{ path: '/access', label: 'Access by role', icon: ShieldCheck }] : []),
+    ...(can(user, 'slas', 'read') ? [{ path: '/slas', label: 'SLA definitions', icon: Timer }] : []),
+    ...(can(user, 'slas', 'read') ? [{ path: '/ticket-slas', label: 'Ticket SLAs', icon: Hourglass }] : []),
+    ...(user.roles.includes('admin') ? [{ path: '/acl', label: 'Access control', icon: ShieldCheck }] : []),
   ]
   if (admin.length) groups.push({ name: 'Administration', items: admin })
   return groups

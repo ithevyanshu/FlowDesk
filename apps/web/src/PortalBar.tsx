@@ -33,8 +33,8 @@ export function PortalBar({ user, onSignedOut, onChanged }: { user: User; onSign
   const home = staff ? '/portal' : '/'
   const links = [
     { to: home, label: 'Home', end: true },
-    ...(can(user, 'incidents', 'write') ? [{ to: '/incidents/new', label: 'Report an incident' }] : []),
-    ...(can(user, 'requests', 'write') ? [{ to: '/requests/new', label: 'Request something' }] : []),
+    ...(can(user, 'incidents', 'create') ? [{ to: '/incidents/new', label: 'Report an incident' }] : []),
+    ...(can(user, 'requests', 'create') ? [{ to: '/requests/new', label: 'Request something' }] : []),
     { to: '/tickets?requester=me', label: 'My tickets' },
     ...(can(user, 'knowledge', 'read') ? [{ to: '/kb', label: 'Help articles' }] : []),
     ...(user.roles.includes('approver') ? [{ to: '/approvals', label: 'Approvals' }] : []),

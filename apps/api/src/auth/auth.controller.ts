@@ -22,7 +22,7 @@ export class AuthController {
     }
     const user = await this.credentialsService.register({ ...body, roles: ['requester'] });
     await this.signInService.signIn(user.id, { method: 'password' });
-    return { ...user, access: this.accessService.levelsFor(user) };
+    return { ...user, access: this.accessService.summaryFor(user) };
   }
 
   /** Limited per address and email (SIGNIN_LIMIT a minute), so passwords can't be guessed at speed. */
@@ -35,7 +35,7 @@ export class AuthController {
       throw new UnauthorizedException('Invalid email or password');
     }
     await this.signInService.signIn(user.id, { method: 'password' });
-    return { ...user, access: this.accessService.levelsFor(user) };
+    return { ...user, access: this.accessService.summaryFor(user) };
   }
 
   /** Ends this browser's session and clears the cookie. */

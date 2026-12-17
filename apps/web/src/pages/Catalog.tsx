@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { ListTable, type Column } from '../ListTable'
 import { RecordHeader } from '../Record'
 import {
   api,
@@ -8,6 +9,7 @@ import {
   type CatalogField,
   type CatalogItemAdmin,
   type Category,
+  type User,
   type Group,
   type Priority,
   type Role,
@@ -74,7 +76,7 @@ const toDraft = (item: CatalogItemAdmin): Draft => ({
 
 /** Admin: what people can request, the form they fill in, and who approves it. */
 /** The catalog list (/catalog) and one item's form (/catalog/new, /catalog/:id): separate pages. */
-export default function Catalog() {
+export default function Catalog({ me }: { me: User }) {
   const { id } = useParams()
   const navigate = useNavigate()
   const [items, setItems] = useState<CatalogItemAdmin[] | null>(null)
@@ -171,6 +173,39 @@ export default function Catalog() {
       setBusy(false)
     }
   }
+
+  const columns: Column<CatalogItemAdmin>[] = [
+    {
+      key: 'name',
+      label: 'Item',
+      render: (item) => (
+        <>
+          <Link to={`/catalog/${item.id}`}>{item.name}</Link>
+          <span className="meta">
+            <span>{categories.find((c) => c.id === item.categoryId)?.name ?? 'No category'}</span>
+            <span>{item.formFields.length === 1 ? '1 question' : `${item.formFields.length} questions`}</span>
+            {!item.active && <span>Hidden</span>}
+          </span>
+        </>
+      ),
+    },
+    { key: 'category', label: 'Category', render: (item) => categories.find((c) => c.id === item.categoryId)?.name ?? <span className="muted">None</span>, default: false },
+    { key: 'group', label: 'Fulfilled by', render: (item) => groups.find((g) => g.id === item.fulfilmentGroupId)?.name ?? <span className="muted">Category's group</span> },
+    {
+      key: 'approval',
+      label: 'Approval',
+      render: (item) =>
+        !item.requiresApproval ? (
+          <span className="muted">None</span>
+        ) : !item.approvers.some((a) => a.active) ? (
+          <span className="warn">No approver: approved automatically</span>
+        ) : (
+          item.approvers.map((a) => a.name).join(', then ')
+        ),
+    },
+    { key: 'questions', label: 'Questions', render: (item) => item.formFields.length, className: 'num', default: false },
+    { key: 'status', label: 'Status', render: (item) => (item.active ? 'Shown' : <span className="muted">Hidden</span>), default: false },
+  ]
 
   return (
     <section className="catalog-admin">
@@ -375,42 +410,7 @@ export default function Catalog() {
       ) : id ? (
         !missing && <p className="muted">Loading…</p>
       ) : (
-        <table className="tickets">
-          <thead>
-            <tr>
-              <th>Item</th>
-              <th>Fulfilled by</th>
-              <th>Approval</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(items ?? []).map((item) => {
-              const missing = item.requiresApproval && !item.approvers.some((a) => a.active)
-              return (
-                <tr key={item.id} className={item.active ? undefined : 'inactive'}>
-                  <td>
-                    <Link to={`/catalog/${item.id}`}>{item.name}</Link>
-                    <span className="meta">
-                      <span>{categories.find((c) => c.id === item.categoryId)?.name ?? 'No category'}</span>
-                      <span>{item.formFields.length === 1 ? '1 question' : `${item.formFields.length} questions`}</span>
-                      {!item.active && <span>Hidden</span>}
-                    </span>
-                  </td>
-                  <td>{groups.find((g) => g.id === item.fulfilmentGroupId)?.name ?? <span className="muted">Category's group</span>}</td>
-                  <td>
-                    {!item.requiresApproval ? (
-                      <span className="muted">None</span>
-                    ) : missing ? (
-                      <span className="warn">No approver: approved automatically</span>
-                    ) : (
-                      item.approvers.map((a) => a.name).join(', then ')
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+        <ListTable list="catalog" columns={columns} rows={items ?? []} rowKey={(i) => i.id} me={me} rowClassName={(i) => (i.active ? undefined : 'inactive')} />
       )}
     </section>
   )

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { api, AVAILABILITY_LABEL, can, ROLE_LABEL, ROLES, type Group, type Role, type User } from '../api'
+import { ListTable, type Column } from '../ListTable'
 import { Avatar } from '../TopBar'
 import { RecordHeader } from '../Record'
 
@@ -14,7 +15,6 @@ export default function UsersList({ me }: { me: User }) {
   const [q, setQ] = useState('')
   const [role, setRole] = useState<'' | Role>('')
   const [show, setShow] = useState<'active' | 'inactive' | 'all'>('active')
-  const writable = can(me, 'users', 'write')
 
   useEffect(() => {
     api<Person[]>('/users')
@@ -37,13 +37,48 @@ export default function UsersList({ me }: { me: User }) {
       (!needle || p.name.toLowerCase().includes(needle) || p.email.toLowerCase().includes(needle)),
   )
 
+  const columns: Column<Person>[] = [
+    {
+      key: 'name',
+      label: 'Name',
+      render: (p) => (
+        <Link to={`/users/${p.id}`} className="person">
+          <Avatar name={p.name} availability={p.active ? p.availability : undefined} />
+          <span>
+            {p.name}
+            {p.id === me.id && <span className="muted"> (you)</span>}
+          </span>
+        </Link>
+      ),
+    },
+    { key: 'email', label: 'Email', render: (p) => p.email },
+    { key: 'roles', label: 'Roles', render: (p) => p.roles.map((r) => ROLE_LABEL[r]).join(', ') },
+    {
+      key: 'groups',
+      label: 'Groups',
+      render: (p) =>
+        (groupsOf.get(p.id) ?? []).map((g, i) => (
+          <span key={g.id}>
+            {i > 0 && ', '}
+            <Link to={`/groups/${g.id}`}>{g.name}</Link>
+          </span>
+        )),
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (p) =>
+        p.active ? <span className="muted">{AVAILABILITY_LABEL[p.availability ?? 'available']}</span> : <span className="state inactive">Inactive</span>,
+    },
+  ]
+
   return (
     <section>
       <RecordHeader
         title="Users"
         meta={people ? `${shown.length} of ${people.length}` : undefined}
         actions={
-          writable && (
+          can(me, 'users', 'create') && (
             <>
               <Link className="button secondary" to="/users/import">
                 Import from a file
@@ -56,7 +91,7 @@ export default function UsersList({ me }: { me: User }) {
         }
         related={[
           ...(can(me, 'groups', 'read') ? [{ to: '/groups', label: 'Groups' }] : []),
-          ...(me.roles.includes('admin') ? [{ to: '/access', label: 'Access by role' }] : []),
+          ...(me.roles.includes('admin') ? [{ to: '/acl', label: 'Access control' }] : []),
         ]}
       />
       <div className="filters">
@@ -83,49 +118,7 @@ export default function UsersList({ me }: { me: User }) {
       ) : shown.length === 0 ? (
         <p className="empty">No users match.</p>
       ) : (
-        <table className="tickets">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Email</th>
-              <th>Roles</th>
-              <th>Groups</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((p) => (
-              <tr key={p.id} className={p.active ? undefined : 'inactive'}>
-                <td>
-                  <Link to={`/users/${p.id}`} className="person">
-                    <Avatar name={p.name} availability={p.active ? p.availability : undefined} />
-                    <span>
-                      {p.name}
-                      {p.id === me.id && <span className="muted"> (you)</span>}
-                    </span>
-                  </Link>
-                </td>
-                <td>{p.email}</td>
-                <td>{p.roles.map((r) => ROLE_LABEL[r]).join(', ')}</td>
-                <td>
-                  {(groupsOf.get(p.id) ?? []).map((g, i) => (
-                    <span key={g.id}>
-                      {i > 0 && ', '}
-                      <Link to={`/groups/${g.id}`}>{g.name}</Link>
-                    </span>
-                  ))}
-                </td>
-                <td>
-                  {p.active ? (
-                    <span className="muted">{AVAILABILITY_LABEL[p.availability ?? 'available']}</span>
-                  ) : (
-                    <span className="state inactive">Inactive</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ListTable list="users" columns={columns} rows={shown} rowKey={(p) => p.id} me={me} rowClassName={(p) => (p.active ? undefined : 'inactive')} />
       )}
     </section>
   )

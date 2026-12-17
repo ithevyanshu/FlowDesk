@@ -15,6 +15,11 @@ export class KbPolicy {
     return article.status === 'published' ? this.access.can(user, 'knowledge', 'read') : this.write(user);
   }
 
+  /** Start a new article. */
+  create(user: User | null) {
+    return this.access.can(user, 'knowledge', 'create');
+  }
+
   /** Write, publish and archive articles. */
   write(user: User | null) {
     return this.access.can(user, 'knowledge', 'write');

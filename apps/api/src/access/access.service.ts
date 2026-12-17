@@ -1,84 +1,285 @@
-import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
+import { and, eq, exists, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../database/db.js';
-import { ACCESS_TABLES, auditLog, ROLES, tableAccess, type AccessLevel, type AccessTable, type Role } from '../database/schema.js';
+import {
+  ACCESS_TABLES,
+  aclRules,
+  approvals,
+  auditLog,
+  groupMembers,
+  tickets,
+  type AccessTable,
+  type AclCondition,
+  type AclOperation,
+  type TicketType,
+} from '../database/schema.js';
 import type { User } from '../users/user.js';
-import { DEFAULT_ACCESS, FLOOR, RANK } from './access-defaults.js';
+import { ACL_FIELDS, DEFAULT_RULES, TICKET_TABLES, type RuleSpec } from './access-defaults.js';
 
-export type AccessMatrix = Record<AccessTable, Record<Role, AccessLevel>>;
-/** The audit log keys entries by id; access rules have none of their own. */
-const ACCESS_ENTITY = '00000000-0000-0000-0000-000000000000';
+export type AclRule = typeof aclRules.$inferSelect;
+export type RuleInput = Omit<RuleSpec, 'locked'> & { active?: boolean };
+
+/** What a rule's condition needs to know about a ticket. */
+export interface TicketFacts {
+  type: TicketType;
+  requesterId: string;
+  createdById: string;
+  assigneeId: string | null;
+  assignedGroupId: string | null;
+  /** Everyone in the ticket's approval chain, at any step. */
+  approverIds?: readonly string[];
+}
+
+export const tableFor = (type: TicketType): AccessTable => (type === 'incident' ? 'incidents' : 'requests');
 
 /**
- * Per-table access by role. Kept in memory and reloaded after each change, so policies can
- * ask on every request without a query. One API instance (the pilot), so the copy stays current.
+ * Access control rules. Kept in memory and reloaded after each change, so policies can ask on
+ * every request without a query. One API instance (the pilot), so the copy stays current.
+ *
+ * A record operation is allowed when an active rule for its table and operation (with no field)
+ * names one of the user's roles, or no roles, and its condition holds for the record. A field is
+ * narrowed only when it has rules of its own: then one of those must let the user in too.
  */
 @Injectable()
 export class AccessService implements OnModuleInit {
-  private matrix: AccessMatrix = structuredClone(DEFAULT_ACCESS);
+  private rules: AclRule[] = [];
 
   constructor(@InjectDrizzle() private readonly db: Db) {}
 
   async onModuleInit() {
+    // A fresh database starts with the defaults: the same access each role always had.
+    const [{ n }] = await this.db.select({ n: sql<number>`count(*)::int` }).from(aclRules);
+    if (!n) await this.db.insert(aclRules).values(DEFAULT_RULES.map(toRow));
     await this.reload();
   }
 
   private async reload() {
-    const next = structuredClone(DEFAULT_ACCESS);
-    for (const row of await this.db.select().from(tableAccess)) {
-      if (ACCESS_TABLES.includes(row.table)) next[row.table][row.role] = row.level;
-    }
-    for (const [table, roles] of Object.entries(FLOOR) as [AccessTable, Partial<Record<Role, AccessLevel>>][]) {
-      for (const [role, floor] of Object.entries(roles) as [Role, AccessLevel][]) {
-        if (RANK[next[table][role]] < RANK[floor]) next[table][role] = floor;
+    this.rules = await this.db.select().from(aclRules).orderBy(aclRules.table, aclRules.operation, aclRules.createdAt);
+  }
+
+  // ---------------------------------------------------------------- checks
+
+  /** Rules that apply to this person for a table and operation; field undefined means record rules. */
+  private matching(user: User | null | undefined, table: AccessTable, operation: AclOperation, field: string | null = null) {
+    if (!user) return [];
+    return this.rules.filter(
+      (r) =>
+        r.active &&
+        r.table === table &&
+        r.operation === operation &&
+        r.field === field &&
+        (r.roles.length === 0 || r.roles.some((role) => user.roles.includes(role))),
+    );
+  }
+
+  /**
+   * Could this person do this to some record of the table? For tables without conditions that is
+   * the answer; for tickets it says whether to show the list, the form or the button at all.
+   */
+  can(user: User | null | undefined, table: AccessTable, operation: AclOperation) {
+    return this.matching(user, table, operation).length > 0;
+  }
+
+  /** May this person do this to this ticket? */
+  async canTicket(user: User | null | undefined, operation: AclOperation, ticket: TicketFacts) {
+    if (!user) return false;
+    return this.holds(user, this.matching(user, tableFor(ticket.type), operation), ticket);
+  }
+
+  /**
+   * May this person read or change this field? Fields without rules of their own follow the
+   * record. Give the ticket to check its conditions; without one, any rule that could apply counts.
+   */
+  async canField(user: User | null | undefined, table: AccessTable, operation: AclOperation, field: string, ticket?: TicketFacts) {
+    if (!user) return false;
+    const hasRules = this.rules.some((r) => r.active && r.table === table && r.operation === operation && r.field === field);
+    if (!hasRules) return true;
+    const rules = this.matching(user, table, operation, field);
+    return ticket ? this.holds(user, rules, ticket) : rules.length > 0;
+  }
+
+  private async holds(user: User, rules: AclRule[], ticket: TicketFacts) {
+    let groups: string[] | undefined;
+    for (const rule of rules) {
+      switch (rule.condition) {
+        case 'all':
+          return true;
+        case 'requested_by_me':
+          if (ticket.requesterId === user.id || ticket.createdById === user.id) return true;
+          break;
+        case 'assigned_to_me':
+          if (ticket.assigneeId === user.id) return true;
+          break;
+        case 'awaiting_my_approval':
+          if (ticket.approverIds?.includes(user.id)) return true;
+          break;
+        case 'my_groups':
+          groups ??= await this.groupIdsOf(user.id);
+          if (ticket.assignedGroupId && groups.includes(ticket.assignedGroupId)) return true;
+          break;
       }
     }
-    this.matrix = next;
+    return false;
   }
 
-  /** The widest level any of the user's roles has on the table. */
-  level(user: User | null | undefined, table: AccessTable): AccessLevel {
-    if (!user) return 'none';
-    return user.roles.reduce<AccessLevel>((best, role) => (RANK[this.matrix[table][role]] > RANK[best] ? this.matrix[table][role] : best), 'none');
-  }
-
-  can(user: User | null | undefined, table: AccessTable, need: 'read' | 'write') {
-    return RANK[this.level(user, table)] >= RANK[need];
-  }
-
-  /** Every table's level for this user: the web app shows and hides by it. */
-  levelsFor(user: User): Record<AccessTable, AccessLevel> {
-    return Object.fromEntries(ACCESS_TABLES.map((t) => [t, this.level(user, t)])) as Record<AccessTable, AccessLevel>;
-  }
-
-  all(): { matrix: AccessMatrix; defaults: AccessMatrix; floor: typeof FLOOR } {
-    return { matrix: structuredClone(this.matrix), defaults: DEFAULT_ACCESS, floor: FLOOR };
-  }
-
-  /** Saves the levels given; a level under a role's floor is raised to it. */
-  async save(actorId: string, changes: { table: AccessTable; role: Role; level: AccessLevel }[]) {
-    const audit: Record<string, { from: unknown; to: unknown }> = {};
-    const rows = changes
-      .filter((c) => ROLES.includes(c.role))
-      .map((c) => {
-        const floor = FLOOR[c.table]?.[c.role];
-        return floor && RANK[floor] > RANK[c.level] ? { ...c, level: floor } : c;
-      });
-    for (const c of rows) {
-      const from = this.matrix[c.table][c.role];
-      if (from !== c.level) audit[`${c.table}.${c.role}`] = { from, to: c.level };
-    }
-    if (!Object.keys(audit).length) return this.all();
-    await this.db.transaction(async (tx) => {
-      for (const c of rows) {
-        await tx
-          .insert(tableAccess)
-          .values({ table: c.table, role: c.role, level: c.level })
-          .onConflictDoUpdate({ target: [tableAccess.table, tableAccess.role], set: { level: c.level, updatedAt: new Date() } });
+  /**
+   * The tickets this person may read, as a filter for a query on `tickets`: for each type, the
+   * conditions of the read rules that apply to them. Null when they may read no tickets at all.
+   */
+  async ticketReadFilter(user: User, onlyType?: TicketType): Promise<SQL | null> {
+    const parts: SQL[] = [];
+    let groups: string[] | undefined;
+    for (const type of ['incident', 'service_request'] as const) {
+      if (onlyType && type !== onlyType) continue;
+      const rules = this.matching(user, tableFor(type), 'read');
+      if (!rules.length) continue;
+      const conditions = new Set(rules.map((r) => r.condition));
+      if (conditions.has('all')) {
+        parts.push(eq(tickets.type, type));
+        continue;
       }
-      await tx.insert(auditLog).values({ entityType: 'table_access', entityId: ACCESS_ENTITY, actorId, action: 'updated', changes: audit });
+      const any: SQL[] = [];
+      for (const condition of conditions) {
+        if (condition === 'requested_by_me') any.push(or(eq(tickets.requesterId, user.id), eq(tickets.createdById, user.id))!);
+        if (condition === 'assigned_to_me') any.push(eq(tickets.assigneeId, user.id));
+        if (condition === 'awaiting_my_approval')
+          any.push(
+            exists(
+              this.db
+                .select({ one: sql`1` })
+                .from(approvals)
+                .where(and(eq(approvals.ticketId, tickets.id), eq(approvals.approverId, user.id))),
+            ),
+          );
+        if (condition === 'my_groups') {
+          groups ??= await this.groupIdsOf(user.id);
+          if (groups.length) any.push(inArray(tickets.assignedGroupId, groups));
+        }
+      }
+      if (any.length) parts.push(and(eq(tickets.type, type), or(...any))!);
+    }
+    return parts.length ? or(...parts)! : null;
+  }
+
+  /** What this person can do with each table, for the web app to show and hide by. */
+  summaryFor(user: User): Record<AccessTable, Record<AclOperation, boolean>> {
+    return Object.fromEntries(
+      ACCESS_TABLES.map((t) => [t, { read: this.can(user, t, 'read'), create: this.can(user, t, 'create'), write: this.can(user, t, 'write') }]),
+    ) as Record<AccessTable, Record<AclOperation, boolean>>;
+  }
+
+  private async groupIdsOf(userId: string) {
+    const rows = await this.db.select({ id: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, userId));
+    return rows.map((r) => r.id);
+  }
+
+  // ---------------------------------------------------------------- managing rules
+
+  list() {
+    return { rules: this.rules, fields: ACL_FIELDS, ticketTables: TICKET_TABLES };
+  }
+
+  get(id: string) {
+    const rule = this.rules.find((r) => r.id === id);
+    if (!rule) throw new NotFoundException();
+    return rule;
+  }
+
+  async create(actorId: string, input: RuleInput) {
+    const values = this.validate(input);
+    const [rule] = await this.db.transaction(async (tx) => {
+      const rows = await tx.insert(aclRules).values(values).returning();
+      await tx.insert(auditLog).values({ entityType: 'acl_rule', entityId: rows[0].id, actorId, action: 'created', changes: describe(rows[0]) });
+      return rows;
     });
     await this.reload();
-    return this.all();
+    return rule;
+  }
+
+  async update(actorId: string, id: string, input: Partial<RuleInput>) {
+    const before = this.get(id);
+    if (before.locked) throw new ConflictException('This rule is built in: it keeps admins in and the ticket forms working.');
+    const values = this.validate({ ...before, field: before.field, ...input });
+    const changes: Record<string, { from: unknown; to: unknown }> = {};
+    for (const key of Object.keys(values) as (keyof typeof values)[]) {
+      if (JSON.stringify(before[key]) !== JSON.stringify(values[key])) changes[key] = { from: before[key], to: values[key] };
+    }
+    if (!Object.keys(changes).length) return before;
+    const [rule] = await this.db.transaction(async (tx) => {
+      const rows = await tx
+        .update(aclRules)
+        .set({ ...values, updatedAt: new Date() })
+        .where(eq(aclRules.id, id))
+        .returning();
+      await tx.insert(auditLog).values({ entityType: 'acl_rule', entityId: id, actorId, action: 'updated', changes });
+      return rows;
+    });
+    await this.reload();
+    return rule;
+  }
+
+  async remove(actorId: string, id: string) {
+    const before = this.get(id);
+    if (before.locked) throw new ConflictException('This rule is built in: it keeps admins in and the ticket forms working.');
+    await this.db.transaction(async (tx) => {
+      await tx.delete(aclRules).where(eq(aclRules.id, id));
+      await tx.insert(auditLog).values({ entityType: 'acl_rule', entityId: id, actorId, action: 'deleted', changes: describe(before) });
+    });
+    await this.reload();
+  }
+
+  /** Puts back the rules FlowDesk starts with; rules added since are removed. */
+  async reset(actorId: string) {
+    await this.db.transaction(async (tx) => {
+      await tx.delete(aclRules);
+      await tx.insert(aclRules).values(DEFAULT_RULES.map(toRow));
+      await tx.insert(auditLog).values({
+        entityType: 'acl_rule',
+        entityId: '00000000-0000-0000-0000-000000000000',
+        actorId,
+        action: 'reset',
+        changes: { rules: { from: this.rules.length, to: DEFAULT_RULES.length } },
+      });
+    });
+    await this.reload();
+    return this.list();
+  }
+
+  /** Conditions only apply to tickets, and not to creating one (there is no ticket yet). */
+  private validate(input: RuleInput) {
+    const field = input.field || null;
+    if (field) {
+      const known = ACL_FIELDS[input.table]?.find((f) => f.field === field);
+      if (!known) throw new BadRequestException(`No field "${field}" on ${input.table}`);
+      if (!known.operations.includes(input.operation)) throw new BadRequestException(`"${known.label}" can't have a ${input.operation} rule`);
+    }
+    const condition: AclCondition = input.condition ?? 'all';
+    if (condition !== 'all' && (!TICKET_TABLES.includes(input.table) || input.operation === 'create')) {
+      throw new BadRequestException('Conditions apply to reading and changing tickets only');
+    }
+    return {
+      table: input.table,
+      operation: input.operation,
+      field,
+      roles: [...new Set(input.roles)],
+      condition,
+      description: input.description.trim(),
+      active: input.active ?? true,
+    };
   }
 }
+
+const toRow = (spec: RuleSpec) => ({
+  table: spec.table,
+  operation: spec.operation,
+  field: spec.field ?? null,
+  roles: spec.roles,
+  condition: spec.condition ?? 'all',
+  description: spec.description,
+  locked: spec.locked ?? false,
+});
+
+const describe = (r: AclRule) => ({
+  rule: { from: null, to: `${r.table} ${r.operation}${r.field ? ` ${r.field}` : ''} for ${r.roles.join(', ') || 'everyone'} (${r.condition})` },
+});

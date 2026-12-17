@@ -57,6 +57,20 @@
       "when": 1797457030426,
       "tag": "0007_availability_and_access",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797482735135,
+      "tag": "0008_acl_rules_sla_definitions_list_layouts",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797482747830,
+      "tag": "0009_drop_table_access",
+      "breakpoints": true
     }
   ]
 }

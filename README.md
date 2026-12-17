@@ -118,6 +118,8 @@ Admins manage the catalog under **Catalog** (`/catalog`): each item's descriptio
 
 Every ticket gets two clocks when it's ready to be worked: **first response** and **resolution**. A request waiting for approval gets them when it's approved.
 
+These are the seeded **SLA definitions**; admins change them, or add ones for incidents or requests only, under *SLA definitions* (see below).
+
 | Priority | First response | Resolution | Counted |
 |---|---|---|---|
 | P1 | 15 minutes | 4 hours | 24x7 |
@@ -132,7 +134,7 @@ A working day is 9 hours. Holidays in the `holidays` table don't count; none are
 - **A priority change** moves both clocks to the new target. Time already used still counts.
 - **Escalation:** a BullMQ job runs every minute. At 80% of a target it records *at risk*, and at the target a *breach*. Each event goes in the ticket's history, and the group's manager is emailed.
 - **Auto-close:** a ticket left *Resolved* for 3 days with no reply from the requester closes itself. The history records the system as the actor.
-- **Where it shows:** the ticket page has a *Service level* panel with each clock's state and time left. Staff see a *Resolve by* column in the ticket list.
+- **Where it shows:** the ticket page lists its clocks under *SLAs*. Staff see a *Resolve by* column in the ticket list, and every clock under *Ticket SLAs*.
 - The job needs Redis (`REDIS_URL`), and CI now starts it too. `SLA_SWEEP=off` stops the schedule (the e2e tests run sweeps themselves). `QUEUE_PREFIX` keeps environments that share a Redis apart.
 - Migration `0002_sla_warn_at` adds `ticket_slas.warn_at`. Tickets raised before this change have no clocks.
 
@@ -221,11 +223,7 @@ Migration `0005_password_change_required`.
 
 ## Access by role, portal and records
 
-**Access by role.** *Administration, Access by role* (`/access`, admins only) sets what each role may do with each table: no access, read, or read and write. Tables: incidents, service requests, users, groups, categories, service catalog, knowledge base and reports. Someone with several roles gets the widest access of them.
-- The defaults match the earlier rules: requesters raise and follow their own tickets, agents and managers work all tickets, admins manage people and setup.
-- Some levels can't be lowered: admins keep write on users, so nobody is locked out, and everyone keeps read on categories and the catalog, which the ticket forms need.
-- The API checks the matrix in every policy (`AccessService`); `/api/me` and the sign-in answer carry the user's levels, which the web app uses to show only what they can open. `GET`/`PUT /api/access`; each change is in the audit trail.
-- Incidents and service requests are checked separately, so a role can, for example, read incidents but only raise requests.
+**Access by role** became **access control rules** in the next change; see below.
 
 **Availability.** The account menu (top right: name, status, theme, password, sign out) sets your status: available, busy, away or offline (`PATCH /api/me`). It shows next to people on the users and group pages.
 
@@ -236,6 +234,23 @@ Migration `0005_password_change_required`.
 **Dashboard.** In edit mode every widget has an edit button: rename a built-in widget, or turn it into your own widget with a different filter, in the same place.
 
 Migration `0007_availability_and_access`.
+
+## Access control, SLA definitions and list columns
+
+**Access control.** *Administration, Access control* (`/acl`, admins only) lists rules. A rule names a table, an operation (read, create or write), optionally one field, the roles it's for (none ticked means everyone), and for incidents and requests which records: every record, raised by or for them, in their groups, assigned to them, or in their approval chain.
+- Someone may do something when any active rule for that table and operation names one of their roles and its condition holds for the record. With no rule, nobody can.
+- **Field rules** narrow one field. Once a field has a rule, only the people its rules let in may use it, and they still need the record rule. Ticket fields: priority, category, assignment group and assignee (write), work notes (read and write), and raising a ticket for someone else (create). Users: roles (write).
+- Incidents and service requests have their own rules, so each type of ticket can be opened up or closed down on its own.
+- The defaults reproduce the earlier behaviour. A few built-in rules can't be changed or deleted: admins manage users and their roles, so nobody is locked out, and everyone reads categories and the catalog, which the ticket forms need. *Reset to defaults* puts the starting rules back.
+- The API checks the rules in every policy and in the ticket list's query (`AccessService`). `/api/me` carries a per-table summary that the web app uses to show only what someone can open; the ticket page gets which fields they may change. `GET`/`POST /api/acl-rules`, `PATCH`/`DELETE /api/acl-rules/:id`, `POST /api/acl-rules/reset`; each change is in the audit trail.
+
+**SLA definitions.** *SLA definitions* (`/slas`) lists the targets per priority and ticket type, with how many clocks are running on each; a definition's page has its settings and its ticket clocks as a related list. A definition for incidents or requests only wins over one for both. One active definition per priority and type. Changes apply to new tickets; open tickets keep their targets. Admins create and change them; staff read them (the `slas` table in access control).
+
+**Ticket SLAs.** *Ticket SLAs* (`/ticket-slas`) lists every clock, filtered by stage, clock and ticket type, and only for tickets the person can read. `GET /api/sla-definitions`, `GET /api/ticket-slas`.
+
+**List columns.** Every list has a *Columns* button for people with the **List editor** role: tick and order the columns, then *Save for everyone*, or go back to the defaults. Each list keeps its own layout (incidents, requests, users and so on). Nobody has the role at first: an admin adds it on the user's page. Being an admin isn't enough. `GET /api/list-layouts`, `PUT`/`DELETE /api/list-layouts/:list`.
+
+Migrations `0008_acl_rules_sla_definitions_list_layouts` (new tables; the SLA policies get names) and `0009_drop_table_access` (removes the old role × table grid). Back up before applying them to the pilot.
 
 ## Backlog status
 

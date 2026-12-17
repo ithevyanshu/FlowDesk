@@ -1,48 +1,40 @@
 import { Policy } from '@nestjs/authorization';
-import { AccessService } from '../access/access.service.js';
-import type { AccessTable, TicketStatus, TicketType } from '../database/schema.js';
-import { isStaff, type User } from '../users/user.js';
+import { AccessService, tableFor, type TicketFacts } from '../access/access.service.js';
+import type { TicketStatus, TicketType } from '../database/schema.js';
+import type { User } from '../users/user.js';
 import { EDITABLE } from './workflow.js';
 
+export { tableFor };
+
 /** What a policy needs to know about a ticket. */
-export interface TicketAccess {
-  type: TicketType;
-  requesterId: string;
-  createdById: string;
+export interface TicketAccess extends TicketFacts {
   status: TicketStatus;
-  /** Everyone in the ticket's approval chain, at any step. */
-  approverIds?: readonly string[];
 }
+
+/** The fields PATCH /tickets/:ref changes, by the names access rules use. */
+export const TICKET_FIELDS = ['priority', 'category', 'group', 'assignee'] as const;
+export type TicketField = (typeof TICKET_FIELDS)[number];
 
 /** Closed and rejected tickets are the record: nothing more is added. */
 const LOCKED: TicketStatus[] = ['closed', 'rejected'];
 
-/** Incidents and requests are separate tables for access: an admin can open one and not the other. */
-export const tableFor = (type: TicketType): AccessTable => (type === 'incident' ? 'incidents' : 'requests');
-
+/** Every check goes through the access control rules for the ticket's type. */
 @Policy()
 export class TicketPolicy {
   constructor(private readonly access: AccessService) {}
 
-  /** Raise a ticket of this type: write on its table. */
+  /** Raise a ticket of this type. */
   create(user: User, type: TicketType) {
-    return this.access.can(user, tableFor(type), 'write');
+    return this.access.can(user, tableFor(type), 'create');
   }
 
-  /** Agents, managers and admins see every ticket (of the types they can read). */
-  viewAll(user: User) {
-    return isStaff(user);
+  /** Raise it for someone else, e.g. from a phone call. */
+  createOnBehalf(user: User, type: TicketType) {
+    return this.access.can(user, tableFor(type), 'create') && this.access.canField(user, tableFor(type), 'create', 'requester');
   }
 
-  /** Requesters see tickets raised by or for them, approvers the requests in their chain; staff see all. */
   view(user: User, ticket: TicketAccess) {
-    return (
-      this.access.can(user, tableFor(ticket.type), 'read') &&
-      (isStaff(user) ||
-      ticket.requesterId === user.id ||
-      ticket.createdById === user.id ||
-      !!ticket.approverIds?.includes(user.id))
-    );
+    return this.access.canTicket(user, 'read', ticket);
   }
 
   /** Only the approver whose step is next decides, and only while the request waits. */
@@ -50,28 +42,41 @@ export class TicketPolicy {
     return ticket.status === 'pending_approval' && approval.approverId === user.id;
   }
 
-  /** Staff change priority, category and assignment while the ticket is open. */
-  update(user: User, ticket: TicketAccess) {
-    return isStaff(user) && this.access.can(user, tableFor(ticket.type), 'write') && EDITABLE.includes(ticket.status);
+  /** Change a field while the ticket is open. */
+  async updateField(user: User, ticket: TicketAccess, field: TicketField) {
+    return (
+      EDITABLE.includes(ticket.status) &&
+      (await this.access.canTicket(user, 'write', ticket)) &&
+      this.access.canField(user, tableFor(ticket.type), 'write', field, ticket)
+    );
   }
 
-  /** Anyone who can see a ticket may reply on it until it is closed or rejected. */
-  comment(user: User, ticket: TicketAccess) {
-    return this.view(user, ticket) && this.access.can(user, tableFor(ticket.type), 'write') && !LOCKED.includes(ticket.status);
+  /** Change any field at all: whether to show the ticket's edit controls. */
+  async update(user: User, ticket: TicketAccess) {
+    for (const field of TICKET_FIELDS) if (await this.updateField(user, ticket, field)) return true;
+    return false;
   }
 
-  /** Work notes are the desk's own: staff write them, on tickets still open. */
-  addWorkNote(user: User, ticket: TicketAccess) {
-    return isStaff(user) && this.access.can(user, tableFor(ticket.type), 'write') && !LOCKED.includes(ticket.status);
+  /** Move the ticket along its workflow (the workflow then says who makes which move). */
+  async transition(user: User, ticket: TicketAccess) {
+    return this.access.canTicket(user, 'write', ticket);
   }
 
-  /** Requesters never see work notes or the files attached to them. */
-  readWorkNotes(user: User) {
-    return isStaff(user);
+  /** Reply on a ticket until it is closed or rejected. */
+  async comment(user: User, ticket: TicketAccess) {
+    return !LOCKED.includes(ticket.status) && (await this.access.canTicket(user, 'read', ticket)) && this.access.canTicket(user, 'write', ticket);
   }
 
-  /** The service desk logs tickets for someone else, e.g. from a phone call. */
-  createOnBehalf(user: User) {
-    return isStaff(user);
+  /** Work notes are the desk's own by default; a work_notes field rule says who. */
+  async addWorkNote(user: User, ticket: TicketAccess) {
+    return (
+      !LOCKED.includes(ticket.status) &&
+      (await this.access.canTicket(user, 'write', ticket)) &&
+      this.access.canField(user, tableFor(ticket.type), 'write', 'work_notes', ticket)
+    );
+  }
+
+  readWorkNotes(user: User, ticket: TicketAccess) {
+    return this.access.canField(user, tableFor(ticket.type), 'read', 'work_notes', ticket);
   }
 }

@@ -31,7 +31,7 @@ export class RoutingController {
   }
 
   @Post('groups')
-  @Can(RoutingPolicy, 'manage')
+  @Can(RoutingPolicy, 'createGroups')
   createGroup(@CurrentUser('id') actorId: string, @Body({ schema: createGroupSchema }) body: CreateGroupDto) {
     return this.routingService.createGroup(actorId, body);
   }
@@ -80,7 +80,7 @@ export class RoutingController {
   }
 
   @Post('categories')
-  @Can(RoutingPolicy, 'manageCategories')
+  @Can(RoutingPolicy, 'createCategories')
   createCategory(@CurrentUser('id') actorId: string, @Body({ schema: createCategorySchema }) body: CreateCategoryDto) {
     return this.routingService.createCategory(actorId, body);
   }

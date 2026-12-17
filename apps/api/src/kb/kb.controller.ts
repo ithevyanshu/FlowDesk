@@ -33,7 +33,7 @@ export class KbController {
   }
 
   @Post()
-  @Can(KbPolicy, 'write')
+  @Can(KbPolicy, 'create')
   create(@CurrentUser() user: User, @Body({ schema: createArticleSchema }) body: CreateArticleDto) {
     return this.kbService.create(user, body);
   }

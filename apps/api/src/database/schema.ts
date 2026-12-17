@@ -31,7 +31,8 @@ const updatedAt = () =>
 
 // ---------------------------------------------------------------- enums
 
-export const ROLES = ['requester', 'agent', 'approver', 'manager', 'admin'] as const;
+/** list_editor chooses the columns everyone sees on each list. */
+export const ROLES = ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor'] as const;
 export type Role = (typeof ROLES)[number];
 export const roleEnum = pgEnum('role', ROLES);
 
@@ -41,11 +42,16 @@ export type Availability = (typeof AVAILABILITY)[number];
 export const availabilityEnum = pgEnum('availability', AVAILABILITY);
 
 /** The tables an admin grants per role, and how far: none, read, or read and write. */
-export const ACCESS_TABLES = ['incidents', 'requests', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports'] as const;
+export const ACCESS_TABLES = ['incidents', 'requests', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas'] as const;
 export type AccessTable = (typeof ACCESS_TABLES)[number];
-export const ACCESS_LEVELS = ['none', 'read', 'write'] as const;
-export type AccessLevel = (typeof ACCESS_LEVELS)[number];
-export const accessLevelEnum = pgEnum('access_level', ACCESS_LEVELS);
+/** Nothing in FlowDesk is deleted: people are deactivated and articles archived, which are writes. */
+export const ACL_OPERATIONS = ['read', 'create', 'write'] as const;
+export type AclOperation = (typeof ACL_OPERATIONS)[number];
+export const aclOperationEnum = pgEnum('acl_operation', ACL_OPERATIONS);
+/** Which tickets a rule covers. Other tables only use 'all'. */
+export const ACL_CONDITIONS = ['all', 'requested_by_me', 'my_groups', 'assigned_to_me', 'awaiting_my_approval'] as const;
+export type AclCondition = (typeof ACL_CONDITIONS)[number];
+export const aclConditionEnum = pgEnum('acl_condition', ACL_CONDITIONS);
 
 export const TICKET_TYPES = ['incident', 'service_request'] as const;
 export type TicketType = (typeof TICKET_TYPES)[number];
@@ -179,6 +185,8 @@ export const slaPolicies = pgTable(
   'sla_policies',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull().default(''),
+    description: text('description').notNull().default(''),
     priority: priorityEnum('priority').notNull(),
     /** Null applies to both ticket types. */
     ticketType: ticketTypeEnum('ticket_type'),
@@ -189,8 +197,11 @@ export const slaPolicies = pgTable(
     /** Percentage of the target at which to warn (escalate). */
     warnAtPercent: integer('warn_at_percent').notNull().default(80),
     active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('sla_policies_priority_type_uq').on(t.priority, t.ticketType)],
+  // One active definition per priority and ticket type; old ones stay for the tickets that used them.
+  (t) => [uniqueIndex('sla_policies_priority_type_uq').on(t.priority, t.ticketType).where(sql`${t.active}`)],
 );
 
 export interface CatalogField {
@@ -436,13 +447,38 @@ export const userSettings = pgTable(
  * How far each role reaches into each table. A missing row means the built-in default
  * (access/access-defaults.ts); a person with several roles gets the widest of them.
  */
-export const tableAccess = pgTable(
-  'table_access',
+/**
+ * Access control rules. Someone may read, create or write a table's records when an active rule
+ * for that table and operation names one of their roles (or no roles: everyone) and its condition
+ * holds for the record. A rule with a field narrows one field: when a field has rules, only
+ * the people they let in may read or change it.
+ */
+export const aclRules = pgTable(
+  'acl_rules',
   {
+    id: uuid('id').primaryKey().defaultRandom(),
     table: text('table').$type<AccessTable>().notNull(),
-    role: roleEnum('role').notNull(),
-    level: accessLevelEnum('level').notNull(),
+    operation: aclOperationEnum('operation').notNull(),
+    /** Null for the whole record. */
+    field: text('field'),
+    /** Empty: everyone who is signed in. */
+    roles: roleEnum('roles').array().notNull().default([]),
+    condition: aclConditionEnum('condition').notNull().default('all'),
+    description: text('description').notNull().default(''),
+    active: boolean('active').notNull().default(true),
+    /** Built-in rules keep admins in and the ticket forms working: they can't be changed. */
+    locked: boolean('locked').notNull().default(false),
+    createdAt: createdAt(),
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.table, t.role] })],
+  (t) => [index().on(t.table, t.operation)],
 );
+
+/** The columns a list shows, for everyone. Set by people with the list_editor role. */
+export const listLayouts = pgTable('list_layouts', {
+  list: text('list').primaryKey(),
+  columns: text('columns').array().notNull(),
+  updatedById: uuid('updated_by_id').references(() => users.id),
+  updatedAt: at('updated_at').notNull().defaultNow(),
+});
+
