@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { Check, ChevronDown, KeyRound, LogOut, Menu, Moon, Sun, X } from 'lucide-react'
+import { Check, ChevronDown, KeyRound, LogOut, Menu, Moon, Plug, Sun, X } from 'lucide-react'
 import { api, AVAILABILITY_LABEL, AVAILABILITY_NOTE, type Availability, type User } from './api'
-import { Logo } from './Logo'
+import { brandLabel, HeaderBrand, useBrand } from './brand'
 import { NavMenus, NavPanel } from './nav/Navigator'
 import { useRecordVisits } from './nav/modules'
 import { initNav } from './nav/navStore'
@@ -69,9 +69,7 @@ export function TopBar({ user, onSignedOut, onChanged }: { user: User; onSignedO
         </div>
       )}
 
-      <Link to="/" className="brand" aria-label="FlowDesk home">
-        <Logo />
-      </Link>
+      <BrandLink />
 
       <AccountMenu
         user={user}
@@ -167,6 +165,10 @@ export function AccountMenu({
             <KeyRound {...ICON} />
             Change password
           </Link>
+          <Link role="menuitem" className="menu-item" to="/account/tokens">
+            <Plug {...ICON} />
+            Connect an AI assistant
+          </Link>
           <button role="menuitem" className="menu-item" onClick={onSignOut}>
             <LogOut {...ICON} />
             Sign out
@@ -187,5 +189,14 @@ export function Avatar({ name, availability }: { name: string; availability?: Av
       {letters}
       {availability && <span className={`avail-dot ${availability}`} />}
     </span>
+  )
+}
+
+function BrandLink() {
+  const { org } = useBrand()
+  return (
+    <Link to="/" className="brand" aria-label={`${brandLabel(org)} home`}>
+      <HeaderBrand />
+    </Link>
   )
 }

@@ -22,5 +22,20 @@ export const signUpSchema = z.object({
 });
 export type SignUpDto = z.infer<typeof signUpSchema>;
 
-export const updateOrganisationSchema = z.object({ name: orgName.optional(), kind: z.enum(ORG_KINDS).optional() }).strict();
+export const updateOrganisationSchema = z
+  .object({
+    name: orgName.optional(),
+    kind: z.enum(ORG_KINDS).optional(),
+    /** Beside the logo in the header; empty or null goes back to the workspace name. */
+    brandName: z
+      .string()
+      .trim()
+      .max(60)
+      .nullable()
+      .transform((v) => v || null)
+      .optional(),
+    /** "FlowDesk × Acme", or Acme's brand alone. */
+    showFlowdesk: z.boolean().optional(),
+  })
+  .strict();
 export type UpdateOrganisationDto = z.infer<typeof updateOrganisationSchema>;

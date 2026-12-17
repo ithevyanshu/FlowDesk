@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, ApiError, formatDate, KB_STATUS_LABEL, type KbArticle } from '../api'
 import { Markdown } from '../Markdown'
+import { usePaths } from '../paths'
 
 export default function Article() {
+  const paths = usePaths()
   const { slug = '' } = useParams()
   // What was loaded, and for which slug: following a link to another article shows Loading, not the old one.
   const [loaded, setLoaded] = useState<{ slug: string; article?: KbArticle; error?: string } | null>(null)
@@ -33,7 +35,7 @@ export default function Article() {
     return (
       <section className="narrow">
         <p>
-          <Link to="/kb">Back to the knowledge base</Link>
+          <Link to={paths.kb}>Back to the knowledge base</Link>
         </p>
         <p role="alert" className="error">
           {error}
@@ -46,11 +48,11 @@ export default function Article() {
   return (
     <article className="narrow kb-article">
       <p>
-        <Link to="/kb">Back to the knowledge base</Link>
+        <Link to={paths.kb}>Back to the knowledge base</Link>
       </p>
       <div className="toolbar">
         <h1>{article.title}</h1>
-        {article.canEdit && (
+        {!paths.portal && article.canEdit && (
           <Link to={`/kb/${article.slug}/edit`} className="button secondary">
             Edit
           </Link>
@@ -63,7 +65,7 @@ export default function Article() {
       <Markdown source={article.body} />
       <aside className="kb-next">
         <p>Didn’t solve it?</p>
-        <Link to={`/incidents/new?${raise}`} className="button">
+        <Link to={`${paths.report}?${raise}`} className="button">
           Raise a ticket
         </Link>
       </aside>

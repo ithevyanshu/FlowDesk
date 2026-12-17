@@ -1,0 +1,96 @@
+import { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router'
+import { api, ApiError, formatDate, STATUS_LABEL, TYPE_LABEL, type Activity, type ApprovalChain, type Comment, type Ticket } from '../../api'
+import { Actions, Approval, Composer, Fact, Feed, Journey, LOCKED } from '../TicketDetail'
+
+/**
+ * A ticket as the person who raised it sees it, in the portal: where it is, the conversation
+ * and a reply box. No assignment panel, subtasks or SLA lists: those are the desk's.
+ */
+export default function PortalTicket() {
+  const { ref = '' } = useParams()
+  const [data, setData] = useState<{ ref: string; ticket: Ticket; activity: Activity[]; comments: Comment[]; chain: ApprovalChain } | null>(null)
+  const [error, setError] = useState('')
+  const [version, setVersion] = useState(0)
+  const reload = () => setVersion((v) => v + 1)
+
+  useEffect(() => {
+    let current = true
+    const path = `/tickets/${encodeURIComponent(ref)}`
+    Promise.all([api<Ticket>(path), api<Activity[]>(`${path}/activity`), api<Comment[]>(`${path}/comments`), api<ApprovalChain>(`${path}/approvals`)])
+      .then(([ticket, activity, comments, chain]) => {
+        if (!current) return
+        setError('')
+        setData({ ref, ticket, activity, comments, chain })
+      })
+      .catch((e) => current && setError(e instanceof ApiError && e.status !== 500 ? 'Ticket not found' : 'Could not load the ticket'))
+    return () => {
+      current = false
+    }
+  }, [ref, version])
+
+  if (error)
+    return (
+      <section className="portal-page">
+        <p className="error">{error}</p>
+        <Link to="/portal/tickets">Back to my tickets</Link>
+      </section>
+    )
+  if (!data || data.ref !== ref) return <p className="muted">Loading…</p>
+  const { ticket, activity, comments, chain } = data
+
+  return (
+    <section className="detail portal-page">
+      <Link className="back" to="/portal/tickets">
+        Back to my tickets
+      </Link>
+      <div className="detail-head">
+        <span className="number">{ticket.number}</span>
+        <h1>{ticket.title}</h1>
+        <div className="badges">
+          <span className={`state ${ticket.status}`}>{STATUS_LABEL[ticket.status]}</span>
+          <span className="muted">{TYPE_LABEL[ticket.type]}</span>
+        </div>
+      </div>
+
+      <Journey status={ticket.status} />
+      <Actions ticket={ticket} onChanged={reload} />
+
+      <div className="detail-grid">
+        <article>
+          {ticket.status === 'on_hold' && ticket.onHoldReason && (
+            <p className="callout">
+              <strong>On hold:</strong> {ticket.onHoldReason}
+            </p>
+          )}
+          {chain.steps.length > 0 && <Approval ticket={ticket} chain={chain} onDecided={reload} />}
+          {ticket.resolutionNote && (
+            <p className="callout ok">
+              <strong>Resolution:</strong> {ticket.resolutionNote}
+            </p>
+          )}
+          <h2>Description</h2>
+          {ticket.description ? <p className="prewrap">{ticket.description}</p> : <p className="muted">No description.</p>}
+
+          <h2>Conversation</h2>
+          <Feed ticket={ticket} activity={activity} comments={comments} />
+          {LOCKED.includes(ticket.status) ? (
+            <p className="muted">This ticket is {STATUS_LABEL[ticket.status].toLowerCase()}, so nothing more can be added. Raise a new one if you still need help.</p>
+          ) : (
+            ticket.canComment && <Composer ticket={ticket} staff={false} onSent={reload} />
+          )}
+        </article>
+
+        <aside>
+          <dl className="facts">
+            <Fact label="Being handled by" value={ticket.assignee?.name ?? ticket.group?.name ?? 'Not picked up yet'} />
+            {ticket.catalogItem && <Fact label="Requested item" value={ticket.catalogItem.name} />}
+            <Fact label="Opened" value={formatDate(ticket.createdAt)} />
+            {ticket.resolvedAt && <Fact label="Resolved" value={formatDate(ticket.resolvedAt)} />}
+            {ticket.closedAt && <Fact label="Closed" value={formatDate(ticket.closedAt)} />}
+          </dl>
+        </aside>
+      </div>
+    </section>
+  )
+}

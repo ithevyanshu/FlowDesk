@@ -1,4 +1,26 @@
-import { Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Patch, Post, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  Logger,
+  NotFoundException,
+  Patch,
+  Post,
+  Put,
+  Req,
+  Res,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { serveFile, StorageDisk, uploadToDisk, type StoredUpload } from '@nestjs/storage';
+import type { Request, Response } from 'express';
 import { CurrentUser, PasswordHasher, Public, SignInService } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { InjectDrizzle } from '@nestjs/drizzle';
@@ -16,6 +38,10 @@ import { signUpSchema, updateOrganisationSchema, type SignUpDto, type UpdateOrga
 /** Sign-up is open unless the operator closes it: SIGNUP=closed. */
 export const signUpOpen = () => process.env.SIGNUP !== 'closed';
 
+/** A workspace logo: a picture, checked from its bytes, small enough for a header. */
+export const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+export const MAX_LOGO_SIZE = 512 * 1024;
+
 const isUniqueViolation = (e: unknown) =>
   (e as { code?: string })?.code === '23505' || (e as { cause?: { code?: string } })?.cause?.code === '23505';
 
@@ -31,7 +57,10 @@ export class OrganisationsController {
     private readonly passwordHasher: PasswordHasher,
     private readonly signInService: SignInService,
     private readonly access: AccessService,
+    private readonly disk: StorageDisk,
   ) {}
+
+  private readonly logger = new Logger(OrganisationsController.name);
 
   /** Whether this install takes new workspaces, for the sign-up page. */
   @Public()
@@ -81,7 +110,86 @@ export class OrganisationsController {
   async get() {
     const org = await this.db.query.organisations.findFirst({ where: eq(organisations.id, orgId()) });
     if (!org) throw new NotFoundException();
-    return { id: org.id, name: org.name, kind: org.kind, createdAt: org.createdAt };
+    return {
+      id: org.id,
+      name: org.name,
+      kind: org.kind,
+      createdAt: org.createdAt,
+      brandName: org.brandName,
+      showFlowdesk: org.showFlowdesk,
+      /** Changes whenever the logo does, so browsers never show an old one. */
+      logoUrl: org.logoKey ? `/api/organisation/logo?v=${org.updatedAt.getTime()}` : null,
+    };
+  }
+
+  /** The workspace's logo, for everyone in it. */
+  @Get('organisation/logo')
+  @Can.Anyone()
+  async logo(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const org = await this.db.query.organisations.findFirst({ where: eq(organisations.id, orgId()), columns: { logoKey: true } });
+    if (!org?.logoKey) throw new NotFoundException('No logo');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    return serveFile(this.disk, org.logoKey, { req, res, filename: 'logo', disposition: 'inline' });
+  }
+
+  /** Admins upload the workspace's logo (multipart field `logo`): PNG, JPEG or WebP, up to 512 KB. */
+  @Put('organisation/logo')
+  @Can.Anyone()
+  @UseInterceptors(
+    FileInterceptor('logo', {
+      storage: uploadToDisk({ contentTypes: LOGO_TYPES }),
+      limits: { fileSize: MAX_LOGO_SIZE, files: 1 },
+    }),
+  )
+  async uploadLogo(@CurrentUser() user: User, @UploadedFile() file: StoredUpload | undefined) {
+    if (!hasRole(user, 'admin')) {
+      if (file) await this.discard(file.key);
+      throw new ForbiddenException('Only admins change the workspace');
+    }
+    if (!file) throw new BadRequestException('Choose a PNG, JPEG or WebP picture');
+    const before = await this.db.query.organisations.findFirst({ where: eq(organisations.id, orgId()), columns: { logoKey: true } });
+    await this.db.transaction(async (tx) => {
+      await tx.update(organisations).set({ logoKey: file.key, updatedAt: new Date() }).where(eq(organisations.id, orgId()));
+      await tx.insert(auditLog).values({
+        orgId: orgId(),
+        entityType: 'organisation',
+        entityId: orgId(),
+        actorId: user.id,
+        action: 'updated',
+        changes: { logo: { from: before?.logoKey ? 'set' : null, to: 'set' } },
+      });
+    });
+    if (before?.logoKey) await this.discard(before.logoKey);
+    return this.get();
+  }
+
+  @Delete('organisation/logo')
+  @Can.Anyone()
+  async removeLogo(@CurrentUser() user: User) {
+    if (!hasRole(user, 'admin')) throw new ForbiddenException('Only admins change the workspace');
+    const before = await this.db.query.organisations.findFirst({ where: eq(organisations.id, orgId()), columns: { logoKey: true } });
+    if (!before?.logoKey) return this.get();
+    await this.db.transaction(async (tx) => {
+      await tx.update(organisations).set({ logoKey: null, updatedAt: new Date() }).where(eq(organisations.id, orgId()));
+      await tx.insert(auditLog).values({
+        orgId: orgId(),
+        entityType: 'organisation',
+        entityId: orgId(),
+        actorId: user.id,
+        action: 'updated',
+        changes: { logo: { from: 'set', to: null } },
+      });
+    });
+    await this.discard(before.logoKey);
+    return this.get();
+  }
+
+  private async discard(key: string) {
+    try {
+      await this.disk.delete([key]);
+    } catch (error) {
+      this.logger.warn(`Could not delete an old logo: ${String(error)}`);
+    }
   }
 
   /** Admins rename the workspace or change what kind it is. */
@@ -91,7 +199,7 @@ export class OrganisationsController {
     if (!hasRole(user, 'admin')) throw new ForbiddenException('Only admins change the workspace');
     const before = await this.get();
     const changes: Record<string, { from: unknown; to: unknown }> = {};
-    for (const key of ['name', 'kind'] as const) {
+    for (const key of ['name', 'kind', 'brandName', 'showFlowdesk'] as const) {
       if (body[key] !== undefined && body[key] !== before[key]) changes[key] = { from: before[key], to: body[key] };
     }
     if (!Object.keys(changes).length) return before;

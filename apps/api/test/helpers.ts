@@ -5,7 +5,7 @@ import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 import { OutboxRelay } from '@nestjs/outbox';
 import type { Queue } from 'bullmq';
 import { InMemoryDisk, STORAGE_MODULE_OPTIONS } from '@nestjs/storage';
-import { Test } from '@nestjs/testing';
+import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
@@ -17,13 +17,16 @@ import type { Role } from '../src/users/user.js';
  * an in-memory disk and emails to an in-memory mailbox (`mailbox(app)`), so
  * tests touch no files, send nothing and can inspect both.
  */
-export async function createApp(attachments = new InMemoryDisk()): Promise<INestApplication<App>> {
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+export async function createApp(
+  attachments = new InMemoryDisk(),
+  customize: (builder: TestingModuleBuilder) => TestingModuleBuilder = (b) => b,
+): Promise<INestApplication<App>> {
+  const builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(STORAGE_MODULE_OPTIONS)
     .useValue({ default: 'attachments', disks: { attachments } })
     .overrideProvider(MailTransport)
-    .useValue(new InMemoryMailTransport())
-    .compile();
+    .useValue(new InMemoryMailTransport());
+  const moduleRef = await customize(builder).compile();
   const app = moduleRef.createNestApplication<INestApplication<App>>();
   app.setGlobalPrefix('api');
   app.useGlobalPipes(new StandardSchemaValidationPipe());

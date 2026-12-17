@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router'
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router'
 import { api, ApiError, can, isStaff, type User } from './api'
 import { Logo } from './Logo'
 import SignInScene from './SignInScene'
@@ -38,6 +38,14 @@ import UserForm from './pages/UserForm'
 import UsersImport from './pages/UsersImport'
 import UsersList from './pages/UsersList'
 import Organisation from './pages/Organisation'
+import Branding from './pages/Branding'
+import Agents from './pages/Agents'
+import AgentForm from './pages/AgentForm'
+import AccessTokens from './pages/AccessTokens'
+import PortalTicket from './pages/portal/PortalTicket'
+import PortalTickets from './pages/portal/PortalTickets'
+import { BrandProvider } from './brand'
+import { ChatLauncher } from './Chat'
 import PublicSite from './site/Site'
 import { isPublicDoc } from './site/paths'
 
@@ -83,7 +91,9 @@ export default function App() {
   return (
     <BrowserRouter>
       <FieldsProvider>
-        <Shell user={user} setUser={setUser} />
+        <BrandProvider>
+          <Shell user={user} setUser={setUser} />
+        </BrandProvider>
       </FieldsProvider>
     </BrowserRouter>
   )
@@ -91,18 +101,42 @@ export default function App() {
 
 /**
  * Two shells: the desk (module menus, dashboard) for agents, managers and admins, and the
- * self-service portal for everyone else. Staff can open the portal at /portal.
+ * self-service portal (/portal/...) for everyone else. People without desk access get the
+ * portal's routes only; their old desk links (emails, bookmarks) lead into the portal.
+ * Staff can open the portal too.
  */
 function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => void }) {
   const location = useLocation()
   const staff = isStaff(user)
-  const portal = !staff || location.pathname === '/portal'
+  const portal = !staff || location.pathname.startsWith('/portal')
   const admin = user.roles.includes('admin')
   const routes = (
     <Routes>
       {/* Requesters land on the self-service portal; the desk on the dashboard. */}
-      <Route path="/" element={staff ? <Dashboard user={user} /> : <Portal user={user} />} />
+      <Route path="/" element={staff ? <Dashboard user={user} /> : <Navigate to="/portal" replace />} />
       <Route path="/portal" element={<Portal user={user} />} />
+      {can(user, 'incidents', 'create') && <Route path="/portal/report" element={<NewTicket user={user} kind="incident" />} />}
+      {can(user, 'requests', 'create') && <Route path="/portal/request" element={<NewTicket user={user} kind="request" />} />}
+      <Route path="/portal/tickets" element={<PortalTickets />} />
+      <Route path="/portal/tickets/:ref" element={<PortalTicket />} />
+      {can(user, 'knowledge', 'read') && <Route path="/portal/kb" element={<Knowledge user={user} />} />}
+      {can(user, 'knowledge', 'read') && <Route path="/portal/kb/:slug" element={<Article />} />}
+      {user.roles.includes('approver') && <Route path="/portal/approvals" element={<Approvals me={user} />} />}
+      <Route path="/account/tokens" element={<AccessTokens />} />
+      {!staff && (
+        <>
+          <Route path="/tickets" element={<Navigate to="/portal/tickets" replace />} />
+          <Route path="/tickets/new" element={<NewTicketRedirect />} />
+          <Route path="/tickets/:ref" element={<ToPortal base="/portal/tickets" />} />
+          <Route path="/incidents/new" element={<ToPortal base="/portal/report" />} />
+          <Route path="/requests/new" element={<ToPortal base="/portal/request" />} />
+          <Route path="/kb" element={<Navigate to="/portal/kb" replace />} />
+          <Route path="/kb/:slug" element={<ToPortal base="/portal/kb" />} />
+          <Route path="/approvals" element={<Navigate to="/portal/approvals" replace />} />
+        </>
+      )}
+      {staff && (
+        <>
 
       {can(user, 'knowledge', 'read') && <Route path="/kb" element={<Knowledge user={user} />} />}
       {can(user, 'knowledge', 'create') && <Route path="/kb/new" element={<ArticleEditor />} />}
@@ -152,6 +186,12 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'slas', 'read') && <Route path="/slas/:id" element={<SlaForm me={user} />} />}
       {can(user, 'slas', 'read') && <Route path="/ticket-slas" element={<TicketSlasList me={user} />} />}
       {user.roles.includes('approver') && <Route path="/approvals" element={<Approvals me={user} />} />}
+      {admin && <Route path="/branding" element={<Branding />} />}
+      {admin && <Route path="/agents" element={<Agents me={user} />} />}
+      {admin && <Route path="/agents/new" element={<AgentForm />} />}
+      {admin && <Route path="/agents/:id" element={<AgentForm />} />}
+        </>
+      )}
       <Route
         path="/account/password"
         element={
@@ -171,6 +211,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       <div className="shell portal-shell">
         <PortalBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />
         <main className="content portal-content">{routes}</main>
+        <ChatLauncher />
       </div>
       </ListLayoutsProvider>
     )
@@ -181,9 +222,18 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       <TopBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />
       <PinnedNav user={user} />
       <main className="content">{routes}</main>
+      <ChatLauncher />
     </div>
     </ListLayoutsProvider>
   )
+}
+
+/** A desk link for someone without desk access: the same page in the portal, query kept. */
+function ToPortal({ base }: { base: string }) {
+  const { ref, slug } = useParams()
+  const { search } = useLocation()
+  const tail = ref ?? slug
+  return <Navigate to={`${base}${tail ? `/${encodeURIComponent(tail)}` : ''}${search}`} replace />
 }
 
 /** Old links (/tickets/new?item=…, ?type=request) go to the form for their type. */

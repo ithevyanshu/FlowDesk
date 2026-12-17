@@ -3,6 +3,8 @@ import { useLocation } from 'react-router'
 import {
   BookOpen,
   Building2,
+  Bot,
+  Palette,
   CheckSquare,
   FilePlus,
   FolderKanban,
@@ -81,6 +83,8 @@ export function modulesFor(user: User): ModuleGroup[] {
     ...(can(user, 'slas', 'read') ? [{ path: '/slas', label: 'SLA definitions', icon: Timer }] : []),
     ...(can(user, 'slas', 'read') ? [{ path: '/ticket-slas', label: 'Ticket SLAs', icon: Hourglass }] : []),
     ...(user.roles.includes('admin') ? [{ path: '/organisation', label: 'Workspace', icon: Building2 }] : []),
+    ...(user.roles.includes('admin') ? [{ path: '/branding', label: 'Branding', icon: Palette }] : []),
+    ...(user.roles.includes('admin') ? [{ path: '/agents', label: 'AI agents', icon: Bot }] : []),
     ...(user.roles.includes('admin') ? [{ path: '/acl', label: 'Access control', icon: ShieldCheck }] : []),
     ...(user.roles.includes('admin') ? [{ path: '/tables', label: 'Tables and fields', icon: Table2 }] : []),
   ]

@@ -13,6 +13,7 @@ import {
   type User,
 } from '../api'
 import { useArticles } from '../useArticles'
+import { usePaths } from '../paths'
 import { RecordHeader } from '../Record'
 import { readCustom, useFields } from '../fields'
 import { CustomInputs } from '../FieldInputs'
@@ -22,6 +23,7 @@ type Kind = 'incident' | 'request'
 /** One form per type: /incidents/new reports a problem, /requests/new asks for a catalog item. */
 export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
   const navigate = useNavigate()
+  const paths = usePaths()
   // The portal and articles link here with ?item=, ?type=request, ?category= and ?title=.
   const [params] = useSearchParams()
   // Requesters raise tickets from the portal; it is where they go back to.
@@ -70,7 +72,7 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
     setError('')
     try {
       const ticket = await api<Ticket>('/tickets', { body })
-      navigate(`/tickets/${ticket.number}`)
+      navigate(paths.ticket(ticket.number))
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not create the ticket.')
       setBusy(false)
@@ -145,7 +147,7 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
                 <ul>
                   {suggestions.map((a) => (
                     <li key={a.id}>
-                      <Link to={`/kb/${a.slug}`} target="_blank" rel="noreferrer">
+                      <Link to={paths.article(a.slug)} target="_blank" rel="noreferrer">
                         {a.title}
                       </Link>
                     </li>

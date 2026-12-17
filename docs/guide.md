@@ -281,3 +281,15 @@ Migration `0010_subtasks_and_table_fields` adds both, the subtask access rules a
 - [x] ITSM-12 Requester portal and knowledge base
 - [x] ITSM-13 Dashboard
 - [x] ITSM-14 Test permissions, workflows and SLAs; pilot ready to run (docs/pilot.md)
+
+## Branding, the portal, and AI
+
+**Branding.** *Administration, Branding* (`/branding`, admins only) sets the header: a logo (PNG, JPEG or WebP up to 512 KB, checked from its bytes and kept on the attachments disk), the name beside it (the workspace name by default), and whether FlowDesk shows next to it ("FlowDesk × Acme") or not. `GET /api/organisation` returns `brandName`, `showFlowdesk` and `logoUrl`; `PUT`/`DELETE /api/organisation/logo`, `GET /api/organisation/logo`.
+
+**The portal.** Everything a requester does lives under `/portal`: home, `/portal/report`, `/portal/request`, `/portal/tickets` (open, waiting for you, closed), `/portal/tickets/:ref`, `/portal/kb`, `/portal/kb/:slug` and `/portal/approvals`. People without desk access (no agent, manager or admin role) get only these and their account pages; old desk links, including those in emails, redirect to the same page in the portal. Staff can open the portal too.
+
+**Access tokens and the MCP server.** Anyone can connect an AI assistant (*account menu, Connect an AI assistant*, `/account/tokens`). A token is `fd_…`, shown once, stored as a hash, read-only or read-write, and expires after 7, 30, 90 or 365 days or never. It opens `POST /api/mcp` (Streamable HTTP) and nothing else; the session cookie doesn't open the MCP server. Its tools, all run as the token's person through the same services and access rules: `search_articles`, `read_article`, `list_tickets`, `get_ticket`, `create_ticket`, `add_comment`, `change_status`. A read-only token is refused the last three. `GET`/`POST /api/tokens`, `DELETE /api/tokens/:id`.
+
+**AI agents.** *Administration, AI agents* (`/agents`, admins only) adds Claude, ChatGPT or Gemini with the workspace's own API key, encrypted with `SECRETS_KEY` (AES-256-GCM) and never sent back. Each agent gets the same tools as above, chosen one by one, extra instructions, and who may chat with it: everyone, staff only, or nobody. The chat button sits at the bottom right of the portal and the desk; the agent acts as the person chatting and is told to ask before changing anything. *Check connection* makes one small call to test the key. `GET /api/agents/available`, `POST /api/agents/:id/chat`, `GET`/`POST /api/agents`, `GET`/`PATCH`/`DELETE /api/agents/:id`, `POST /api/agents/:id/check`.
+
+Migration `0012_branding_tokens_agents` adds the logo and brand columns and the `api_tokens` and `ai_agents` tables. Back up before applying it to the pilot, and set `SECRETS_KEY` in `.env.pilot` before adding agents.

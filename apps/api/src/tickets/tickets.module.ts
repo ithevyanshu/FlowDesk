@@ -14,6 +14,6 @@ import { TicketsService } from './tickets.service.js';
   imports: [RoutingModule, CatalogModule, SlaModule],
   controllers: [TicketsController, CommentsController, ApprovalsController],
   providers: [TicketsService, CommentsService, ApprovalsService, TicketPolicy],
-  exports: [TicketsService],
+  exports: [TicketsService, CommentsService],
 })
 export class TicketsModule {}

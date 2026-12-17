@@ -231,7 +231,7 @@ function actionLabel(from: TicketStatus, to: TicketStatus) {
   return STATUS_LABEL[to]
 }
 
-function Actions({ ticket, onChanged }: { ticket: Ticket; onChanged: () => void }) {
+export function Actions({ ticket, onChanged }: { ticket: Ticket; onChanged: () => void }) {
   const [pending, setPending] = useState<{ to: TicketStatus; requires?: NoteKind } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -453,7 +453,7 @@ function describe(a: Activity): string {
   return `changed ${parts.join(', ')}`
 }
 
-function Fact({ label, value }: { label: string; value?: string | null }) {
+export function Fact({ label, value }: { label: string; value?: string | null }) {
   return (
     <div>
       <dt>{label}</dt>
@@ -466,7 +466,7 @@ const STOPS: TicketStatus[] = ['new', 'assigned', 'in_progress', 'resolved', 'cl
 const STOP_OF: Partial<Record<TicketStatus, TicketStatus>> = { pending_approval: 'new', on_hold: 'in_progress', rejected: 'closed' }
 
 /** The ticket's position along the flow: the one rich element on this page. */
-function Journey({ status }: { status: TicketStatus }) {
+export function Journey({ status }: { status: TicketStatus }) {
   const at = STOPS.indexOf(STOP_OF[status] ?? status)
   return (
     <ol className="journey" aria-label={`Status: ${STATUS_LABEL[status]}`}>
@@ -483,12 +483,12 @@ function Journey({ status }: { status: TicketStatus }) {
   )
 }
 
-const LOCKED: TicketStatus[] = ['closed', 'rejected']
+export const LOCKED: TicketStatus[] = ['closed', 'rejected']
 
 type FeedItem = { at: string; key: string } & ({ kind: 'comment'; comment: Comment } | { kind: 'event'; event: Activity })
 
 /** Replies, work notes and history in one stream, oldest first. */
-function Feed({ ticket, activity, comments }: { ticket: Ticket; activity: Activity[]; comments: Comment[] }) {
+export function Feed({ ticket, activity, comments }: { ticket: Ticket; activity: Activity[]; comments: Comment[] }) {
   const items: FeedItem[] = [
     ...comments.map((c): FeedItem => ({ kind: 'comment', comment: c, at: c.createdAt, key: `c${c.id}` })),
     ...activity.map((a): FeedItem => ({ kind: 'event', event: a, at: a.createdAt, key: `a${a.id}` })),
@@ -532,7 +532,7 @@ function Feed({ ticket, activity, comments }: { ticket: Ticket; activity: Activi
 }
 
 /** Writes a reply (or, for staff, a work note) with up to five files. */
-function Composer({ ticket, staff, onSent }: { ticket: Ticket; staff: boolean; onSent: () => void }) {
+export function Composer({ ticket, staff, onSent }: { ticket: Ticket; staff: boolean; onSent: () => void }) {
   const [internal, setInternal] = useState(!ticket.canComment)
   const [files, setFiles] = useState<File[]>([])
   const [error, setError] = useState('')
@@ -639,7 +639,7 @@ const STEP_LABEL: Record<ApprovalChain['steps'][number]['state'], string> = {
 }
 
 /** The request's approval chain, and the decision form for whoever's step is next. */
-function Approval({ ticket, chain, onDecided }: { ticket: Ticket; chain: ApprovalChain; onDecided: () => void }) {
+export function Approval({ ticket, chain, onDecided }: { ticket: Ticket; chain: ApprovalChain; onDecided: () => void }) {
   const [comment, setComment] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)

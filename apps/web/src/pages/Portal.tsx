@@ -51,11 +51,11 @@ export default function Portal({ user }: { user: User }) {
       {waiting.length > 0 && (
         <div className="notice" role="status">
           {waiting.length === 1 ? 'One of your tickets has' : `${waiting.length} of your tickets have`} been resolved. Check the fix, then close or
-          reopen: <Link to={`/tickets/${waiting[0].number}`}>{waiting[0].number}</Link>
+          reopen: <Link to={`/portal/tickets/${waiting[0].number}`}>{waiting[0].number}</Link>
           {waiting.length > 1 && (
             <>
               {' '}
-              and <Link to="/tickets?status=resolved&requester=me">the others</Link>
+              and <Link to="/portal/tickets?show=resolved">the others</Link>
             </>
           )}
           .
@@ -63,7 +63,7 @@ export default function Portal({ user }: { user: User }) {
       )}
 
       <div className="portal-ask">
-        <Link to={`/incidents/new${q.trim() ? `?${new URLSearchParams({ title: q.trim() })}` : ''}`} className="ask">
+        <Link to={`/portal/report${q.trim() ? `?${new URLSearchParams({ title: q.trim() })}` : ''}`} className="ask">
           <span className="ask-title">Report an incident</span>
           <span className="ask-note">Something is broken or not working as it should.</span>
         </Link>
@@ -74,7 +74,7 @@ export default function Portal({ user }: { user: User }) {
             <ul className="ask-items">
               {catalog.map((i) => (
                 <li key={i.id}>
-                  <Link to={`/requests/new?${new URLSearchParams({ item: i.id })}`}>{i.name}</Link>
+                  <Link to={`/portal/request?${new URLSearchParams({ item: i.id })}`}>{i.name}</Link>
                 </li>
               ))}
             </ul>
@@ -85,7 +85,7 @@ export default function Portal({ user }: { user: User }) {
       <div className="panel">
         <div className="panel-head">
           <h2>Your open tickets</h2>
-          <Link to="/tickets?requester=me">All your tickets</Link>
+          <Link to="/portal/tickets">All your tickets</Link>
         </div>
         {mine === null ? (
           <p className="muted">Loading…</p>
@@ -95,7 +95,7 @@ export default function Portal({ user }: { user: User }) {
           <ul className="recent">
             {mine.map((t) => (
               <li key={t.id}>
-                <Link to={`/tickets/${t.number}`} className="recent-row">
+                <Link to={`/portal/tickets/${t.number}`} className="recent-row">
                   <span className="num">{t.number}</span>
                   <span className="recent-title">{t.title}</span>
                   <span className={`state ${t.status}`}>{STATUS_LABEL[t.status]}</span>
@@ -119,7 +119,7 @@ function PopularArticles() {
     <div className="panel">
       <div className="panel-head">
         <h2>Help articles</h2>
-        <Link to="/kb">Browse all</Link>
+        <Link to="/portal/kb">Browse all</Link>
       </div>
       <ArticleList articles={latest} />
     </div>

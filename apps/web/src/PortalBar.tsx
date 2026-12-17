@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import { api, can, isStaff, type User } from './api'
-import { Logo } from './Logo'
+import { brandLabel, HeaderBrand, useBrand } from './brand'
 import { AccountMenu } from './TopBar'
 import { applyTheme, currentTheme, watchSystemTheme, type Theme } from './theme'
 
@@ -11,6 +11,7 @@ import { applyTheme, currentTheme, watchSystemTheme, type Theme } from './theme'
  */
 export function PortalBar({ user, onSignedOut, onChanged }: { user: User; onSignedOut: () => void; onChanged: (user: User) => void }) {
   const location = useLocation()
+  const { org } = useBrand()
   const [openOn, setOpenOn] = useState<string | null>(null)
   const open = openOn === location.pathname
   const bar = useRef<HTMLElement>(null)
@@ -30,20 +31,20 @@ export function PortalBar({ user, onSignedOut, onChanged }: { user: User; onSign
   }, [open])
 
   const staff = isStaff(user)
-  const home = staff ? '/portal' : '/'
+  const home = '/portal'
   const links = [
     { to: home, label: 'Home', end: true },
-    ...(can(user, 'incidents', 'create') ? [{ to: '/incidents/new', label: 'Report an incident' }] : []),
-    ...(can(user, 'requests', 'create') ? [{ to: '/requests/new', label: 'Request something' }] : []),
-    { to: '/tickets?requester=me', label: 'My tickets' },
-    ...(can(user, 'knowledge', 'read') ? [{ to: '/kb', label: 'Help articles' }] : []),
-    ...(user.roles.includes('approver') ? [{ to: '/approvals', label: 'Approvals' }] : []),
+    ...(can(user, 'incidents', 'create') ? [{ to: '/portal/report', label: 'Report an incident' }] : []),
+    ...(can(user, 'requests', 'create') ? [{ to: '/portal/request', label: 'Request something' }] : []),
+    { to: '/portal/tickets', label: 'My tickets' },
+    ...(can(user, 'knowledge', 'read') ? [{ to: '/portal/kb', label: 'Help articles' }] : []),
+    ...(user.roles.includes('approver') ? [{ to: '/portal/approvals', label: 'Approvals' }] : []),
   ]
 
   return (
     <header className="portalbar" ref={bar}>
-      <Link to={home} className="brand" aria-label="FlowDesk portal home">
-        <Logo />
+      <Link to={home} className="brand" aria-label={`${brandLabel(org)} portal home`}>
+        <HeaderBrand />
         <span className="portal-tag">Portal</span>
       </Link>
       <nav className="portal-nav" aria-label="Portal">

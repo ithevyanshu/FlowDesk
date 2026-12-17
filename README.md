@@ -17,6 +17,9 @@ An IT service desk you run on your own server: incidents, service requests, appr
 - **Access control.** Rules per table, field and role, down to "only tickets in my groups".
 - **Tables and fields.** Admins add columns to any table and make fields mandatory or hidden, per state if needed.
 - **Workspaces.** Organisations sign up from the homepage and each gets its own workspace. Nothing in one is visible from another.
+- **Your brand.** Put your logo and name in the header: "FlowDesk × Acme", or Acme alone.
+- **Portal of its own.** Requesters stay in the self-service portal and never see the agents' desk.
+- **AI agents and MCP.** Add Claude, ChatGPT or Gemini with your own API key as a chat assistant that can look things up and act on tickets. Or connect any AI assistant to FlowDesk's MCP server with a personal access token. Either way the AI acts as the person using it, with their access.
 
 ![An incident in progress: its path from New to Closed, the conversation, and the assignment panel](apps/web/public/screens/ticket-detail.webp)
 
@@ -36,7 +39,7 @@ docker compose -f compose.pilot.yml --env-file .env.pilot up -d --build
 
 The first start creates the database and the first workspace with its admin. Open the address you set in `APP_URL` and sign in. [docs/pilot.md](docs/pilot.md) covers backups, updates, email and running it on an office network.
 
-To stop anyone else from creating workspaces on your server, set `SIGNUP=closed` in `.env.pilot`.
+To stop anyone else from creating workspaces on your server, set `SIGNUP=closed` in `.env.pilot`. To store AI provider keys, set `SECRETS_KEY` there too (the example file says how to make one).
 
 ## Develop
 

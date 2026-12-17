@@ -6,5 +6,6 @@ import { KbService } from './kb.service.js';
 @Module({
   controllers: [KbController],
   providers: [KbService, KbPolicy],
+  exports: [KbService],
 })
 export class KbModule {}

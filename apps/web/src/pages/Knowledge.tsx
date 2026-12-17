@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, can, formatDate, isStaff, KB_STATUS_LABEL, type Category, type KbArticleSummary, type KbStatus, type User } from '../api'
 import { useArticles } from '../useArticles'
+import { usePaths } from '../paths'
 
 /** Browse and search the knowledge base. */
 export default function Knowledge({ user }: { user: User }) {
+  const paths = usePaths()
   const staff = isStaff(user)
   const [params, setParams] = useSearchParams()
   const [q, setQ] = useState(params.get('q') ?? '')
@@ -28,7 +30,7 @@ export default function Knowledge({ user }: { user: User }) {
     <section className="kb">
       <div className="toolbar">
         <h1>Knowledge base</h1>
-        {can(user, 'knowledge', 'create') && (
+        {!paths.portal && can(user, 'knowledge', 'create') && (
           <Link to="/kb/new" className="button">
             New article
           </Link>
@@ -71,7 +73,7 @@ export default function Knowledge({ user }: { user: User }) {
       ) : articles.length === 0 ? (
         <p className="muted">
           {q.trim() ? `No articles match “${q.trim()}”.` : 'No articles here yet.'}{' '}
-          <Link to="/incidents/new">Report an incident</Link> and the service desk will help.
+          <Link to={paths.report}>Report an incident</Link> and the service desk will help.
         </p>
       ) : (
         <ArticleList articles={articles} showStatus={staff} />
@@ -81,11 +83,12 @@ export default function Knowledge({ user }: { user: User }) {
 }
 
 export function ArticleList({ articles, showStatus = false }: { articles: KbArticleSummary[]; showStatus?: boolean }) {
+  const paths = usePaths()
   return (
     <ul className="article-list">
       {articles.map((a) => (
         <li key={a.id}>
-          <Link to={`/kb/${a.slug}`} className="article-row">
+          <Link to={paths.article(a.slug)} className="article-row">
             <span className="article-title">
               {a.title}
               {showStatus && a.status !== 'published' && <span className={`kb-status ${a.status}`}>{KB_STATUS_LABEL[a.status]}</span>}

@@ -106,6 +106,12 @@ export const organisations = pgTable('organisations', {
   /** The last ticket and subtask numbers used: each workspace counts from 1001. */
   ticketCounter: integer('ticket_counter').notNull().default(1000),
   subtaskCounter: integer('subtask_counter').notNull().default(1000),
+  /** The workspace's own logo, on the attachments disk; null shows FlowDesk's. */
+  logoKey: text('logo_key'),
+  /** The name shown beside the logo in the header; null uses the workspace name. */
+  brandName: text('brand_name'),
+  /** Show FlowDesk next to the workspace's brand ("FlowDesk × Acme"), or the workspace's alone. */
+  showFlowdesk: boolean('show_flowdesk').notNull().default(true),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -620,3 +626,56 @@ export const tableFields = pgTable(
   },
   (t) => [uniqueIndex('table_fields_table_key_uq').on(t.orgId, t.table, t.key)],
 );
+
+/**
+ * Personal access tokens: an AI assistant or script connects to the MCP server as the
+ * person who made the token, with their roles and access rules. Only the hash is kept.
+ */
+export const apiTokens = pgTable(
+  'api_tokens',
+  {
+    /** The key's public id, from ApiKeyProvider.generate(). */
+    id: text('id').primaryKey(),
+    orgId: orgId(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    hash: text('hash').notNull(),
+    /** read: look things up only. write: also raise, comment on and move tickets. */
+    access: text('access').$type<'read' | 'write'>().notNull().default('read'),
+    expiresAt: at('expires_at'),
+    lastUsedAt: at('last_used_at'),
+    revokedAt: at('revoked_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('api_tokens_user_idx').on(t.userId)],
+);
+
+export const AI_PROVIDERS = ['anthropic', 'openai', 'google'] as const;
+export type AiProvider = (typeof AI_PROVIDERS)[number];
+
+/**
+ * An AI agent an admin added to the workspace: a model from Claude, ChatGPT or Gemini with
+ * the workspace's own API key, what it may do, and whether people can chat with it.
+ */
+export const aiAgents = pgTable('ai_agents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: orgId(),
+  name: text('name').notNull(),
+  provider: text('provider').$type<AiProvider>().notNull(),
+  model: text('model').notNull(),
+  /** AES-256-GCM with SECRETS_KEY; never sent back to the browser. */
+  apiKeyEncrypted: text('api_key_encrypted').notNull(),
+  /** The key's last four characters, to tell keys apart. */
+  apiKeyHint: text('api_key_hint').notNull(),
+  /** Added to the agent's system prompt: tone, what to focus on, what to avoid. */
+  instructions: text('instructions').notNull().default(''),
+  /** The FlowDesk tools it may call, always as the person it is talking to. */
+  tools: text('tools').array().notNull().default([]),
+  /** Shown as a chat assistant: to everyone (portal and desk) or to staff only. */
+  chat: text('chat').$type<'off' | 'everyone' | 'staff'>().notNull().default('everyone'),
+  enabled: boolean('enabled').notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: at('updated_at').notNull().defaultNow(),
+});
