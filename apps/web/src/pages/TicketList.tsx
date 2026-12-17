@@ -77,7 +77,7 @@ export default function TicketList({ user, type }: { user: User; type?: TicketTy
       />
       {params.get('group') && params.get('group') !== 'mine' && (
         <p className="filter-note">
-          Showing one group's tickets.{' '}
+          Showing one group’s tickets.{' '}
           <button type="button" className="link" onClick={() => update({ group: '' })}>
             Show all groups
           </button>
@@ -85,9 +85,9 @@ export default function TicketList({ user, type }: { user: User; type?: TicketTy
       )}
       {params.get('requester') && params.get('requester') !== 'me' && (
         <p className="filter-note">
-          Showing one person's tickets.{' '}
+          Showing one person’s tickets.{' '}
           <button type="button" className="link" onClick={() => update({ requester: '' })}>
-            Show everyone's
+            Show everyone’s
           </button>
         </p>
       )}

@@ -169,7 +169,7 @@ export default function TicketDetail({ user }: { user: User }) {
             {can(user, 'slas', 'read') && <Link to="/ticket-slas">All ticket SLAs</Link>}
           </div>
           <ListTable list="ticket-slas-related" columns={ticketSlaColumns(false)} rows={ticket.slas} rowKey={(s) => s.id} me={user} />
-          {ticket.slas.some((s) => s.businessHours) && <p className="muted small">Working hours: Mon–Fri 9:00–18:00 IST.</p>}
+          {ticket.slas.some((s) => s.businessHours) && <p className="muted small">Working hours: Monday to Friday, 9:00 to 18:00 IST.</p>}
         </section>
       )}
     </section>
@@ -391,7 +391,7 @@ function Fact({ label, value }: { label: string; value?: string | null }) {
   return (
     <div>
       <dt>{label}</dt>
-      <dd>{value ?? <span className="muted">—</span>}</dd>
+      <dd>{value ?? <span className="muted">Not set</span>}</dd>
     </div>
   )
 }

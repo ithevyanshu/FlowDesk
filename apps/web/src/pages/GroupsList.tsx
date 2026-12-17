@@ -47,7 +47,7 @@ export default function GroupsList({ me }: { me: User }) {
             {free} of {active.length}
           </span>
         ) : (
-          <span className="muted">–</span>
+          <span className="muted">None</span>
         )
       },
     },

@@ -130,7 +130,7 @@ export default function GroupForm({ me }: { me: User }) {
                 </option>
               ))}
             </select>
-            <span className="hint">Gets SLA escalations for this group's tickets.</span>
+            <span className="hint">Gets SLA escalations for this group’s tickets.</span>
           </label>
           <Notice error={isNew || !group ? error : undefined} />
           {writable && (

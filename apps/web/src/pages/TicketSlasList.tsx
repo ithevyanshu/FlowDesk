@@ -76,7 +76,7 @@ export default function TicketSlasList({ me }: { me: User }) {
         </select>
         {definition && (
           <button type="button" className="link" onClick={() => update({ definition: '' })}>
-            Showing one definition: show all
+            Show every definition
           </button>
         )}
       </div>

@@ -109,7 +109,7 @@ export function CustomWidgetView({ def, dates }: { def: CustomWidgetDef; dates: 
     return (
       <Link to={link(q)} className="stat">
         <span className="stat-label">{def.title}</span>
-        <span className="stat-value">{data?.kind === 'number' ? data.value : error ? '–' : '…'}</span>
+        <span className="stat-value">{data?.kind === 'number' ? data.value : error ? 'None' : '…'}</span>
         <span className="stat-note">{describe(def)}</span>
       </Link>
     )
@@ -270,7 +270,7 @@ export function WidgetBuilder({ initial, onSave, onClose }: { initial?: CustomWi
           )}
         </div>
 
-        <p className="muted builder-note">The dashboard's date range applies to every widget.</p>
+        <p className="muted builder-note">The dashboard’s date range applies to every widget.</p>
 
         <div className="builder-actions">
           <button type="button" className="secondary" onClick={() => dialog.current?.close()}>

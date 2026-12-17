@@ -190,7 +190,7 @@ export default function Catalog({ me }: { me: User }) {
       ),
     },
     { key: 'category', label: 'Category', render: (item) => categories.find((c) => c.id === item.categoryId)?.name ?? <span className="muted">None</span>, default: false },
-    { key: 'group', label: 'Fulfilled by', render: (item) => groups.find((g) => g.id === item.fulfilmentGroupId)?.name ?? <span className="muted">Category's group</span> },
+    { key: 'group', label: 'Fulfilled by', render: (item) => groups.find((g) => g.id === item.fulfilmentGroupId)?.name ?? <span className="muted">Category’s group</span> },
     {
       key: 'approval',
       label: 'Approval',
@@ -263,7 +263,7 @@ export default function Catalog({ me }: { me: User }) {
             <label>
               Fulfilled by
               <select value={draft.fulfilmentGroupId} onChange={(e) => set({ fulfilmentGroupId: e.target.value })}>
-                <option value="">The category's group</option>
+                <option value="">The category’s group</option>
                 {groups.map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.name}

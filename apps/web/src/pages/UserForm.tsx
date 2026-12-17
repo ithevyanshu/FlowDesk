@@ -156,7 +156,7 @@ export default function UserForm({ me }: { me: User }) {
               </label>
             ))}
           </fieldset>
-          {self && <p className="muted small">You can't change your own roles: ask another admin.</p>}
+          {self && <p className="muted small">You can’t change your own roles: ask another admin.</p>}
           <Notice error={error} notice={notice || handed} />
           {writable && (
             <div className="actions">

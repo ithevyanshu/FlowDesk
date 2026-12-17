@@ -162,7 +162,7 @@ function NotFound() {
     <section className="narrow">
       <h1>Page not found</h1>
       <p className="muted">
-        The page doesn't exist, or your access doesn't include it. <Link to="/">Go home</Link>
+        The page doesn’t exist, or your access doesn’t include it. <Link to="/">Go home</Link>
       </p>
     </section>
   )

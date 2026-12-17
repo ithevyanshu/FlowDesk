@@ -211,7 +211,7 @@ function ColumnPicker<T>({
           <div className="builder-actions">
             {customised && (
               <button type="button" className="link" disabled={busy} onClick={() => void run(onReset)}>
-                Back to the default columns
+                Use the defaults
               </button>
             )}
             <button type="button" className="secondary" onClick={() => dialog.current?.close()}>

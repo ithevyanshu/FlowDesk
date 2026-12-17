@@ -62,7 +62,7 @@ export default function Article() {
       </p>
       <Markdown source={article.body} />
       <aside className="kb-next">
-        <p>Didn't solve it?</p>
+        <p>Didn’t solve it?</p>
         <Link to={`/incidents/new?${raise}`} className="button">
           Raise a ticket
         </Link>
