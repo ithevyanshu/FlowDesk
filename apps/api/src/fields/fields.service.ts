@@ -6,6 +6,7 @@ import { auditLog, tableFields } from '../database/schema.js';
 import { orgId } from '../tenancy/tenant.js';
 import { CUSTOM_TABLES, keyFor, mergeCustom, missingFields, TABLES, type CustomTable, type TableField } from './field-catalog.js';
 import type { FieldDto, NewFieldDto } from './fields.schemas.js';
+import { ConfigRecorder } from '../config-sets/recorder.service.js';
 
 type Row = typeof tableFields.$inferSelect;
 const ENTITY = '00000000-0000-0000-0000-000000000000';
@@ -19,7 +20,10 @@ const ENTITY = '00000000-0000-0000-0000-000000000000';
 export class FieldsService implements OnModuleInit {
   private rows: Row[] = [];
 
-  constructor(@InjectDrizzle() private readonly db: Db) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Db,
+    private readonly recorder: ConfigRecorder,
+  ) {}
 
   async onModuleInit() {
     await this.reload();
@@ -31,7 +35,7 @@ export class FieldsService implements OnModuleInit {
     return this.rows.filter((r) => r.orgId === org);
   }
 
-  private async reload() {
+  async reload() {
     this.rows = await this.db.select().from(tableFields).orderBy(tableFields.sortOrder, tableFields.createdAt);
   }
 
@@ -139,7 +143,7 @@ export class FieldsService implements OnModuleInit {
     const states = this.checkStates(table, input.states);
     const sortOrder = this.ours().filter((r) => r.table === table && !r.builtIn).length + 1;
     await this.db.transaction(async (tx) => {
-      await tx.insert(tableFields).values({
+      const [row] = await tx.insert(tableFields).values({
         orgId: orgId(),
         table,
         key,
@@ -154,7 +158,8 @@ export class FieldsService implements OnModuleInit {
         states,
         sortOrder,
         updatedById: actorId,
-      });
+      }).returning({ id: tableFields.id });
+      await this.recorder.record(actorId, 'table_fields', row.id, tx);
       await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'table_field', entityId: ENTITY, actorId, action: 'created', changes: { [`${table}.${key}`]: { from: null, to: input.label } } });
     });
     await this.reload();
@@ -187,8 +192,10 @@ export class FieldsService implements OnModuleInit {
     if (!Object.keys(changes).length) return before;
     await this.db.transaction(async (tx) => {
       const existing = this.ours().find((r) => r.table === table && r.key === key);
-      if (existing) await tx.update(tableFields).set(set).where(and(eq(tableFields.orgId, orgId()), eq(tableFields.table, table), eq(tableFields.key, key)));
-      else await tx.insert(tableFields).values({ orgId: orgId(), table, key, builtIn: true, ...set });
+      const [row] = existing
+        ? await tx.update(tableFields).set(set).where(and(eq(tableFields.orgId, orgId()), eq(tableFields.table, table), eq(tableFields.key, key))).returning({ id: tableFields.id })
+        : await tx.insert(tableFields).values({ orgId: orgId(), table, key, builtIn: true, ...set }).returning({ id: tableFields.id });
+      await this.recorder.record(actorId, 'table_fields', row.id, tx);
       await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'table_field', entityId: ENTITY, actorId, action: 'updated', changes: { field: { from: null, to: `${table}.${key}` }, ...changes } });
     });
     await this.reload();

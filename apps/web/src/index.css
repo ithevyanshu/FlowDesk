@@ -1084,3 +1084,28 @@ label.button:has(input:focus-visible) { outline: 2px solid var(--accent); outlin
 .data-import .import-form > h2, .data-import .import-form > p { margin: 0; }
 .data-import .import-form > h2 { margin-top: 8px; }
 .data-import .import-form table, .data-import .import-rows table { margin: 0; }
+
+/* Config sets */
+.current-config-set { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-size: 13px; max-width: 260px; }
+.current-config-set span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.current-config-set:hover { text-decoration: underline; }
+.config-sets h2, .config-set h2 { margin: 28px 0 12px; font-size: 18px; }
+.config-sets .form { display: grid; gap: 12px; max-width: 720px; margin-bottom: 8px; }
+.config-sets .form p { margin: 0; }
+.config-actions { justify-content: flex-start; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.config-entry-actions { display: flex; gap: 12px; align-items: center; }
+.config-entry-actions select { width: auto; min-width: 140px; }
+tr.config-waiting td { background: var(--warn-soft); }
+@media (max-width: 720px) { .current-config-set span { display: none; } }
+
+/* Cloning */
+.cloning h2 { margin: 28px 0 12px; font-size: 18px; }
+.clone-form { display: grid; gap: 14px; max-width: 760px; }
+.clone-form p { margin: 0; }
+.clone-form fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
+.clone-form legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
+.clone-modes .check { align-items: flex-start; }
+.clone-admin { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.clone-report { margin-top: 20px; padding: 16px; border-radius: 8px; background: var(--ok-soft); }
+.clone-report p { margin: 0 0 6px; }
+@media (max-width: 720px) { .clone-admin { grid-template-columns: minmax(0, 1fr); } }

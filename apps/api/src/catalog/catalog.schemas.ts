@@ -20,7 +20,8 @@ const field = z
   })
   .transform(({ options, ...f }) => (f.type === 'select' ? { ...f, options } : f));
 
-const fields = z
+/** A catalog item's form: config sets check incoming forms with it too. */
+export const formFieldsSchema = z
   .array(field)
   .max(20)
   .refine((list) => new Set(list.map((f) => f.key)).size === list.length, 'Each field needs its own key');
@@ -39,7 +40,7 @@ const item = z.object({
   requiresApproval: z.boolean().optional(),
   /** The approval chain, in order. */
   approverIds: approverIds.optional(),
-  formFields: fields.optional(),
+  formFields: formFieldsSchema.optional(),
   active: z.boolean().optional(),
   /** Values for the columns admins added, by key. */
   custom: z.record(z.string().max(60), z.unknown()).optional(),

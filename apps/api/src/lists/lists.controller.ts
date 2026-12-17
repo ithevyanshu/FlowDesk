@@ -8,6 +8,7 @@ import type { Db } from '../database/db.js';
 import { auditLog, listLayouts } from '../database/schema.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { ListsPolicy } from './lists.policy.js';
+import { ConfigRecorder } from '../config-sets/recorder.service.js';
 
 /** Layouts have no id of their own; the audit entry's changes name the list. */
 const LIST_ENTITY = '00000000-0000-0000-0000-000000000000';
@@ -20,7 +21,10 @@ const layoutSchema = z.object({ columns: z.array(z.string().regex(/^[a-zA-Z][a-z
  */
 @Controller('list-layouts')
 export class ListsController {
-  constructor(@InjectDrizzle() private readonly db: Db) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Db,
+    private readonly recorder: ConfigRecorder,
+  ) {}
 
   @Get()
   @Can.Anyone()
@@ -47,6 +51,7 @@ export class ListsController {
         action: 'updated',
         changes: { [list]: { from: before?.columns ?? null, to: columns } },
       });
+      await this.recorder.record(actorId, 'list_layouts', list, tx);
     });
     return { list, columns };
   }
@@ -56,8 +61,10 @@ export class ListsController {
   @HttpCode(204)
   @Can(ListsPolicy, 'configure')
   async reset(@CurrentUser('id') actorId: string, @Param('list', { schema: listKey }) list: string) {
+    const snap = await this.recorder.before('list_layouts', list);
     const removed = await this.db.delete(listLayouts).where(and(eq(listLayouts.list, list), inOrg(listLayouts.orgId))).returning();
     if (removed.length) {
+      await this.recorder.recordDelete(actorId, 'list_layouts', list, snap);
       await this.db.insert(auditLog).values({ orgId: orgId(), entityType: 'list_layout', entityId: LIST_ENTITY, actorId, action: 'reset', changes: { [list]: { from: removed[0].columns, to: null } } });
     }
   }

@@ -8,6 +8,7 @@ import { FieldsService } from '../fields/fields.service.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { isStaff } from '../users/user.js';
 import type { CreateCategoryDto, CreateGroupDto, UpdateCategoryDto, UpdateGroupDto } from './routing.schemas.js';
+import { ConfigRecorder } from '../config-sets/recorder.service.js';
 
 const manager = alias(users, 'manager');
 type Changes = Record<string, { from: unknown; to: unknown }>;
@@ -22,6 +23,7 @@ export class RoutingService {
   constructor(
     @InjectDrizzle() private readonly db: Db,
     private readonly fields: FieldsService,
+    private readonly recorder: ConfigRecorder,
   ) {}
 
   // ------------------------------------------------------------ routing rules
@@ -93,6 +95,7 @@ export class RoutingService {
         .values({ ...input, custom, orgId: orgId() })
         .returning();
       await this.audit('group', group.id, actorId, 'created', { name: { from: null, to: group.name } });
+      await this.recorder.record(actorId, 'groups', group.id);
       return group;
     } catch (e) {
       if (isUniqueViolation(e)) throw new ConflictException('A group with that name already exists');
@@ -113,6 +116,7 @@ export class RoutingService {
         .returning();
       const changes = { ...diff(before, after, Object.keys(input).filter((k) => k !== 'custom')), ...this.fields.describeChanges('groups', before.custom, after.custom) };
       await this.audit('group', id, actorId, 'updated', changes);
+      await this.recorder.record(actorId, 'groups', id);
       return after;
     } catch (e) {
       if (isUniqueViolation(e)) throw new ConflictException('A group with that name already exists');
@@ -164,6 +168,7 @@ export class RoutingService {
         .values({ ...input, custom, orgId: orgId() })
         .returning();
       await this.audit('category', category.id, actorId, 'created', { name: { from: null, to: category.name } });
+      await this.recorder.record(actorId, 'categories', category.id);
       return category;
     } catch (e) {
       if (isUniqueViolation(e)) throw new ConflictException('A category with that name already exists');
@@ -201,6 +206,7 @@ export class RoutingService {
         };
       }
       await this.audit('category', id, actorId, 'updated', changes);
+      await this.recorder.record(actorId, 'categories', id);
       return after;
     } catch (e) {
       if (isUniqueViolation(e)) throw new ConflictException('A category with that name already exists');

@@ -38,6 +38,7 @@ import type {
   UpdateSlaDefinitionDto,
 } from './sla.schemas.js';
 import { SlaService, slaState, type SlaState } from './sla.service.js';
+import { ConfigRecorder } from '../config-sets/recorder.service.js';
 
 /** Postgres' code for a unique index that would be broken. */
 const UNIQUE_VIOLATION = '23505';
@@ -53,6 +54,7 @@ export class SlaDefinitionsService {
     private readonly access: AccessService,
     private readonly slaService: SlaService,
     private readonly fields: FieldsService,
+    private readonly recorder: ConfigRecorder,
   ) {}
 
   async list() {
@@ -133,6 +135,7 @@ export class SlaDefinitionsService {
             action: 'created',
             changes: { name: { from: null, to: row.name } },
           });
+        await this.recorder.record(actorId, 'sla_policies', row.id, tx);
         return row.id;
       }),
     );
@@ -185,6 +188,7 @@ export class SlaDefinitionsService {
             action: 'updated',
             changes,
           });
+        await this.recorder.record(actorId, 'sla_policies', id, tx);
       }),
     );
     return this.get(id);

@@ -23,6 +23,8 @@ An IT service desk you run on your own server: incidents, service requests, appr
 - **Topics.** Admins draw guided conversations on a drag-and-drop canvas: ask questions, branch on the answers, and raise or update incidents, requests and help articles as the person chatting, in AgentDesk, the Agent Panel or both.
 - **Plans and rate limits.** Each workspace has a usage plan that sets its limits on requests, AI messages, topic steps and new records, counted in Redis; sign-in is limited per person and per address.
 - **Export and import.** Every list downloads as CSV, XML or JSON; incidents, requests, groups, categories and articles import from CSV or XML, with a preview of each row first.
+- **Config sets.** Setup changes are recorded as admins make them, exported as a signed file, and previewed, committed and backed out on another FlowDesk.
+- **Cloning.** A whole workspace copies into a new one, here or on another server: masked for testing, or moved with everyone's passwords in an encrypted file.
 - **AI agents and MCP.** Add Claude, ChatGPT or Gemini with your own API key as a chat assistant that can look things up and act on tickets. Or connect any AI assistant to FlowDesk's MCP server with a personal access token. Either way the AI acts as the person using it, with their access.
 
 ![An incident in progress: its path from New to Closed, the conversation, and the assignment panel](apps/web/public/screens/ticket-detail.webp)

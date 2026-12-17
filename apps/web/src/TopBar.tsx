@@ -5,6 +5,7 @@ import { Check, ChevronDown, KeyRound, LogOut, Menu, Moon, Plug, Sun, X } from '
 import { api, AVAILABILITY_LABEL, AVAILABILITY_NOTE, type Availability, type User } from './api'
 import { brandLabel, HeaderBrand, useBrand } from './brand'
 import { NavMenus, NavPanel } from './nav/Navigator'
+import { CurrentConfigSet } from './CurrentConfigSet'
 import { useRecordVisits } from './nav/modules'
 import { initNav } from './nav/navStore'
 import { applyTheme, currentTheme, watchSystemTheme, type Theme } from './theme'
@@ -73,6 +74,7 @@ export function TopBar({ user, onSignedOut, onChanged }: { user: User; onSignedO
       <BrandLink />
 
       <div className="topbar-end">
+        {user.roles.includes('admin') && <CurrentConfigSet />}
         <AgentPanelToggle />
         <AccountMenu
           user={user}

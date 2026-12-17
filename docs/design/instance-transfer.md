@@ -1,6 +1,6 @@
 # Moving work between FlowDesk instances
 
-Status: **proposal, second draft.** Built so far: data export (CSV, XML, JSON) from every list, up to 10,000 rows, without the background job for bigger exports; data import (CSV, XML) into incidents, requests, groups, categories and articles, up to 2,000 rows, with preview and history but no undo yet. Config sets and cloning are not built yet.
+Status: **proposal, second draft.** Built so far: data export (CSV, XML, JSON) from every list, up to 10,000 rows, without the background job for bigger exports; data import (CSV, XML) into incidents, requests, groups, categories and articles, up to 2,000 rows, with preview and history but no undo yet; config sets for groups, categories, the catalog, SLA definitions, fields, access rules, list layouts and topics, as signed JSON files, with preview, conflicts, commit and back-out (see the guide for what differs from this design); cloning into a new workspace by file, as a masked test copy or an encrypted move, without overwriting an existing workspace, jobs, the CLI or direct pulls yet.
 
 FlowDesk gets three tools, under a new **Instance tools** section in Administration:
 

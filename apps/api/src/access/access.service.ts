@@ -17,6 +17,7 @@ import {
 import { orgId } from '../tenancy/tenant.js';
 import type { User } from '../users/user.js';
 import { ACL_FIELDS, DEFAULT_RULES, defaultRules, TICKET_TABLES, type RuleSpec } from './access-defaults.js';
+import { ConfigRecorder } from '../config-sets/recorder.service.js';
 
 export type AclRule = typeof aclRules.$inferSelect;
 export type RuleInput = Omit<RuleSpec, 'locked'> & { active?: boolean };
@@ -47,7 +48,10 @@ export const tableFor = (type: TicketType): 'incidents' | 'requests' => (type ==
 export class AccessService implements OnModuleInit {
   private rules: AclRule[] = [];
 
-  constructor(@InjectDrizzle() private readonly db: Db) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Db,
+    private readonly recorder: ConfigRecorder,
+  ) {}
 
   async onModuleInit() {
     await this.reload();
@@ -201,6 +205,7 @@ export class AccessService implements OnModuleInit {
         .values({ ...values, orgId: orgId() })
         .returning();
       await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'acl_rule', entityId: rows[0].id, actorId, action: 'created', changes: describe(rows[0]) });
+      await this.recorder.record(actorId, 'acl_rules', rows[0].id, tx);
       return rows;
     });
     await this.reload();
@@ -223,6 +228,7 @@ export class AccessService implements OnModuleInit {
         .where(and(eq(aclRules.id, id), eq(aclRules.orgId, orgId())))
         .returning();
       await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'acl_rule', entityId: id, actorId, action: 'updated', changes });
+      await this.recorder.record(actorId, 'acl_rules', id, tx);
       return rows;
     });
     await this.reload();
@@ -233,7 +239,9 @@ export class AccessService implements OnModuleInit {
     const before = this.get(id);
     if (before.locked) throw new ConflictException('This rule is built in: it keeps admins in and the ticket forms working.');
     await this.db.transaction(async (tx) => {
+      const snap = await this.recorder.before('acl_rules', id, tx);
       await tx.delete(aclRules).where(and(eq(aclRules.id, id), eq(aclRules.orgId, orgId())));
+      await this.recorder.recordDelete(actorId, 'acl_rules', id, snap, tx);
       await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'acl_rule', entityId: id, actorId, action: 'deleted', changes: describe(before) });
     });
     await this.reload();
@@ -243,8 +251,13 @@ export class AccessService implements OnModuleInit {
   async reset(actorId: string) {
     await this.db.transaction(async (tx) => {
       const org = orgId();
+      // Rules admins added are deleted; the built-in ones come back and are never recorded.
+      const added = this.ours().filter((r) => !r.locked);
+      const snaps = await Promise.all(added.map((r) => this.recorder.before('acl_rules', r.id, tx)));
       await tx.delete(aclRules).where(eq(aclRules.orgId, org));
-      await tx.insert(aclRules).values(defaultRules(org));
+      const fresh = await tx.insert(aclRules).values(defaultRules(org)).returning({ id: aclRules.id });
+      for (const [i, r] of added.entries()) await this.recorder.recordDelete(actorId, 'acl_rules', r.id, snaps[i], tx);
+      for (const r of fresh) await this.recorder.record(actorId, 'acl_rules', r.id, tx);
       await tx.insert(auditLog).values({
         orgId: org,
         entityType: 'acl_rule',

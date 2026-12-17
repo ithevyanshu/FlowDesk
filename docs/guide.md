@@ -307,6 +307,77 @@ Every list has **Export** (CSV, XML or JSON): incidents, requests, subtasks, use
 
 The API is `POST /api/import/<table>` with `{ format, content, filename?, mapping?, match: 'key' | 'sys_id' | 'none', dryRun = true, skipErrors, notify }`, and `GET /api/imports` for the history (staff only). Migration `0017_data_imports` adds the history table.
 
+## Config sets
+
+**Administration → Config sets** (`/config-sets`, admins only) moves setup from one FlowDesk to another: build a catalog item on test, then move exactly that change to production. FlowDesk's take on update sets.
+
+**Recording.** Setup changes are recorded as you make them:
+- what's recorded: groups, categories, catalog items and their approvers, SLA definitions, fields and field rules, access rules, list layouts and topics;
+- where it goes: your *current* set, shown in the top bar as "Config set: …". With none chosen, changes go to the workspace's **Default** set, so nothing is lost;
+- one entry per record: editing a record again replaces its entry with the latest state.
+
+Entries are portable snapshots: references are written by name or email, never by id. A topic's "create request" block names its catalog item.
+
+Every service that writes these tables calls `ConfigRecorder` in the same transaction as its write. `src/config-sets/recording.spec.ts` fails if a file writes a setup table without calling it.
+
+**Moving a set:**
+1. **Mark it complete.** A complete set is frozen; *Reopen as a copy* starts a new one from it. A set marked *Ignore* is kept but never exported. Entries can be moved to another set, or removed from one.
+2. **Export** it as a `.configset.json` file. Records the set points at but doesn't carry come along as they are now, "included because" the record that needs them (a group a category routes to, for example).
+3. **Retrieve** the file on the other instance. Nothing changes yet.
+4. **Preview.** Each entry shows create, update, delete, no change, **conflict** (changed on both sides, or here already with different settings), **missing reference** (points at someone or something that isn't here) or **can't be applied**. A conflict needs a choice: take the set's version, or skip it. A missing or failing row must be skipped.
+5. **Commit.** The changes are applied in one transaction, in dependency order (groups, categories, catalog, SLAs, fields, access rules, layouts, topics), through each screen's own validation. The commit is recorded in the committer's current set, so a set can move test → staging → production.
+6. **Back out.** Each record is put back as it was before the commit. This is refused if any of them changed since.
+
+**Matching.** FlowDesk remembers which record here each record from another instance became (`transfer_links`), so later sets update the same record even after a rename. The first time, records are matched by name (an SLA by priority, type and name; a field by table and key; an access rule by what it covers).
+
+**Safety:**
+- Built-in access rules are never changed by a set.
+- A field can't change type.
+- **Signing.** Files are signed with `TRANSFER_KEY` (HMAC-SHA256) when it's set: the same value, at least 32 characters, on each instance. An edited file is refused. An unsigned file needs *I trust where this file came from*.
+- A set from a newer FlowDesk (more migrations) is refused, and so is a set made on the same instance.
+
+**Not built yet:**
+- AI agents, business calendars and holidays, workspace settings and knowledge articles aren't recorded.
+- Merging sets isn't built.
+- Missing references can't be mapped to another record: bring the record in a set first, or skip the row.
+- Values for added fields are copied as they are, even if the field doesn't exist on the target.
+- Files are JSON only (no XML), up to 5,000 entries.
+- Config sets are for admins: there's no separate `instance_admin` permission yet.
+
+The API is under `/api/config-sets`: list and create; `current`; `retrieve`; and per set `export`, `preview`, `entries/:id/choice`, `commit`, `back-out`, `move`. Migration `0018_config_sets` adds `instance`, `config_sets`, `config_set_entries`, `config_current` and `transfer_links`.
+
+## Cloning
+
+**Administration → Cloning** (`/cloning`, admins only) copies a whole workspace into a new workspace, here or on another FlowDesk. That covers setup, people, tickets, subtasks, comments, attached files, approvals, SLA timers, knowledge articles, list layouts, topics, AI agents and history. It works in two steps: download a `.flowdesk-clone` file from the source, then make a new workspace from it on the target. The workspace you're in is never changed.
+
+**Two kinds of clone:**
+
+| | A copy to test with | Moving to another server |
+|---|---|---|
+| People | Become *Person 1*, *Person 2*… with `example.invalid` emails, everywhere their names and emails appear (ticket text and history included); switched off, no passwords | As they are, passwords, MFA and single sign-on links included |
+| Who signs in | An admin you name when restoring (an email with no account on that server yet) | Everyone, with their own password |
+| AI agent keys | Left out; agents arrive switched off | Carried, then encrypted with the target's `SECRETS_KEY` |
+| Ticket text | Kept, unless *also blank ticket text* is ticked (then attachments are left out too) | Kept |
+| File | Encrypted when `TRANSFER_KEY` is set, otherwise restored only with *I trust where this file came from* | Always encrypted: needs the same `TRANSFER_KEY` on both servers |
+
+People's emails are unique per server, so a move can only land on a server its people aren't on yet; the restore lists who's already there. A test copy can be made on the same server.
+
+**How it works** (`src/cloning/`):
+- **The file.** It holds gzipped JSON. When `TRANSFER_KEY` is set it's encrypted with AES-256-GCM, which also refuses an edited file.
+- **New ids.** Every row gets a new id. Every id anywhere in the data (columns, JSON such as topic flows and the virtual agent setting, and text such as sent-email keys) is rewritten through one old→new map. A reference to something outside the workspace is cleared, or its row left out.
+- **What's kept.** Ticket and subtask numbers and their counters stay the same. SLA timers come across as they are, and so does the record of reminders already sent, so nothing is sent twice.
+- **No emails.** Rows are written straight to the database in one transaction, so nobody is emailed.
+- **Config sets.** Records from the source are linked (`transfer_links`), so config sets moved from it later update the same records.
+- **Coverage.** `clone-tables.spec.ts` fails if a table is neither cloned nor deliberately left out. Never cloned: sign-in sessions and tokens, API tokens, config sets, import history.
+
+**Not built yet:**
+- refreshing an *existing* workspace (with a backup, preserved admins and undo);
+- the background job and the command-line clone for very large workspaces (files are capped at 200 MB and handled in memory);
+- pulling directly from another server;
+- an `instance_admin` permission of its own.
+
+The API is `GET /api/clones/export?mode=test|move&maskText=true|false`, `POST /api/clones/restore` (multipart: `file`, `name`, `trust`, and `adminName`, `adminEmail`, `adminPassword` for a test copy) and `GET /api/clones/status`.
+
 ## Plans and rate limits
 
 Every workspace has a usage **plan** (`organisations.plan`: free, standard, business or enterprise; migration `0016_plans` puts existing workspaces on standard) and optional **overrides** for a custom deal (`organisations.rate_limits`, such as `{"aiMessagesPerDay": 5000}`). The limits for each plan are in `src/rate-limits/plans.ts`, the only place that knows plans. A subscription only has to set those two columns, then call `PlanLimitsService.forget(orgId)` (or wait up to a minute for the cache).

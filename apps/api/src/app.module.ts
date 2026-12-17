@@ -12,6 +12,9 @@ import { AccessModule } from './access/access.module.js';
 import { ListsModule } from './lists/lists.module.js';
 import { FieldsModule } from './fields/fields.module.js';
 import { SubtasksModule } from './subtasks/subtasks.module.js';
+import { ConfigRecorderModule } from './config-sets/recorder.module.js';
+import { ConfigSetsModule } from './config-sets/config-sets.module.js';
+import { CloneModule } from './cloning/clone.module.js';
 import { DataTransferModule } from './data-transfer/data-transfer.module.js';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { AppController } from './app.controller.js';
@@ -89,6 +92,9 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     TicketsModule,
     SubtasksModule,
     DataTransferModule,
+    ConfigRecorderModule,
+    ConfigSetsModule,
+    CloneModule,
     KbModule,
     ReportsModule,
     AssistantModule,

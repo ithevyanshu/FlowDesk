@@ -37,6 +37,9 @@ import GroupsList from './pages/GroupsList'
 import UserForm from './pages/UserForm'
 import UsersImport from './pages/UsersImport'
 import DataImport from './pages/DataImport'
+import ConfigSets from './pages/ConfigSets'
+import ConfigSetDetail from './pages/ConfigSetDetail'
+import Cloning from './pages/Cloning'
 import UsersList from './pages/UsersList'
 import Organisation from './pages/Organisation'
 import Branding from './pages/Branding'
@@ -182,6 +185,9 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {admin && <Route path="/acl/:id" element={<AclForm />} />}
       {admin && <Route path="/access" element={<Navigate to="/acl" replace />} />}
       {admin && <Route path="/organisation" element={<Organisation />} />}
+      {admin && <Route path="/config-sets" element={<ConfigSets />} />}
+      {admin && <Route path="/config-sets/:id" element={<ConfigSetDetail />} />}
+      {admin && <Route path="/cloning" element={<Cloning />} />}
       {admin && <Route path="/tables" element={<TablesList me={user} />} />}
       {admin && <Route path="/tables/:table" element={<TableFields me={user} />} />}
       {admin && <Route path="/tables/:table/fields/new" element={<FieldForm />} />}

@@ -14,6 +14,7 @@ import { createTicketSchema, ticketRefSchema } from '../tickets/tickets.schemas.
 import { TicketsService } from '../tickets/tickets.service.js';
 import { hasRole, isStaff, type User } from '../users/user.js';
 import { NODE_DATA, type CreateTopicDto, type RunTopicDto, type UpdateTopicDto, type Where } from './topics.schemas.js';
+import { ConfigRecorder } from '../config-sets/recorder.service.js';
 
 /** What a running topic says: text, and the tickets or articles it points at. */
 export interface TopicMessage {
@@ -72,6 +73,7 @@ export class TopicsService {
     private readonly comments: CommentsService,
     private readonly kb: KbService,
     private readonly access: AccessService,
+    private readonly recorder: ConfigRecorder,
   ) {}
 
   private admin(user: User) {
@@ -99,6 +101,7 @@ export class TopicsService {
     return this.db.transaction(async (tx) => {
       const [row] = await tx.insert(topics).values({ ...input, orgId: orgId() }).returning();
       await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'topic', entityId: row!.id, actorId: user.id, action: 'created', changes: { name: { from: null, to: row!.name } } });
+      await this.recorder.record(user.id, 'topics', row!.id, tx);
       return row!;
     });
   }
@@ -117,6 +120,7 @@ export class TopicsService {
       if (Object.keys(changes).length) {
         await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'topic', entityId: id, actorId: user.id, action: 'updated', changes });
       }
+      await this.recorder.record(user.id, 'topics', id, tx);
       return row!;
     });
   }
@@ -125,7 +129,9 @@ export class TopicsService {
     this.admin(user);
     const before = await this.row(id);
     await this.db.transaction(async (tx) => {
+      const snap = await this.recorder.before('topics', id, tx);
       await tx.delete(topics).where(eq(topics.id, id));
+      await this.recorder.recordDelete(user.id, 'topics', id, snap, tx);
       await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'topic', entityId: id, actorId: user.id, action: 'deleted', changes: { name: { from: before.name, to: null } } });
     });
   }

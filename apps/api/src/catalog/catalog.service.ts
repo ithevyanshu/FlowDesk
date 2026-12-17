@@ -6,6 +6,7 @@ import type { Db } from '../database/db.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { auditLog, catalogItemApprovers, catalogItems, categories, groups, users } from '../database/schema.js';
 import type { CreateCatalogItemDto, UpdateCatalogItemDto } from './catalog.schemas.js';
+import { ConfigRecorder } from '../config-sets/recorder.service.js';
 
 type Changes = Record<string, { from: unknown; to: unknown }>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -28,6 +29,7 @@ export class CatalogService {
   constructor(
     @InjectDrizzle() private readonly db: Db,
     private readonly fields: FieldsService,
+    private readonly recorder: ConfigRecorder,
   ) {}
 
   /** What requesters can order. */
@@ -83,6 +85,7 @@ export class CatalogService {
           .returning();
         await this.setChain(tx, item.id, approverIds);
         await this.audit(tx, item.id, actorId, 'created', { name: { from: null, to: item.name } });
+        await this.recorder.record(actorId, 'catalog_items', item.id, tx);
         return item;
       });
     } catch (e) {
@@ -131,6 +134,7 @@ export class CatalogService {
           changes.approvers = { from: chainBefore.map((u) => names.get(u)), to: approverIds.map((u) => names.get(u)) };
         }
         await this.audit(tx, id, actorId, 'updated', changes);
+        await this.recorder.record(actorId, 'catalog_items', id, tx);
         return after;
       });
     } catch (e) {

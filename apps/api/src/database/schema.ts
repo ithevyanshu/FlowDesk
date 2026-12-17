@@ -759,3 +759,105 @@ export const dataImports = pgTable(
   },
   (t) => [index('data_imports_org_created_idx').on(t.orgId, t.createdAt)],
 );
+
+/** This FlowDesk instance's identity: one row, made the first time it's needed. Config sets carry it. */
+export const instance = pgTable('instance', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  createdAt: createdAt(),
+});
+
+export const CONFIG_SET_STATES = ['in_progress', 'complete', 'ignore', 'retrieved', 'committed', 'backed_out'] as const;
+export type ConfigSetState = (typeof CONFIG_SET_STATES)[number];
+
+/** What a commit changed, so it can be backed out: each row as it was before, and its state after. */
+export interface CommitLogEntry {
+  table: string;
+  targetId: string;
+  before: Record<string, unknown> | null;
+  afterHash: string;
+}
+
+/**
+ * A config set: setup changes recorded as admins make them (local), or a set brought in from
+ * another instance (retrieved) to preview and commit. See docs/design/instance-transfer.md.
+ */
+export const configSets = pgTable(
+  'config_sets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    state: text('state').$type<ConfigSetState>().notNull().default('in_progress'),
+    /** Changes made with no set chosen go here. One per workspace. */
+    isDefault: boolean('is_default').notNull().default(false),
+    /** Retrieved sets: where they came from. */
+    sourceInstance: uuid('source_instance'),
+    sourceName: text('source_name'),
+    signed: boolean('signed').notNull().default(false),
+    createdById: uuid('created_by_id').references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    completedAt: at('completed_at'),
+    committedAt: at('committed_at'),
+    committedById: uuid('committed_by_id').references(() => users.id),
+    commitLog: jsonb('commit_log').$type<CommitLogEntry[]>(),
+  },
+  (t) => [index('config_sets_org_idx').on(t.orgId, t.state), uniqueIndex('config_sets_default_uq').on(t.orgId).where(sql`${t.isDefault}`)],
+);
+
+/**
+ * One setup record in a set, at its latest state: a portable snapshot (references by name or
+ * email, never by id), so it means the same on another instance.
+ */
+export const configSetEntries = pgTable(
+  'config_set_entries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    setId: uuid('set_id')
+      .notNull()
+      .references(() => configSets.id, { onDelete: 'cascade' }),
+    table: text('table').notNull(),
+    /** The record's id where the set was made (a list layout's list name). */
+    rowId: text('row_id').notNull(),
+    op: text('op').$type<'upsert' | 'delete'>().notNull(),
+    /** What people call it: a group's name, a field's label. */
+    name: text('name').notNull(),
+    /** Its readable key, for finding it on another instance that has no link to it yet. */
+    key: text('key').notNull(),
+    data: jsonb('data').$type<Record<string, unknown> | null>(),
+    hash: text('hash').notNull(),
+    actorName: text('actor_name').notNull().default(''),
+    /** Exported sets: why a record outside the set came along, e.g. a group a catalog item routes to. */
+    reason: text('reason'),
+    /** Retrieved sets: what to do with a conflict, or with an entry that can't be applied. */
+    choice: text('choice').$type<'take' | 'skip'>(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('config_set_entries_row_uq').on(t.setId, t.table, t.rowId)],
+);
+
+/** The set each person's setup changes go to; none means the workspace's Default set. */
+export const configCurrent = pgTable('config_current', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  setId: uuid('set_id')
+    .notNull()
+    .references(() => configSets.id, { onDelete: 'cascade' }),
+});
+
+/** Which record here each record from another instance became, and its state when last committed. */
+export const transferLinks = pgTable(
+  'transfer_links',
+  {
+    orgId: orgId(),
+    table: text('table').notNull(),
+    sourceInstance: uuid('source_instance').notNull(),
+    sourceId: text('source_id').notNull(),
+    targetId: text('target_id').notNull(),
+    lastHash: text('last_hash').notNull(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.table, t.sourceInstance, t.sourceId] })],
+);

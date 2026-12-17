@@ -23,6 +23,8 @@ import {
   ShieldCheck,
   Timer,
   Hourglass,
+  CopyPlus,
+  PackageCheck,
   Tags,
   UserCheck,
   Users,
@@ -92,6 +94,8 @@ export function modulesFor(user: User): ModuleGroup[] {
     ...(user.roles.includes('admin') ? [{ path: '/topics', label: 'Topics', icon: Workflow }] : []),
     ...(user.roles.includes('admin') ? [{ path: '/acl', label: 'Access control', icon: ShieldCheck }] : []),
     ...(user.roles.includes('admin') ? [{ path: '/tables', label: 'Tables and fields', icon: Table2 }] : []),
+    ...(user.roles.includes('admin') ? [{ path: '/config-sets', label: 'Config sets', icon: PackageCheck }] : []),
+    ...(user.roles.includes('admin') ? [{ path: '/cloning', label: 'Cloning', icon: CopyPlus }] : []),
     ...(canImport(user) ? [{ path: '/import', label: 'Import data', icon: Upload }] : []),
   ]
   if (admin.length) groups.push({ name: 'Administration', items: admin })
