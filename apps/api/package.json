@@ -23,7 +23,8 @@
     "db:generate": "tsx --env-file=.env node_modules/drizzle-kit/bin.cjs generate",
     "db:migrate": "tsx --env-file=.env node_modules/drizzle-kit/bin.cjs migrate",
     "db:studio": "tsx --env-file=.env node_modules/drizzle-kit/bin.cjs studio",
-    "db:seed": "tsx --env-file=.env src/database/seed.ts"
+    "db:seed": "tsx --env-file=.env src/database/seed.ts",
+    "db:samples": "tsx --env-file=.env src/database/sample-data.ts"
   },
   "dependencies": {
     "@nestjs/authentication": "^1.0.0",
