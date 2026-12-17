@@ -92,7 +92,8 @@ If someone forgets their password: *Users*, open the person, **Reset password**.
 
 - **Plain HTTP.** Passwords and tickets cross the office network unencrypted, which is why the pilot sets `COOKIE_SECURE=false`. Acceptable for a week on a trusted network; ask pilot users not to reuse a password from another service. Anything beyond the pilot needs HTTPS, with `COOKIE_SECURE=true` (the default).
 - **Closed by default.** Only the web app is published on the network (port 80). The database, Redis and the API are reachable only from the other containers; Mailpit only from this PC.
-- **Sign-in limits.** 10 attempts a minute per person and address (`SIGNIN_LIMIT`); more get *Too many attempts*.
+- **Sign-in limits.** 10 attempts a minute per person and address (`SIGNIN_LIMIT`), and 60 a minute from one address (`SIGNIN_IP_LIMIT`); more get *Too many attempts*.
+- **Usage limits.** The workspace's plan (standard unless changed) limits requests, AI messages, topic steps and new records per person; admins see them under *Workspace*. See *Plans and rate limits* in [guide.md](guide.md).
 - **Accounts.** Anyone who reaches the server can sign up a new organisation, which gets its own empty workspace; nobody can sign up into yours. Set `SIGNUP=closed` in `.env.pilot` to turn that off. Inside your workspace only admins create accounts. A deactivated person is signed out at their next click.
 
 ## End of the week: review

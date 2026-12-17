@@ -22,6 +22,7 @@ import { TOOLS } from './flowdesk.tools.js';
 import { appUrl } from './links.js';
 import { SUGGESTED_MODELS } from './model-factory.js';
 import { TokensService } from './tokens.service.js';
+import { RateLimit } from '../rate-limits/rate-limit.decorator.js';
 
 const idSchema = z.uuid();
 
@@ -79,6 +80,7 @@ export class AgentsController {
   }
 
   @Post(':id/chat')
+  @RateLimit('ai')
   @HttpCode(200)
   chat(@CurrentUser() user: User, @Param('id', { schema: idSchema }) id: string, @Body({ schema: chatSchema }) body: ChatDto, @Req() req: Request) {
     return this.agents.chat(user, id, body, req);

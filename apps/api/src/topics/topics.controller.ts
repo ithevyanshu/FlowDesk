@@ -5,6 +5,7 @@ import { CurrentUser } from '@nestjs/authentication';
 import type { User } from '../users/user.js';
 import { createTopicSchema, runTopicSchema, updateTopicSchema, whereSchema, type CreateTopicDto, type RunTopicDto, type UpdateTopicDto, type Where } from './topics.schemas.js';
 import { TopicsService } from './topics.service.js';
+import { RateLimit } from '../rate-limits/rate-limit.decorator.js';
 
 const idSchema = z.uuid();
 const availableSchema = z.object({ where: whereSchema });
@@ -47,6 +48,7 @@ export class TopicsController {
   }
 
   @Post(':id/run')
+  @RateLimit('topics')
   @HttpCode(200)
   run(@CurrentUser() user: User, @Param('id', { schema: idSchema }) id: string, @Body({ schema: runTopicSchema }) body: RunTopicDto) {
     return this.topics.run(user, id, body);

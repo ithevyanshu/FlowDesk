@@ -24,8 +24,17 @@ export default defineConfig({
     // Tests run SLA sweeps themselves, and use their own queue keys so the
     // dev server's worker and theirs never pick up each other's jobs.
     // The outbox relay is off too: tests hand notifications on with deliverEmails().
-    // Every file signs the admin in, so the sign-in limit is raised to fit a full run.
-    env: { DATABASE_URL: process.env.DATABASE_URL, SLA_SWEEP: 'off', QUEUE_PREFIX: E2E_QUEUE_PREFIX, OUTBOX_RELAY: 'off', SIGNIN_LIMIT: '40' },
+    // Every file signs the admin in, so the sign-in limits are raised to fit a full run, and the
+    // plan limits are off: test/rate-limits.e2e-spec.ts switches them on for itself.
+    env: {
+      DATABASE_URL: process.env.DATABASE_URL,
+      SLA_SWEEP: 'off',
+      QUEUE_PREFIX: E2E_QUEUE_PREFIX,
+      OUTBOX_RELAY: 'off',
+      SIGNIN_LIMIT: '40',
+      SIGNIN_IP_LIMIT: '1000',
+      RATE_LIMITS: 'off',
+    },
     // One file at a time: SLA tests sweep with a clock days ahead, which would
     // close or breach other files' tickets if they ran alongside.
     fileParallelism: false,

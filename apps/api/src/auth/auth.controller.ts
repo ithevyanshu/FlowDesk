@@ -1,10 +1,10 @@
 import { AccessService } from '../access/access.service.js';
-import { Body, Controller, HttpCode, Post, UnauthorizedException, UseGuards } from '@nestjs/common';
-import { ThrottlerGuard } from '@nestjs/throttler';
+import { Body, Controller, HttpCode, Post, UnauthorizedException } from '@nestjs/common';
 import { Public, SignInService } from '@nestjs/authentication';
 import { setOrg } from '../tenancy/tenant.js';
 import { signInSchema, type SignInDto } from './auth.schemas.js';
 import { CredentialsService } from './credentials.service.js';
+import { RateLimit } from '../rate-limits/rate-limit.decorator.js';
 
 @Public()
 @Controller('auth')
@@ -18,7 +18,7 @@ export class AuthController {
   /** Limited per address and email (SIGNIN_LIMIT a minute), so passwords can't be guessed at speed. */
   @Post('sign-in')
   @HttpCode(200)
-  @UseGuards(ThrottlerGuard)
+  @RateLimit('signin')
   async signIn(@Body({ schema: signInSchema }) body: SignInDto) {
     const user = await this.credentialsService.verify(body.email, body.password);
     if (!user) {

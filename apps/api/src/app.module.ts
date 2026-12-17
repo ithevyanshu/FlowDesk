@@ -12,10 +12,10 @@ import { AccessModule } from './access/access.module.js';
 import { ListsModule } from './lists/lists.module.js';
 import { FieldsModule } from './fields/fields.module.js';
 import { SubtasksModule } from './subtasks/subtasks.module.js';
-import { ThrottlerModule } from '@nestjs/throttler';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { AppController } from './app.controller.js';
 import { AssistantModule } from './assistant/assistant.module.js';
+import { RateLimitsModule } from './rate-limits/rate-limits.module.js';
 import { TopicsModule } from './topics/topics.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
@@ -60,12 +60,8 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
         cookie: { secure: process.env.COOKIE_SECURE !== 'false' },
       },
     }),
-    // Only routes marked @UseGuards(ThrottlerGuard) are limited: sign-in and password changes.
-    ThrottlerModule.forRoot({
-      throttlers: [{ ttl: 60_000, limit: Number(process.env.SIGNIN_LIMIT ?? 10) }],
-      // Per person and address: one user's typos never lock out a colleague behind the same NAT.
-      getTracker: (req) => (req.user as { id?: string } | undefined)?.id ?? `${req.ip}|${String(req.body?.email ?? '').trim().toLowerCase()}`,
-    }),
+    // Right after authentication, so its guard sees who is signed in.
+    RateLimitsModule,
     AuthorizationModule.forRoot(),
     StorageModule.forRootAsync({ useFactory: createStorageOptions }),
     BullModule.forRootAsync({ useFactory: queueOptions }),

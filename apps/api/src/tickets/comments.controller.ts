@@ -9,6 +9,7 @@ import { ATTACHMENT_TYPES, detectAttachmentType, MAX_ATTACHMENT_SIZE, MAX_ATTACH
 import { attachmentParamsSchema, createCommentSchema } from './comments.schemas.js';
 import { CommentsService } from './comments.service.js';
 import { ticketRefSchema } from './tickets.schemas.js';
+import { RateLimit } from '../rate-limits/rate-limit.decorator.js';
 
 /** Every signed-in user may call these; CommentsService checks TicketPolicy per ticket. */
 @Controller('tickets/:ref')
@@ -30,6 +31,7 @@ export class CommentsController {
    * the handler runs; the service deletes them if the note is refused.
    */
   @Post('comments')
+  @RateLimit('records')
   @UseInterceptors(
     FilesInterceptor('files', MAX_ATTACHMENTS_PER_NOTE, {
       storage: uploadToDisk({

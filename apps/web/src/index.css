@@ -1054,3 +1054,12 @@ label.button:has(input:focus-visible) { outline: 2px solid var(--accent); outlin
 .designer-canvas .react-flow__controls-button svg { fill: currentColor; max-width: 12px; max-height: 12px; }
 .designer-canvas .react-flow__minimap { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 @container (max-width: 600px) { .designer-canvas .react-flow__minimap { display: none; } }
+
+/* Workspace: the plan and its limits. */
+.narrow > .plan-limits { margin-top: 16px; }
+.plan-limits h2 { font-size: 16px; margin: 0; }
+.plan-limits p { margin: 0; }
+.limits-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.limits-table th { text-align: left; font-weight: 400; color: var(--text-2); padding: 8px 12px 8px 0; }
+.limits-table td { text-align: right; font-variant-numeric: tabular-nums; padding: 8px 0; white-space: nowrap; }
+.limits-table tr + tr > * { border-top: 1px solid var(--line); }

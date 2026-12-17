@@ -14,6 +14,7 @@ import {
   type UpdateTicketDto,
 } from './tickets.schemas.js';
 import { TicketsService } from './tickets.service.js';
+import { RateLimit } from '../rate-limits/rate-limit.decorator.js';
 
 /** Every signed-in user may call these; TicketsService checks TicketPolicy per ticket. */
 @Controller('tickets')
@@ -22,6 +23,7 @@ export class TicketsController {
   constructor(private readonly ticketsService: TicketsService) {}
 
   @Post()
+  @RateLimit('records')
   create(@CurrentUser() user: User, @Body({ schema: createTicketSchema }) body: CreateTicketDto) {
     return this.ticketsService.create(user, body);
   }

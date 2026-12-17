@@ -1,6 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
+import { getDrizzleToken } from '@nestjs/drizzle';
+import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import type { Db } from '../src/database/db.js';
 import { SentEmailsRepository } from '../src/notifications/sent-emails.repository.js';
 import { SlaService } from '../src/sla/sla.service.js';
 import { createApp, createUser, deliverEmails, joinGroup, mailbox, signInAdmin } from './helpers.js';
@@ -21,6 +24,9 @@ describe('Email notifications (e2e)', () => {
 
   beforeAll(async () => {
     app = await createApp();
+    // Other files run with the outbox relay off, so their notifications pile up unsent in the test
+    // database. They aren't under test here, and sending them all would outlast deliverEmails().
+    await app.get<Db>(getDrizzleToken()).execute(sql`delete from nest_outbox.messages`);
     admin = await signInAdmin(app);
     [requester, agent, colleague, manager] = await Promise.all([
       createUser(app, admin),
@@ -33,7 +39,7 @@ describe('Email notifications (e2e)', () => {
     await http().patch(`/api/groups/${groupId}`).set('Cookie', admin).send({ managerId: manager.id }).expect(200);
     const { body: categories } = await http().get('/api/categories').set('Cookie', requester.cookie).expect(200);
     networkId = categories.find((c: { name: string }) => c.name === 'Network').id;
-    // Earlier test files leave notifications behind: send those first.
+    // The setup's own notifications (new accounts, group changes).
     await deliverEmails(app);
   });
 

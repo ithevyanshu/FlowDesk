@@ -21,6 +21,7 @@ An IT service desk you run on your own server: incidents, service requests, appr
 - **Portal of its own.** Requesters stay in the self-service portal and never see the agents' desk.
 - **AgentDesk and the Agent Panel.** AgentDesk is a helper in the portal that guides people to the right form, their tickets and help articles, and answers with AI once you give it an agent. Staff get an Agent Panel they can pin to the right of any desk page.
 - **Topics.** Admins draw guided conversations on a drag-and-drop canvas: ask questions, branch on the answers, and raise or update incidents, requests and help articles as the person chatting, in AgentDesk, the Agent Panel or both.
+- **Plans and rate limits.** Each workspace has a usage plan that sets its limits on requests, AI messages, topic steps and new records, counted in Redis; sign-in is limited per person and per address.
 - **AI agents and MCP.** Add Claude, ChatGPT or Gemini with your own API key as a chat assistant that can look things up and act on tickets. Or connect any AI assistant to FlowDesk's MCP server with a personal access token. Either way the AI acts as the person using it, with their access.
 
 ![An incident in progress: its path from New to Closed, the conversation, and the assignment panel](apps/web/public/screens/ticket-detail.webp)

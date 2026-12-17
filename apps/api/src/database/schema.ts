@@ -16,6 +16,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
+import { PLANS, type LimitOverrides } from '../rate-limits/plans.js';
 import { sql, type SQL } from 'drizzle-orm';
 
 export * from './auth-schema.js';
@@ -94,6 +95,8 @@ export const kbStatusEnum = pgEnum('kb_status', KB_STATUSES);
 export const ORG_KINDS = ['company', 'individual'] as const;
 export type OrgKind = (typeof ORG_KINDS)[number];
 export const orgKindEnum = pgEnum('org_kind', ORG_KINDS);
+/** The workspace's usage plan: sets its rate limits (src/rate-limits/plans.ts). */
+export const orgPlanEnum = pgEnum('org_plan', PLANS);
 
 /**
  * A workspace. Everything people make in FlowDesk belongs to one, and nobody sees another's:
@@ -123,6 +126,10 @@ export const organisations = pgTable('organisations', {
   showFlowdesk: boolean('show_flowdesk').notNull().default(true),
   /** The portal's AgentDesk helper: guided help without AI, an AI agent's answers with one. */
   virtualAgent: jsonb('virtual_agent').$type<VirtualAgentSettings>().notNull().default({ enabled: true, name: 'AgentDesk', greeting: '', agentId: null }),
+  /** Its usage plan, which sets its rate limits; a subscription changes this. */
+  plan: orgPlanEnum('plan').notNull().default('standard'),
+  /** Single limits for this workspace over its plan's (a custom deal), e.g. { "aiMessagesPerDay": 5000 }. */
+  rateLimits: jsonb('rate_limits').$type<LimitOverrides>().notNull().default({}),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

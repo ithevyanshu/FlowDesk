@@ -9,6 +9,46 @@ interface Organisation {
   createdAt: string
 }
 
+interface Limits {
+  plan: 'free' | 'standard' | 'business' | 'enterprise'
+  limits: { key: string; label: string; value: number; planValue: number }[]
+}
+
+const PLAN_LABEL: Record<Limits['plan'], string> = { free: 'Free', standard: 'Standard', business: 'Business', enterprise: 'Enterprise' }
+
+/** The plan and the limits in force. Read-only: whoever runs FlowDesk sets the plan. */
+function PlanLimits() {
+  const [info, setInfo] = useState<Limits | null>(null)
+  useEffect(() => {
+    api<Limits>('/organisation/limits')
+      .then(setInfo)
+      .catch(() => setInfo(null))
+  }, [])
+  if (!info) return null
+  return (
+    <section className="form plan-limits" aria-labelledby="plan-title">
+      <h2 id="plan-title">Plan: {PLAN_LABEL[info.plan]}</h2>
+      <p className="muted small">
+        Limits keep one person, or one runaway script, from slowing everyone down, and cap what AI agents spend on your provider keys. Over a limit, people see
+        “Too many requests” and can try again shortly. To change your plan or a limit, contact whoever runs FlowDesk for you.
+      </p>
+      <table className="limits-table">
+        <tbody>
+          {info.limits.map((l) => (
+            <tr key={l.key}>
+              <th scope="row">{l.label}</th>
+              <td>
+                {l.value.toLocaleString()}
+                {l.value !== l.planValue && <span className="muted small"> (plan: {l.planValue.toLocaleString()})</span>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  )
+}
+
 /** This workspace: its name and whether a company or one person runs it. Admins only. */
 export default function OrganisationPage() {
   const [org, setOrg] = useState<Organisation | null>(null)
@@ -67,6 +107,7 @@ export default function OrganisationPage() {
           </div>
         </form>
       )}
+      {org && <PlanLimits />}
     </section>
   )
 }

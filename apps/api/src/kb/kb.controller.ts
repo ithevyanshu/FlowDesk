@@ -13,6 +13,7 @@ import {
   type UpdateArticleDto,
 } from './kb.schemas.js';
 import { KbService } from './kb.service.js';
+import { RateLimit } from '../rate-limits/rate-limit.decorator.js';
 
 @Controller('kb/articles')
 export class KbController {
@@ -33,6 +34,7 @@ export class KbController {
   }
 
   @Post()
+  @RateLimit('records')
   @Can(KbPolicy, 'create')
   create(@CurrentUser() user: User, @Body({ schema: createArticleSchema }) body: CreateArticleDto) {
     return this.kbService.create(user, body);

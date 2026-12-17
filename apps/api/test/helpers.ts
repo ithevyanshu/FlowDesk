@@ -21,6 +21,8 @@ export async function createApp(
   attachments = new InMemoryDisk(),
   customize: (builder: TestingModuleBuilder) => TestingModuleBuilder = (b) => b,
 ): Promise<INestApplication<App>> {
+  // Each app counts rate limits on its own, as each had its own memory before limits moved to Redis.
+  process.env.RATE_LIMIT_PREFIX = `${process.env.QUEUE_PREFIX ?? 'flowdesk-test'}:rl:${randomUUID()}`;
   const builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(STORAGE_MODULE_OPTIONS)
     .useValue({ default: 'attachments', disks: { attachments } })

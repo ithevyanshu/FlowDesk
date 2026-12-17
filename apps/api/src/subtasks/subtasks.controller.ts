@@ -15,6 +15,7 @@ import {
   type UpdateSubtaskDto,
 } from './subtasks.schemas.js';
 import { SubtasksService } from './subtasks.service.js';
+import { RateLimit } from '../rate-limits/rate-limit.decorator.js';
 
 /** SubtasksService checks SubtaskPolicy, and the parent ticket's own access. */
 @Controller()
@@ -23,6 +24,7 @@ export class SubtasksController {
   constructor(private readonly subtasks: SubtasksService) {}
 
   @Post('tickets/:ref/subtasks')
+  @RateLimit('records')
   create(@CurrentUser() user: User, @Param('ref', { schema: ticketRefSchema }) ref: string, @Body({ schema: createSubtaskSchema }) body: CreateSubtaskDto) {
     return this.subtasks.create(user, ref, body);
   }

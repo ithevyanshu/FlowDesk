@@ -1,6 +1,5 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post } from '@nestjs/common';
 import { CurrentUser, SignInService } from '@nestjs/authentication';
-import { ThrottlerGuard } from '@nestjs/throttler';
 import { changePasswordSchema, type ChangePasswordDto } from '../auth/auth.schemas.js';
 import { AuthorizationService, Can } from '@nestjs/authorization';
 import { AccessService } from '../access/access.service.js';
@@ -22,6 +21,7 @@ import {
   updateMeSchema,
   type UpdateMeDto,
 } from './users.schemas.js';
+import { RateLimit } from '../rate-limits/rate-limit.decorator.js';
 
 @Controller()
 export class UsersController {
@@ -56,7 +56,7 @@ export class UsersController {
   @Post('me/password')
   @HttpCode(200)
   @Can.Anyone()
-  @UseGuards(ThrottlerGuard)
+  @RateLimit('signin')
   async changePassword(@CurrentUser() user: User, @Body({ schema: changePasswordSchema }) body: ChangePasswordDto) {
     if (!(await this.credentialsService.verify(user.email, body.currentPassword))) {
       throw new BadRequestException('The current password is wrong');

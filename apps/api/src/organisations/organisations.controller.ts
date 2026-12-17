@@ -15,7 +15,6 @@ import {
   Req,
   Res,
   UploadedFile,
-  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -24,7 +23,6 @@ import type { Request, Response } from 'express';
 import { CurrentUser, PasswordHasher, Public, SignInService } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { ThrottlerGuard } from '@nestjs/throttler';
 import { eq } from 'drizzle-orm';
 import { AccessService } from '../access/access.service.js';
 import type { Db } from '../database/db.js';
@@ -34,6 +32,9 @@ import { orgId, setOrg } from '../tenancy/tenant.js';
 import { hasRole, type User } from '../users/user.js';
 import { UsersRepository } from '../users/users.repository.js';
 import { signUpSchema, updateOrganisationSchema, type SignUpDto, type UpdateOrganisationDto } from './organisations.schemas.js';
+import { PlanLimitsService } from '../rate-limits/plan-limits.service.js';
+import { LIMIT_KEYS, LIMIT_LABELS, PLAN_LIMITS } from '../rate-limits/plans.js';
+import { RateLimit } from '../rate-limits/rate-limit.decorator.js';
 
 /** Sign-up is open unless the operator closes it: SIGNUP=closed. */
 export const signUpOpen = () => process.env.SIGNUP !== 'closed';
@@ -58,6 +59,7 @@ export class OrganisationsController {
     private readonly signInService: SignInService,
     private readonly access: AccessService,
     private readonly disk: StorageDisk,
+    private readonly plans: PlanLimitsService,
   ) {}
 
   private readonly logger = new Logger(OrganisationsController.name);
@@ -73,7 +75,7 @@ export class OrganisationsController {
   @Public()
   @Post('signup')
   @HttpCode(201)
-  @UseGuards(ThrottlerGuard)
+  @RateLimit('signin')
   async signUp(@Body({ schema: signUpSchema }) body: SignUpDto) {
     if (!signUpOpen()) throw new ForbiddenException('This server doesn’t take new workspaces. Ask whoever runs it for an account.');
     // One account per email, in every workspace: signing in finds the workspace by it.
@@ -190,6 +192,21 @@ export class OrganisationsController {
     } catch (error) {
       this.logger.warn(`Could not delete an old logo: ${String(error)}`);
     }
+  }
+
+  /**
+   * The workspace's plan and the limits in force, for admins. Plans and overrides are set by
+   * whoever runs FlowDesk (a subscription, later), never through this API.
+   */
+  @Get('organisation/limits')
+  @Can.Anyone()
+  async limits(@CurrentUser() user: User) {
+    if (!hasRole(user, 'admin')) throw new ForbiddenException('Only admins see the workspace’s plan');
+    const { plan, limits } = await this.plans.forOrg(orgId());
+    return {
+      plan,
+      limits: LIMIT_KEYS.map((key) => ({ key, label: LIMIT_LABELS[key], value: limits[key], planValue: PLAN_LIMITS[plan][key] })),
+    };
   }
 
   /** Admins rename the workspace or change what kind it is. */

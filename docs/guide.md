@@ -211,7 +211,7 @@ API:
 **Accounts.**
 - **Own password:** everyone can change it (key icon, or the account menu), which signs out their other devices.
 - **Temporary passwords:** a password an admin chooses is temporary: a new account, a reset (*Reset password* on the Users page), an import, or the seeded admin. The person picks their own at next sign-in.
-- **Sign-in limit:** `SIGNIN_LIMIT` attempts a minute per person and address (10 by default).
+- **Sign-in limit:** `SIGNIN_LIMIT` attempts a minute per person and address (10 by default), and `SIGNIN_IP_LIMIT` a minute per address across all accounts (60 by default). See *Plans and rate limits*.
 - **Import:** *Users, Import people from a file* takes a CSV (`name,email,roles,group`). It checks the file first and creates everyone or no one, with each temporary password shown once.
 
 **Pilot.** [docs/pilot.md](pilot.md) is the runbook. `compose.pilot.yml` runs the whole app on this PC for the office network: nginx serving the web app on port 80, the API, PostgreSQL, Redis, and Mailpit on `localhost:8026`. It reads `.env.pilot` (copy `.env.pilot.example`; never committed). The API migrates and seeds its database when it starts. New settings:
@@ -264,6 +264,28 @@ Migrations `0008_acl_rules_sla_definitions_list_layouts` (new tables; the SLA po
 - Hidden is about tidy forms, not security: to keep a field from someone, use an access control rule. Columns can't be deleted, only switched off, so their values stay in the audit trail. `GET /api/tables`, `POST /api/tables/:table/fields`, `PATCH /api/tables/:table/fields/:key`.
 
 Migration `0010_subtasks_and_table_fields` adds both, the subtask access rules and an empty `custom` value on every table. Back up before applying it to the pilot.
+
+## Plans and rate limits
+
+Every workspace has a usage **plan** (`organisations.plan`: free, standard, business or enterprise; migration `0016_plans` puts existing workspaces on standard) and optional **overrides** for a custom deal (`organisations.rate_limits`, such as `{"aiMessagesPerDay": 5000}`). The limits for each plan are in `src/rate-limits/plans.ts`, the only place that knows plans. A subscription only has to set those two columns, then call `PlanLimitsService.forget(orgId)` (or wait up to a minute for the cache).
+
+| Limit | Counted per | Free | Standard | Business | Enterprise |
+|---|---|---|---|---|---|
+| Requests, per minute | person | 120 | 300 | 600 | 1,200 |
+| AI messages, per hour | person | 20 | 60 | 200 | 500 |
+| AI messages, per day | workspace | 100 | 1,000 | 5,000 | 20,000 |
+| Topic steps, per minute | person | 20 | 60 | 120 | 300 |
+| New tickets, comments, subtasks and articles, per hour | person | 60 | 300 | 1,000 | 3,000 |
+
+Sign-in, sign-up and password changes are limited apart from plans: `SIGNIN_LIMIT` a minute per person and address, and `SIGNIN_IP_LIMIT` a minute per address.
+
+**How it works.** `RateLimitsModule` sets up `@nestjs/throttler` as a global guard, right after authentication so it knows who is calling. Every signed-in request counts against the per-person limit; routes marked `@RateLimit('ai' | 'topics' | 'records' | 'signin')` also count against that group. Counts live in Redis (`<QUEUE_PREFIX>:rl:*`), shared by every API process and kept across restarts; if Redis is unreachable they fall back to the process's memory. Over a limit the API answers 429 *Too many requests* with a `Retry-After-<limit>` header, and the person stays blocked for the rest of that window. `RATE_LIMITS=off` turns the plan limits off (the e2e tests do); the sign-in limits always apply.
+
+**Who sees and changes them.** Admins see the plan and the limits in force under *Workspace* (`GET /api/organisation/limits`). Nobody can change a plan through the API: whoever runs FlowDesk sets it, for now in SQL:
+
+```sql
+update organisations set plan = 'business', rate_limits = '{"aiMessagesPerDay": 8000}' where name = 'Acme';
+```
 
 ## Backlog status
 
