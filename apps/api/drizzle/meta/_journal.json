@@ -50,6 +50,13 @@
       "when": 1797443003715,
       "tag": "0006_user_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797457030426,
+      "tag": "0007_availability_and_access",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { ChevronDown, KeyRound, LogOut, Menu, Moon, Sun, X } from 'lucide-react'
-import { api, type User } from './api'
+import { Check, ChevronDown, KeyRound, LogOut, Menu, Moon, Sun, X } from 'lucide-react'
+import { api, AVAILABILITY_LABEL, AVAILABILITY_NOTE, type Availability, type User } from './api'
 import { Logo } from './Logo'
 import { NavMenus, NavPanel } from './nav/Navigator'
 import { useRecordVisits } from './nav/modules'
@@ -12,9 +12,10 @@ const ICON = { size: 16, strokeWidth: 1.5 } as const
 
 /**
  * Wide screens: links left, logo centre, account right.
- * Narrow screens: a hamburger on the left opens the links, and the avatar on the right opens an account menu.
+ * Narrow screens: a hamburger on the left opens the links. On every width, the account
+ * menu on the right holds the person's name, availability, theme, password and sign-out.
  */
-export function TopBar({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
+export function TopBar({ user, onSignedOut, onChanged }: { user: User; onSignedOut: () => void; onChanged: (user: User) => void }) {
   initNav(user.id)
   useRecordVisits(user)
   const location = useLocation()
@@ -72,64 +73,119 @@ export function TopBar({ user, onSignedOut }: { user: User; onSignedOut: () => v
         <Logo />
       </Link>
 
-      <div className="account">
-        {/* wide screens */}
-        <span className="who" title={user.email}>
-          <Avatar name={user.name} />
-          <span>{user.name}</span>
-        </span>
-        <button className="secondary icon wide-only" aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`} onClick={switchTheme}>
-          {theme === 'dark' ? <Sun {...ICON} /> : <Moon {...ICON} />}
-        </button>
-        <Link to="/account/password" className="button secondary icon wide-only" aria-label="Change password" title="Change password">
-          <KeyRound {...ICON} />
-        </Link>
-        <button className="secondary icon wide-only" aria-label="Sign out" title="Sign out" onClick={signOut}>
-          <LogOut {...ICON} />
-        </button>
-
-        {/* narrow screens */}
-        <button
-          className="account-btn"
-          aria-label="Account menu"
-          aria-haspopup="menu"
-          aria-expanded={open === 'account'}
-          onClick={() => toggle('account')}
-        >
-          <Avatar name={user.name} />
-          <ChevronDown size={14} strokeWidth={1.5} />
-        </button>
-        {open === 'account' && (
-          <div className="account-menu" role="menu">
-            <div className="account-id">
-              <strong>{user.name}</strong>
-              <span>{user.email}</span>
-            </div>
-            <button role="menuitem" className="menu-item" onClick={switchTheme}>
-              {theme === 'dark' ? <Sun {...ICON} /> : <Moon {...ICON} />}
-              {theme === 'dark' ? 'Light mode' : 'Dark mode'}
-            </button>
-            <Link role="menuitem" className="menu-item" to="/account/password">
-              <KeyRound {...ICON} />
-              Change password
-            </Link>
-            <button role="menuitem" className="menu-item" onClick={signOut}>
-              <LogOut {...ICON} />
-              Sign out
-            </button>
-          </div>
-        )}
-      </div>
+      <AccountMenu
+        user={user}
+        open={open === 'account'}
+        onToggle={() => toggle('account')}
+        theme={theme}
+        onSwitchTheme={switchTheme}
+        onSignOut={signOut}
+        onChanged={onChanged}
+      />
     </header>
   )
 }
 
-function Avatar({ name }: { name: string }) {
+export function AccountMenu({
+  user,
+  open,
+  onToggle,
+  theme,
+  onSwitchTheme,
+  onSignOut,
+  onChanged,
+}: {
+  user: User
+  open: boolean
+  onToggle: () => void
+  theme: Theme
+  onSwitchTheme: () => void
+  onSignOut: () => void
+  onChanged: (user: User) => void
+}) {
+  const availability = user.availability ?? 'available'
+  const [error, setError] = useState('')
+
+  async function setAvailability(next: Availability) {
+    setError('')
+    try {
+      onChanged(await api<User>('/me', { method: 'PATCH', body: { availability: next } }))
+    } catch {
+      setError('Could not change your status. Try again.')
+    }
+  }
+
+  return (
+    <div className="account">
+      <button
+        className="account-btn"
+        aria-label={`Account menu for ${user.name}, ${AVAILABILITY_LABEL[availability]}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        <Avatar name={user.name} availability={availability} />
+        <span className="account-name">{user.name}</span>
+        <ChevronDown size={14} strokeWidth={1.5} />
+      </button>
+      {open && (
+        <div className="account-menu" role="menu">
+          <div className="account-id">
+            <strong>{user.name}</strong>
+            <span>{user.email}</span>
+          </div>
+          <div className="availability" role="group" aria-label="Your status">
+            <span className="menu-label">Status</span>
+            {AVAILABILITIES.map((a) => (
+              <button
+                key={a}
+                role="menuitemradio"
+                aria-checked={a === availability}
+                className={`menu-item avail-option${a === availability ? ' current' : ''}`}
+                onClick={() => a !== availability && setAvailability(a)}
+              >
+                <span className={`avail-dot ${a}`} aria-hidden="true" />
+                <span className="avail-text">
+                  {AVAILABILITY_LABEL[a]}
+                  <span>{AVAILABILITY_NOTE[a]}</span>
+                </span>
+                {a === availability && <Check {...ICON} className="avail-check" />}
+              </button>
+            ))}
+            {error && (
+              <p role="alert" className="error small">
+                {error}
+              </p>
+            )}
+          </div>
+          <div className="menu-sep" />
+          <button role="menuitem" className="menu-item" onClick={onSwitchTheme}>
+            {theme === 'dark' ? <Sun {...ICON} /> : <Moon {...ICON} />}
+            {theme === 'dark' ? 'Light mode' : 'Dark mode'}
+          </button>
+          <Link role="menuitem" className="menu-item" to="/account/password">
+            <KeyRound {...ICON} />
+            Change password
+          </Link>
+          <button role="menuitem" className="menu-item" onClick={onSignOut}>
+            <LogOut {...ICON} />
+            Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const AVAILABILITIES: Availability[] = ['available', 'busy', 'away', 'offline']
+
+export function Avatar({ name, availability }: { name: string; availability?: Availability }) {
   const parts = name.trim().split(/\s+/)
   const letters = ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase()
   return (
     <span className="avatar" aria-hidden="true">
       {letters}
+      {availability && <span className={`avail-dot ${availability}`} />}
     </span>
   )
 }

@@ -1,15 +1,18 @@
 import { Policy } from '@nestjs/authorization';
-import { hasRole, type User } from './user.js';
+import { AccessService } from '../access/access.service.js';
+import type { User } from './user.js';
 
 @Policy()
 export class UserPolicy {
-  /** Create users, change roles, deactivate accounts. */
+  constructor(private readonly access: AccessService) {}
+
+  /** Create users, change roles, deactivate accounts, reset passwords. */
   manage(user: User | null) {
-    return hasRole(user, 'admin');
+    return this.access.can(user, 'users', 'write');
   }
 
   /** See the user directory (to assign tickets, pick approvers). */
   list(user: User | null) {
-    return hasRole(user, 'agent', 'manager', 'admin');
+    return this.access.can(user, 'users', 'read');
   }
 }

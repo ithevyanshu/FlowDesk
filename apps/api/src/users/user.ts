@@ -1,6 +1,6 @@
-import type { Role } from '../database/schema.js';
+import type { Availability, Role } from '../database/schema.js';
 
-export type { Role };
+export type { Availability, Role };
 
 /** The signed-in user as the rest of the app sees it: never carries the password hash. */
 export interface User {
@@ -11,6 +11,8 @@ export interface User {
   roles: Role[];
   /** The password was set by an admin; the web app asks for a new one before anything else. */
   passwordChangeRequired?: boolean;
+  /** Whether the desk should send work to them now; they set it themselves. */
+  availability?: Availability;
 }
 
 export const hasRole = (user: User | null | undefined, ...roles: Role[]) =>

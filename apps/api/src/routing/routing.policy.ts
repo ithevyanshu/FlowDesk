@@ -1,15 +1,23 @@
 import { Policy } from '@nestjs/authorization';
-import { hasRole, isStaff, type User } from '../users/user.js';
+import { AccessService } from '../access/access.service.js';
+import type { User } from '../users/user.js';
 
 @Policy()
 export class RoutingPolicy {
-  /** Staff see groups and their members, to assign tickets. */
+  constructor(private readonly access: AccessService) {}
+
+  /** See groups and their members, to assign tickets. */
   view(user: User | null) {
-    return isStaff(user);
+    return this.access.can(user, 'groups', 'read');
   }
 
-  /** Admins create groups, change members and set category routing. */
+  /** Create and rename groups and change who is in them. */
   manage(user: User | null) {
-    return hasRole(user, 'admin');
+    return this.access.can(user, 'groups', 'write');
+  }
+
+  /** Add categories and set which group each goes to. */
+  manageCategories(user: User | null) {
+    return this.access.can(user, 'categories', 'write');
   }
 }

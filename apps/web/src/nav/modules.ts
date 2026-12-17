@@ -10,12 +10,16 @@ import {
   ListChecks,
   PlusCircle,
   ShoppingBag,
+  AlertTriangle,
+  LayoutGrid,
+  ShieldCheck,
+  Tags,
   UserCheck,
   Users,
   UsersRound,
   type LucideProps,
 } from 'lucide-react'
-import { isStaff, type User } from '../api'
+import { can, isStaff, type User } from '../api'
 import { recordVisit, type Entry } from './navStore'
 
 export interface Module extends Entry {
@@ -26,44 +30,51 @@ interface ModuleGroup {
   items: Module[]
 }
 
-/** Every page this user can open, grouped the way the desk works. */
+/** Every page this user can open, grouped the way the desk works. Access rules decide what shows. */
 export function modulesFor(user: User): ModuleGroup[] {
   const staff = isStaff(user)
-  const admin = user.roles.includes('admin')
   const groups: ModuleGroup[] = []
+  const incidents = can(user, 'incidents', 'read')
+  const requests = can(user, 'requests', 'read')
   groups.push({
     name: staff ? 'Service desk' : 'Self-service',
     items: staff
       ? [
           { path: '/', label: 'Dashboard', icon: Home },
-          { path: '/tickets', label: 'Open tickets', icon: Inbox },
+          ...(incidents ? [{ path: '/incidents', label: 'Incidents', icon: AlertTriangle }] : []),
+          ...(requests ? [{ path: '/requests', label: 'Service requests', icon: ShoppingBag }] : []),
           { path: '/tickets?assignee=me', label: 'Assigned to me', icon: UserCheck },
           { path: '/tickets?group=mine', label: "My groups' queue", icon: UsersRound },
           { path: '/tickets?group=mine&assignee=none', label: 'Unassigned in my groups', icon: FolderKanban },
           { path: '/tickets?status=', label: 'All tickets', icon: ListChecks },
-          { path: '/tickets/new', label: 'New ticket', icon: PlusCircle },
+          ...(can(user, 'incidents', 'write') ? [{ path: '/incidents/new', label: 'New incident', icon: PlusCircle }] : []),
+          ...(can(user, 'requests', 'write') ? [{ path: '/requests/new', label: 'New request', icon: FilePlus }] : []),
+          { path: '/portal', label: 'Self-service portal', icon: LayoutGrid },
         ]
       : [
           { path: '/', label: 'Home', icon: Home },
-          { path: '/tickets', label: 'My open tickets', icon: Inbox },
-          { path: '/tickets?status=', label: 'All my tickets', icon: ListChecks },
-          { path: '/tickets/new', label: 'Raise a ticket', icon: PlusCircle },
+          { path: '/tickets?requester=me', label: 'My tickets', icon: Inbox },
+          ...(can(user, 'incidents', 'write') ? [{ path: '/incidents/new', label: 'Report an incident', icon: PlusCircle }] : []),
+          ...(can(user, 'requests', 'write') ? [{ path: '/requests/new', label: 'Request something', icon: FilePlus }] : []),
         ],
   })
   if (user.roles.includes('approver')) groups.push({ name: 'Approvals', items: [{ path: '/approvals', label: 'Waiting for my approval', icon: CheckSquare }] })
-  groups.push({
-    name: 'Knowledge',
-    items: [{ path: '/kb', label: 'Knowledge base', icon: BookOpen }, ...(staff ? [{ path: '/kb/new', label: 'New article', icon: FilePlus }] : [])],
-  })
-  if (admin)
+  if (can(user, 'knowledge', 'read'))
     groups.push({
-      name: 'Administration',
+      name: 'Knowledge',
       items: [
-        { path: '/users', label: 'Users', icon: Users },
-        { path: '/routing', label: 'Groups and routing', icon: UsersRound },
-        { path: '/catalog', label: 'Service catalog', icon: ShoppingBag },
+        { path: '/kb', label: 'Knowledge base', icon: BookOpen },
+        ...(can(user, 'knowledge', 'write') ? [{ path: '/kb/new', label: 'New article', icon: FilePlus }] : []),
       ],
     })
+  const admin: Module[] = [
+    ...(can(user, 'users', 'read') ? [{ path: '/users', label: 'Users', icon: Users }] : []),
+    ...(can(user, 'groups', 'read') ? [{ path: '/groups', label: 'Groups', icon: UsersRound }] : []),
+    ...(staff || can(user, 'categories', 'write') ? [{ path: '/categories', label: 'Categories and routing', icon: Tags }] : []),
+    ...(can(user, 'catalog', 'write') ? [{ path: '/catalog', label: 'Service catalog', icon: ShoppingBag }] : []),
+    ...(user.roles.includes('admin') ? [{ path: '/access', label: 'Access by role', icon: ShieldCheck }] : []),
+  ]
+  if (admin.length) groups.push({ name: 'Administration', items: admin })
   return groups
 }
 

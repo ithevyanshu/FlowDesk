@@ -14,6 +14,7 @@ import {
   ticketNumberSeq,
   tickets,
   ticketSlas,
+  TICKET_TYPES,
   users,
   type TicketStatus,
   type TicketType,
@@ -24,7 +25,8 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { SlaService, slaState } from '../sla/sla.service.js';
 import { isStaff, type User } from '../users/user.js';
 import { ACTIVE_STATUSES, slaFlagged } from '../sla/sla-flags.js';
-import { TicketPolicy } from './ticket.policy.js';
+import { AccessService } from '../access/access.service.js';
+import { tableFor, TicketPolicy } from './ticket.policy.js';
 import type { CreateTicketDto, ListTicketsQuery, TransitionDto, UpdateTicketDto } from './tickets.schemas.js';
 import { availableTransitions, checkTransition, TRANSITIONS } from './workflow.js';
 
@@ -57,9 +59,11 @@ export class TicketsService {
     private readonly catalogService: CatalogService,
     private readonly slaService: SlaService,
     private readonly notifications: NotificationsService,
+    private readonly access: AccessService,
   ) {}
 
   async create(user: User, input: CreateTicketDto) {
+    await this.authorizationService.authorize(TicketPolicy, 'create', user, input.type);
     const requesterId = input.requesterId ?? user.id;
     if (requesterId !== user.id) {
       await this.authorizationService.authorize(TicketPolicy, 'createOnBehalf', user);
@@ -164,7 +168,10 @@ export class TicketsService {
     }
     if (query.status?.length) filters.push(inArray(tickets.status, query.status));
     if (query.priority?.length) filters.push(inArray(tickets.priority, query.priority));
-    if (query.type) filters.push(eq(tickets.type, query.type));
+    // Only the types this user's roles can read: incidents and requests are separate tables.
+    const readable = TICKET_TYPES.filter((t) => this.access.can(user, tableFor(t), 'read'));
+    if (query.type && !readable.includes(query.type)) throw new ForbiddenException();
+    filters.push(inArray(tickets.type, query.type ? [query.type] : readable));
     if (query.from) filters.push(gte(tickets.createdAt, query.from));
     if (query.to) filters.push(lt(tickets.createdAt, query.to));
     if (query.sla) filters.push(inArray(tickets.status, [...ACTIVE_STATUSES]), slaFlagged(this.db, query.sla));

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { api, formatDate, isStaff, SLA_LABEL, STATUS_LABEL, TYPE_LABEL, type Page, type TicketListItem, type User } from '../api'
+import { api, can, formatDate, isStaff, SLA_LABEL, STATUS_LABEL, TYPE_LABEL, type Page, type TicketListItem, type TicketType, type User } from '../api'
+import { RecordHeader, type RelatedLink } from '../Record'
 
 const OPEN = 'new,pending_approval,assigned,in_progress,on_hold'
 /** Staff queues: which slice of the desk to look at. */
@@ -18,7 +19,17 @@ const VIEWS = [
   { label: 'All', status: '' },
 ]
 
-export default function TicketList({ user }: { user: User }) {
+/** What each list is called, and where its New button goes. */
+const LISTS = {
+  incident: { staff: 'Incidents', mine: 'My incidents', newLabel: 'Report an incident', newTo: '/incidents/new' },
+  service_request: { staff: 'Service requests', mine: 'My requests', newLabel: 'Request something', newTo: '/requests/new' },
+} as const
+
+/**
+ * A ticket list. `type` fixes it to incidents (/incidents) or requests (/requests);
+ * without it (/tickets) it lists both.
+ */
+export default function TicketList({ user, type }: { user: User; type?: TicketType }) {
   const [params, setParams] = useSearchParams()
   const [data, setData] = useState<Page<TicketListItem> | null>(null)
   const [error, setError] = useState('')
@@ -28,6 +39,7 @@ export default function TicketList({ user }: { user: User }) {
   useEffect(() => {
     const query = new URLSearchParams(params)
     if (!query.has('status')) query.set('status', OPEN)
+    if (type) query.set('type', type)
     // An empty filter means "any": leave it out rather than send an empty value.
     for (const [key, value] of [...query]) if (!value) query.delete(key)
     let cancelled = false
@@ -37,7 +49,7 @@ export default function TicketList({ user }: { user: User }) {
     return () => {
       cancelled = true
     }
-  }, [params])
+  }, [params, type])
 
   const update = (changes: Record<string, string>) => {
     const next = new URLSearchParams(params)
@@ -50,12 +62,34 @@ export default function TicketList({ user }: { user: User }) {
 
   return (
     <section>
-      <div className="toolbar">
-        <h1>{isStaff(user) ? 'Tickets' : 'My tickets'}</h1>
-        <Link className="button" to="/tickets/new">
-          New ticket
-        </Link>
-      </div>
+      <RecordHeader
+        title={type ? (isStaff(user) ? LISTS[type].staff : LISTS[type].mine) : isStaff(user) ? 'All tickets' : 'My tickets'}
+        meta={data ? `${data.total} ${data.total === 1 ? 'ticket' : 'tickets'} in this view` : undefined}
+        actions={(type ? [type] : (['incident', 'service_request'] as const))
+          .filter((t) => can(user, t === 'incident' ? 'incidents' : 'requests', 'write'))
+          .map((t, i, all) => (
+            <Link key={t} className={all.length > 1 && i === 0 ? 'button secondary' : 'button'} to={LISTS[t].newTo}>
+              {LISTS[t].newLabel}
+            </Link>
+          ))}
+        related={related(user, type)}
+      />
+      {params.get('group') && params.get('group') !== 'mine' && (
+        <p className="filter-note">
+          Showing one group's tickets.{' '}
+          <button type="button" className="link" onClick={() => update({ group: '' })}>
+            Show all groups
+          </button>
+        </p>
+      )}
+      {params.get('requester') && params.get('requester') !== 'me' && (
+        <p className="filter-note">
+          Showing one person's tickets.{' '}
+          <button type="button" className="link" onClick={() => update({ requester: '' })}>
+            Show everyone's
+          </button>
+        </p>
+      )}
 
       {(params.get('sla') === 'at_risk' || params.get('sla') === 'breached') && (
         <p className="filter-note">
@@ -95,11 +129,13 @@ export default function TicketList({ user }: { user: User }) {
             ))}
           </select>
         )}
-        <select aria-label="Type" value={params.get('type') ?? ''} onChange={(e) => update({ type: e.target.value })}>
-          <option value="">All types</option>
-          <option value="incident">Incidents</option>
-          <option value="service_request">Service requests</option>
-        </select>
+        {!type && (
+          <select aria-label="Type" value={params.get('type') ?? ''} onChange={(e) => update({ type: e.target.value })}>
+            <option value="">All types</option>
+            {can(user, 'incidents', 'read') && <option value="incident">Incidents</option>}
+            {can(user, 'requests', 'read') && <option value="service_request">Service requests</option>}
+          </select>
+        )}
         <input
           type="search"
           aria-label="Search"
@@ -179,4 +215,16 @@ export default function TicketList({ user }: { user: User }) {
       )}
     </section>
   )
+}
+
+/** Incidents, requests and the combined list lead to each other. */
+function related(user: User, type?: TicketType): RelatedLink[] {
+  const links: RelatedLink[] = []
+  if (type !== 'incident' && can(user, 'incidents', 'read')) links.push({ to: '/incidents', label: 'Incidents' })
+  if (type !== 'service_request' && can(user, 'requests', 'read')) links.push({ to: '/requests', label: 'Service requests' })
+  if (type) links.push({ to: '/tickets', label: 'All tickets' })
+  if (type === 'service_request' && can(user, 'catalog', 'write')) links.push({ to: '/catalog', label: 'Service catalog' })
+  if (type === 'incident' && can(user, 'categories', 'write')) links.push({ to: '/categories', label: 'Categories' })
+  if (can(user, 'knowledge', 'read')) links.push({ to: '/kb', label: 'Knowledge base' })
+  return links
 }

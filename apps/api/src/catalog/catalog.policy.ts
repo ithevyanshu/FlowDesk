@@ -1,10 +1,13 @@
 import { Policy } from '@nestjs/authorization';
-import { hasRole, type User } from '../users/user.js';
+import { AccessService } from '../access/access.service.js';
+import type { User } from '../users/user.js';
 
 @Policy()
 export class CatalogPolicy {
-  /** Admins edit the catalog: items, their forms and their approval chains. */
+  constructor(private readonly access: AccessService) {}
+
+  /** Edit the catalog: items, their forms and their approval chains. */
   manage(user: User | null) {
-    return hasRole(user, 'admin');
+    return this.access.can(user, 'catalog', 'write');
   }
 }

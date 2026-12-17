@@ -1,10 +1,13 @@
 import { Policy } from '@nestjs/authorization';
-import { isStaff, type User } from '../users/user.js';
+import { AccessService } from '../access/access.service.js';
+import type { User } from '../users/user.js';
 
 @Policy()
 export class ReportsPolicy {
-  /** Reports count every ticket, so only the desk (agents, managers, admins) sees them. */
+  constructor(private readonly access: AccessService) {}
+
+  /** Reports count every ticket, so by default only the desk sees them. */
   view(user: User | null) {
-    return isStaff(user);
+    return this.access.can(user, 'reports', 'read');
   }
 }

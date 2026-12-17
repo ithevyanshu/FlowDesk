@@ -1,4 +1,6 @@
 export type Role = 'requester' | 'agent' | 'approver' | 'manager' | 'admin'
+export const ROLES: Role[] = ['requester', 'agent', 'approver', 'manager', 'admin']
+export const ROLE_LABEL: Record<Role, string> = { requester: 'Requester', agent: 'Agent', approver: 'Approver', manager: 'Manager', admin: 'Admin' }
 
 export interface User {
   id: string
@@ -8,7 +10,36 @@ export interface User {
   roles: Role[]
   /** An admin chose the password: the app asks for a new one before anything else. */
   passwordChangeRequired?: boolean
+  availability?: Availability
+  /** How far this person's roles reach into each table (from /me). */
+  access?: Partial<Record<AccessTable, AccessLevel>>
 }
+
+export type Availability = 'available' | 'busy' | 'away' | 'offline'
+export const AVAILABILITY_LABEL: Record<Availability, string> = { available: 'Available', busy: 'Busy', away: 'Away', offline: 'Offline' }
+export const AVAILABILITY_NOTE: Record<Availability, string> = {
+  available: 'Taking new work',
+  busy: 'Working, but not taking new tickets',
+  away: 'Back soon',
+  offline: 'Not working today',
+}
+
+export type AccessTable = 'incidents' | 'requests' | 'users' | 'groups' | 'categories' | 'catalog' | 'knowledge' | 'reports'
+export type AccessLevel = 'none' | 'read' | 'write'
+export const ACCESS_TABLES: AccessTable[] = ['incidents', 'requests', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports']
+export const ACCESS_TABLE_LABEL: Record<AccessTable, string> = {
+  incidents: 'Incidents',
+  requests: 'Service requests',
+  users: 'Users',
+  groups: 'Groups',
+  categories: 'Categories',
+  catalog: 'Service catalog',
+  knowledge: 'Knowledge base',
+  reports: 'Reports and dashboard',
+}
+const RANK: Record<AccessLevel, number> = { none: 0, read: 1, write: 2 }
+/** Whether the user's roles reach this far into a table. The API checks the same rules. */
+export const can = (user: User, table: AccessTable, need: 'read' | 'write') => RANK[user.access?.[table] ?? 'none'] >= RANK[need]
 
 export class ApiError extends Error {
   readonly status: number
@@ -186,6 +217,7 @@ export interface GroupMember {
   name: string
   email: string
   active: boolean
+  availability?: Availability
 }
 
 export interface Group {

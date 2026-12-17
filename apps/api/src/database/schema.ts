@@ -35,6 +35,18 @@ export const ROLES = ['requester', 'agent', 'approver', 'manager', 'admin'] as c
 export type Role = (typeof ROLES)[number];
 export const roleEnum = pgEnum('role', ROLES);
 
+/** What a person shows the desk: whether to route work to them now. */
+export const AVAILABILITY = ['available', 'busy', 'away', 'offline'] as const;
+export type Availability = (typeof AVAILABILITY)[number];
+export const availabilityEnum = pgEnum('availability', AVAILABILITY);
+
+/** The tables an admin grants per role, and how far: none, read, or read and write. */
+export const ACCESS_TABLES = ['incidents', 'requests', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports'] as const;
+export type AccessTable = (typeof ACCESS_TABLES)[number];
+export const ACCESS_LEVELS = ['none', 'read', 'write'] as const;
+export type AccessLevel = (typeof ACCESS_LEVELS)[number];
+export const accessLevelEnum = pgEnum('access_level', ACCESS_LEVELS);
+
 export const TICKET_TYPES = ['incident', 'service_request'] as const;
 export type TicketType = (typeof TICKET_TYPES)[number];
 export const ticketTypeEnum = pgEnum('ticket_type', TICKET_TYPES);
@@ -77,6 +89,7 @@ export const users = pgTable('users', {
   active: boolean('active').notNull().default(true),
   /** Set when an admin chose the password (new account, reset, import): the user picks their own at next sign-in. */
   passwordChangeRequired: boolean('password_change_required').notNull().default(false),
+  availability: availabilityEnum('availability').notNull().default('available'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -417,4 +430,19 @@ export const userSettings = pgTable(
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.key] })],
+);
+
+/**
+ * How far each role reaches into each table. A missing row means the built-in default
+ * (access/access-defaults.ts); a person with several roles gets the widest of them.
+ */
+export const tableAccess = pgTable(
+  'table_access',
+  {
+    table: text('table').$type<AccessTable>().notNull(),
+    role: roleEnum('role').notNull(),
+    level: accessLevelEnum('level').notNull(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.table, t.role] })],
 );

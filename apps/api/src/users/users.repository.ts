@@ -4,7 +4,7 @@ import { asc, eq } from 'drizzle-orm';
 import type { Db } from '../database/db.js';
 import { users } from '../database/schema.js';
 import { normalizeEmail } from './normalize-email.js';
-import type { Role, User } from './user.js';
+import type { Availability, Role, User } from './user.js';
 
 type UserRow = typeof users.$inferSelect;
 
@@ -58,7 +58,7 @@ export class UsersRepository {
     return rows.map((row) => ({ ...toUser(row), active: row.active }));
   }
 
-  async update(id: string, changes: { name?: string; roles?: Role[]; active?: boolean }): Promise<User | null> {
+  async update(id: string, changes: { name?: string; roles?: Role[]; active?: boolean; availability?: Availability }): Promise<User | null> {
     // A password-only change has nothing to set here: just look the user up.
     const [row] = Object.values(changes).some((v) => v !== undefined)
       ? await this.db.update(users).set(changes).where(eq(users.id, id)).returning()
@@ -75,11 +75,12 @@ export class UsersRepository {
   }
 }
 
-const toUser = ({ id, email, name, emailVerified, roles, passwordChangeRequired }: UserRow): User => ({
+const toUser = ({ id, email, name, emailVerified, roles, passwordChangeRequired, availability }: UserRow): User => ({
   id,
   email,
   name,
   emailVerified,
   roles: [...roles],
   passwordChangeRequired,
+  availability,
 });

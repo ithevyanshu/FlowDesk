@@ -68,25 +68,25 @@ export class RoutingController {
     return this.routingService.removeMember(actorId, id, userId);
   }
 
-  /** Everyone needs categories for the ticket form; only admins see inactive ones. */
+  /** Everyone needs categories for the ticket form; only those who manage them see inactive ones. */
   @Get('categories')
   @Can.Anyone()
   async listCategories(@CurrentUser() user: User, @Query({ schema: listCategoriesSchema }) query: { all?: 'true' | 'false' }) {
     const all = query.all === 'true';
-    if (all && !(await this.authorizationService.can(RoutingPolicy, 'manage', user))) {
+    if (all && !(await this.authorizationService.can(RoutingPolicy, 'manageCategories', user))) {
       throw new ForbiddenException();
     }
     return this.routingService.listCategories(all);
   }
 
   @Post('categories')
-  @Can(RoutingPolicy, 'manage')
+  @Can(RoutingPolicy, 'manageCategories')
   createCategory(@CurrentUser('id') actorId: string, @Body({ schema: createCategorySchema }) body: CreateCategoryDto) {
     return this.routingService.createCategory(actorId, body);
   }
 
   @Patch('categories/:id')
-  @Can(RoutingPolicy, 'manage')
+  @Can(RoutingPolicy, 'manageCategories')
   updateCategory(
     @CurrentUser('id') actorId: string,
     @Param('id', { schema: uuidSchema }) id: string,

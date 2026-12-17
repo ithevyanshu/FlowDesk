@@ -1,5 +1,6 @@
 import { Policy } from '@nestjs/authorization';
-import { isStaff, type User } from '../users/user.js';
+import { AccessService } from '../access/access.service.js';
+import type { User } from '../users/user.js';
 
 export interface ArticleAccess {
   status: 'draft' | 'published' | 'archived';
@@ -7,13 +8,15 @@ export interface ArticleAccess {
 
 @Policy()
 export class KbPolicy {
-  /** Everyone reads published articles; the desk also sees drafts and archived ones. */
+  constructor(private readonly access: AccessService) {}
+
+  /** Readers see published articles; writers also see drafts and archived ones. */
   read(user: User | null, article: ArticleAccess) {
-    return article.status === 'published' || isStaff(user);
+    return article.status === 'published' ? this.access.can(user, 'knowledge', 'read') : this.write(user);
   }
 
-  /** Agents, managers and admins write, publish and archive articles. */
+  /** Write, publish and archive articles. */
   write(user: User | null) {
-    return isStaff(user);
+    return this.access.can(user, 'knowledge', 'write');
   }
 }

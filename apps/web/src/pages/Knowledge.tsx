@@ -71,7 +71,7 @@ export default function Knowledge({ user }: { user: User }) {
       ) : articles.length === 0 ? (
         <p className="muted">
           {q.trim() ? `No articles match “${q.trim()}”.` : 'No articles here yet.'}{' '}
-          <Link to="/tickets/new">Raise a ticket</Link> and the service desk will help.
+          <Link to="/incidents/new">Report an incident</Link> and the service desk will help.
         </p>
       ) : (
         <ArticleList articles={articles} showStatus={staff} />

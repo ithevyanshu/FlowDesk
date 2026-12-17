@@ -63,8 +63,8 @@ export default function Portal({ user }: { user: User }) {
       )}
 
       <div className="portal-ask">
-        <Link to={`/tickets/new${q.trim() ? `?${new URLSearchParams({ title: q.trim() })}` : ''}`} className="ask">
-          <span className="ask-title">Report a problem</span>
+        <Link to={`/incidents/new${q.trim() ? `?${new URLSearchParams({ title: q.trim() })}` : ''}`} className="ask">
+          <span className="ask-title">Report an incident</span>
           <span className="ask-note">Something is broken or not working as it should.</span>
         </Link>
         <div className="ask">
@@ -74,7 +74,7 @@ export default function Portal({ user }: { user: User }) {
             <ul className="ask-items">
               {catalog.map((i) => (
                 <li key={i.id}>
-                  <Link to={`/tickets/new?${new URLSearchParams({ item: i.id })}`}>{i.name}</Link>
+                  <Link to={`/requests/new?${new URLSearchParams({ item: i.id })}`}>{i.name}</Link>
                 </li>
               ))}
             </ul>

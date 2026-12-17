@@ -3,7 +3,8 @@ import { Link, useSearchParams } from 'react-router'
 import { TrendChart } from '../TrendChart'
 import { WidgetGrid, type Widget } from '../WidgetGrid'
 import { DashboardPicker } from '../DashboardPicker'
-import { layoutKey, loadCustomWidgets, loadDashboards, loadUserSettings, saveCustomWidgets, saveDashboards, type Dashboards } from '../dashboards'
+import { getSetting, layoutKey, loadCustomWidgets, loadDashboards, loadUserSettings, saveCustomWidgets, saveDashboards, setSetting, type Dashboards } from '../dashboards'
+import { BuiltInWidgetEditor } from '../BuiltInWidgetEditor'
 import { CustomWidgetView, WidgetBuilder, type CustomWidgetDef } from '../CustomWidget'
 import { Pencil } from 'lucide-react'
 import {
@@ -192,7 +193,13 @@ function DashboardView({ user }: { user: User }) {
   const [customs, setCustoms] = useState<CustomWidgetDef[]>(() => loadCustomWidgets())
   // true for a new widget, or the widget being changed
   const [building, setBuilding] = useState<boolean | CustomWidgetDef>(false)
-  const builtIn = data ? widgets(data) : []
+  // A built-in widget being edited, and the built-in a new widget will replace.
+  const [editingBuiltIn, setEditingBuiltIn] = useState<string | null>(null)
+  const [replacing, setReplacing] = useState<string | null>(null)
+  const [titles, setTitles] = useState<Record<string, string>>(() => getSetting<Record<string, string>>('widgetTitles') ?? {})
+  const T = (id: string, fallback: string) => titles[id] ?? fallback
+  const builtIn = data ? widgets(data, T) : []
+  const originals = data ? widgets(data) : []
   const custom: Widget[] = data
     ? customs.map((def) => ({ id: def.id, title: def.title, defaultW: def.kind === 'number' ? 15 : 30, minW: 10, content: <CustomWidgetView def={def} dates={data.dates} /> }))
     : []
@@ -224,14 +231,44 @@ function DashboardView({ user }: { user: User }) {
             <WidgetBuilder
               key={building === true ? 'new' : building.id}
               initial={building === true ? undefined : building}
-              onClose={() => setBuilding(false)}
+              onClose={() => {
+                setBuilding(false)
+                setReplacing(null)
+              }}
               onSave={(def) => {
                 const changing = customs.some((c) => c.id === def.id)
                 const next = changing ? customs.map((c) => (c.id === def.id ? def : c)) : [...customs, def]
                 setCustoms(next)
                 saveCustomWidgets(next)
-                if (!changing) setBoardWidgets([...shown.map((w) => w.id), def.id])
+                if (!changing) {
+                  const ids = shown.map((w) => w.id)
+                  // A widget started from a built-in one takes its place; others go at the end.
+                  setBoardWidgets(replacing && ids.includes(replacing) ? ids.map((x) => (x === replacing ? def.id : x)) : [...ids, def.id])
+                }
                 setBuilding(false)
+                setReplacing(null)
+              }}
+            />
+          )}
+          {editingBuiltIn && data && (
+            <BuiltInWidgetEditor
+              key={editingBuiltIn}
+              original={originals.find((w) => w.id === editingBuiltIn)?.title ?? ''}
+              title={builtIn.find((w) => w.id === editingBuiltIn)?.title ?? ''}
+              starter={starterFor(editingBuiltIn, data)}
+              onClose={() => setEditingBuiltIn(null)}
+              onRename={(title) => {
+                const next = { ...titles }
+                if (title) next[editingBuiltIn] = title
+                else delete next[editingBuiltIn]
+                setTitles(next)
+                setSetting('widgetTitles', next)
+                setEditingBuiltIn(null)
+              }}
+              onCustomise={(def) => {
+                setReplacing(editingBuiltIn)
+                setEditingBuiltIn(null)
+                setBuilding(def)
               }}
             />
           )}
@@ -243,8 +280,11 @@ function DashboardView({ user }: { user: User }) {
               <Pencil size={16} strokeWidth={1.5} />
               Edit
             </button>
-            <Link className="button" to="/tickets/new">
-              New ticket
+            <Link className="button secondary" to="/requests/new">
+              New request
+            </Link>
+            <Link className="button" to="/incidents/new">
+              New incident
             </Link>
           </div>
         )}
@@ -285,7 +325,7 @@ function DashboardView({ user }: { user: User }) {
           onRemove={(id) => setBoardWidgets(shown.filter((w) => w.id !== id).map((w) => w.id))}
           onEdit={(id) => {
             const def = customs.find((c) => c.id === id)
-            return def ? () => setBuilding(def) : undefined
+            return def ? () => setBuilding(def) : () => setEditingBuiltIn(id)
           }}
         />
       )}
@@ -356,44 +396,44 @@ function BarList({ rows }: { rows: { key: string; label: ReactNode; value: numbe
 }
 
 /** Every widget on the dashboard. Each is placed, sized and ordered by the grid. */
-function widgets(data: Data): Widget[] {
+function widgets(data: Data, T: (id: string, fallback: string) => string = (_, f) => f): Widget[] {
   // Stat tiles share one row equally, however many this user has.
   const statW = 60 / (data.stats.length + (data.approvals !== null ? 1 : 0))
   const stats: Widget[] = data.stats.map((s) => ({
     id: `stat:${s.label}`,
-    title: s.label,
+    title: T(`stat:${s.label}`, s.label),
     defaultW: statW,
-    content: <Stat label={s.label} value={s.value} to={s.to} note={s.note} />,
+    content: <Stat label={T(`stat:${s.label}`, s.label)} value={s.value} to={s.to} note={s.note} />,
   }))
   if (data.approvals !== null)
     stats.push({
       id: 'stat:approvals',
-      title: 'Approvals waiting',
+      title: T('stat:approvals', 'Approvals waiting'),
       defaultW: statW,
-      content: <Stat label="Approvals waiting" value={data.approvals} to="/approvals" note="Requests you need to decide" />,
+      content: <Stat label={T('stat:approvals', 'Approvals waiting')} value={data.approvals} to="/approvals" note="Requests you need to decide" />,
     })
 
   const panels: Widget[] = [
     {
       id: 'flow',
-      title: 'Open tickets along the flow',
+      title: T('flow', 'Open tickets along the flow'),
       defaultW: 40,
       minW: 20,
       content: (
         <article className="panel">
-          <h2>Open tickets along the flow</h2>
+          <h2>{T('flow', 'Open tickets along the flow')}</h2>
           <FlowChart rows={data.byStatus} dates={data.dates} />
         </article>
       ),
     },
     {
       id: 'priority',
-      title: 'Open by priority',
+      title: T('priority', 'Open by priority'),
       defaultW: 20,
       minW: 15,
       content: (
         <article className="panel">
-          <h2>Open by priority</h2>
+          <h2>{T('priority', 'Open by priority')}</h2>
           <BarList
             rows={data.byPriority.map((p) => ({
               key: p.priority,
@@ -411,13 +451,13 @@ function widgets(data: Data): Widget[] {
     },
     {
       id: 'recent',
-      title: 'Latest tickets',
+      title: T('recent', 'Latest tickets'),
       defaultW: 40,
       minW: 20,
       content: (
         <article className="panel">
           <div className="panel-head">
-            <h2>Latest tickets</h2>
+            <h2>{T('recent', 'Latest tickets')}</h2>
             <Link to={listLink({ status: '', ...data.dates })}>See all</Link>
           </div>
           {data.recent.length ? (
@@ -443,12 +483,12 @@ function widgets(data: Data): Widget[] {
   if (data.byGroup)
     panels.splice(2, 0, {
       id: 'group',
-      title: 'Open by group',
+      title: T('group', 'Open by group'),
       defaultW: 20,
       minW: 15,
       content: (
         <article className="panel">
-          <h2>Open by group</h2>
+          <h2>{T('group', 'Open by group')}</h2>
           <BarList rows={data.byGroup.map((g) => ({ key: g.id, label: g.name, value: g.value, to: listLink({ status: OPEN, group: g.id, ...data.dates }) }))} />
         </article>
       ),
@@ -458,12 +498,12 @@ function widgets(data: Data): Widget[] {
     panels.push(
       {
         id: 'trend',
-        title: 'Opened and resolved',
+        title: T('trend', 'Opened and resolved'),
         defaultW: 40,
         minW: 25,
         content: (
           <article className="panel">
-            <h2>Opened and resolved</h2>
+            <h2>{T('trend', 'Opened and resolved')}</h2>
             <TrendChart summary={r} />
             <p className="muted trend-note">
               {resolutionNote(r.resolution)}
@@ -473,12 +513,12 @@ function widgets(data: Data): Widget[] {
       },
       {
         id: 'sla',
-        title: 'SLA performance',
+        title: T('sla', 'SLA performance'),
         defaultW: 20,
         minW: 15,
         content: (
           <article className="panel">
-            <h2>SLA performance</h2>
+            <h2>{T('sla', 'SLA performance')}</h2>
             <SlaRow label="First response" outcome={r.sla.response} />
             <SlaRow label="Resolution" outcome={r.sla.resolution} />
             <div className="sla-now">
@@ -542,4 +582,33 @@ function Stat({ label, value, to, note }: { label: string; value: number; to: st
       {note && <span className="stat-note">{note}</span>}
     </Link>
   )
+}
+
+/**
+ * The filter a built-in widget stands for, as a starting point for the user's own widget.
+ * Number tiles carry their ticket-list link, so their filter is read back from it.
+ */
+function starterFor(id: string, data: Data): CustomWidgetDef | undefined {
+  const base: CustomWidgetDef = { id: '', title: '', kind: 'number', status: 'open', priority: '', type: '', assignee: '', group: '', by: 'priority' }
+  if (id === 'flow') return { ...base, kind: 'breakdown', by: 'status' }
+  if (id === 'priority') return { ...base, kind: 'breakdown', by: 'priority' }
+  if (id === 'recent') return { ...base, kind: 'list', status: 'all' }
+  if (!id.startsWith('stat:') || id === 'stat:approvals') return undefined
+  const stat = data.stats.find((s) => `stat:${s.label}` === id)
+  if (!stat) return undefined
+  const q = new URLSearchParams(stat.to.split('?')[1] ?? '')
+  const status = q.get('status') ?? ''
+  const priority = q.get('priority') ?? ''
+  const assignee = q.get('assignee') ?? ''
+  const group = q.get('group') ?? ''
+  const type = q.get('type') ?? ''
+  return {
+    ...base,
+    status: status === OPEN ? 'open' : !status ? 'all' : status.includes(',') ? 'open' : status,
+    // The builder filters one priority; a tile over several (P1 and P2) starts from all.
+    priority: /^P[1-4]$/.test(priority) ? (priority as CustomWidgetDef['priority']) : '',
+    assignee: assignee === 'me' || assignee === 'none' ? assignee : '',
+    group: group === 'mine' ? 'mine' : '',
+    type: type === 'incident' || type === 'service_request' ? type : '',
+  }
 }

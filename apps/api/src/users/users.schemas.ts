@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ROLES } from '../database/schema.js';
+import { AVAILABILITY, ROLES } from '../database/schema.js';
 import { password } from '../auth/auth.schemas.js';
 
 const roles = z.array(z.enum(ROLES)).min(1);
@@ -31,3 +31,6 @@ export const importUsersSchema = z.object({
   dryRun: z.boolean().default(false),
 });
 export type ImportUsersDto = z.infer<typeof importUsersSchema>;
+
+export const updateMeSchema = z.object({ availability: z.enum(AVAILABILITY) });
+export type UpdateMeDto = z.infer<typeof updateMeSchema>;

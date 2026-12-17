@@ -3,6 +3,7 @@ import { CurrentUser, SignInService } from '@nestjs/authentication';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { changePasswordSchema, type ChangePasswordDto } from '../auth/auth.schemas.js';
 import { Can } from '@nestjs/authorization';
+import { AccessService } from '../access/access.service.js';
 import { CredentialsService } from '../auth/credentials.service.js';
 import type { User } from './user.js';
 import { UserPolicy } from './user.policy.js';
@@ -17,6 +18,8 @@ import {
   updateUserSchema,
   type CreateUserDto,
   type UpdateUserDto,
+  updateMeSchema,
+  type UpdateMeDto,
 } from './users.schemas.js';
 
 @Controller()
@@ -26,12 +29,21 @@ export class UsersController {
     private readonly credentialsService: CredentialsService,
     private readonly signInService: SignInService,
     private readonly userImportService: UserImportService,
+    private readonly accessService: AccessService,
   ) {}
 
   @Get('me')
   @Can.Anyone()
   me(@CurrentUser() user: User) {
-    return user;
+    return { ...user, access: this.accessService.levelsFor(user) };
+  }
+
+  /** Each person sets their own availability: shown to the desk when assigning work. */
+  @Patch('me')
+  @Can.Anyone()
+  async updateMe(@CurrentUser() user: User, @Body({ schema: updateMeSchema }) body: UpdateMeDto) {
+    const updated = await this.usersRepository.update(user.id, { availability: body.availability });
+    return { ...updated, access: this.accessService.levelsFor(user) };
   }
 
   /**
@@ -49,7 +61,7 @@ export class UsersController {
     await this.credentialsService.setPassword(user.id, body.newPassword, { temporary: false });
     await this.signInService.signOutEverywhere(user.id);
     await this.signInService.signIn(user.id, { method: 'password' });
-    return { ...user, passwordChangeRequired: false };
+    return { ...user, passwordChangeRequired: false, access: this.accessService.levelsFor(user) };
   }
 
   @Get('users')

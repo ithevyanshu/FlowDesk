@@ -1,10 +1,17 @@
 import { fileURLToPath } from 'node:url';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { Redis } from 'ioredis';
 import pg from 'pg';
 import { seed } from '../src/database/seed.js';
 
-/** Creates the e2e database if needed, then migrates and seeds it. Runs once per `pnpm test:e2e`. */
+/** The tests' BullMQ prefix, so their jobs never mix with the dev server's. */
+export const E2E_QUEUE_PREFIX = 'flowdesk-test';
+
+/**
+ * Creates the e2e database if needed, then migrates and seeds it, and empties the tests' queues.
+ * Runs once per `pnpm test:e2e`.
+ */
 export default async function setup() {
   const url = new URL(process.env.DATABASE_URL!);
   const name = url.pathname.slice(1);
@@ -20,4 +27,24 @@ export default async function setup() {
   await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
   await db.$client.end();
   await seed(url.toString());
+  await clearTestQueues();
+}
+
+/**
+ * A run that was stopped part-way leaves jobs in the tests' queues, and the next run would wait
+ * on them (an email queue that never drains). Only keys under the test prefix are removed.
+ */
+async function clearTestQueues() {
+  const redis = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379', { lazyConnect: true, maxRetriesPerRequest: 1 });
+  await redis.connect();
+  try {
+    let cursor = '0';
+    do {
+      const [next, keys] = await redis.scan(cursor, 'MATCH', `${E2E_QUEUE_PREFIX}:*`, 'COUNT', 1000);
+      if (keys.length) await redis.unlink(...keys);
+      cursor = next;
+    } while (cursor !== '0');
+  } finally {
+    redis.disconnect();
+  }
 }

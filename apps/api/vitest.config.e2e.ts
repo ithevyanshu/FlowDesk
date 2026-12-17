@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
+import { E2E_QUEUE_PREFIX } from './test/global-setup.js';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 
@@ -24,7 +25,7 @@ export default defineConfig({
     // dev server's worker and theirs never pick up each other's jobs.
     // The outbox relay is off too: tests hand notifications on with deliverEmails().
     // Every file signs the admin in, so the sign-in limit is raised to fit a full run.
-    env: { DATABASE_URL: process.env.DATABASE_URL, SLA_SWEEP: 'off', QUEUE_PREFIX: 'flowdesk-test', OUTBOX_RELAY: 'off', SIGNIN_LIMIT: '40' },
+    env: { DATABASE_URL: process.env.DATABASE_URL, SLA_SWEEP: 'off', QUEUE_PREFIX: E2E_QUEUE_PREFIX, OUTBOX_RELAY: 'off', SIGNIN_LIMIT: '40' },
     // One file at a time: SLA tests sweep with a clock days ahead, which would
     // close or breach other files' tickets if they ran alongside.
     fileParallelism: false,

@@ -65,7 +65,8 @@ describe('Own password and sign-in limits (e2e)', () => {
     for (let i = 0; i < limit; i++) await attempt(email).expect(401);
     await attempt(email).expect(429);
     await attempt(`someone-else-${randomUUID()}@example.com`).expect(401);
-  });
+    // Each failed attempt hashes on purpose (no timing hint for unknown emails): ~40 of them take a while.
+  }, 120_000);
 });
 
 describe('Importing pilot users from CSV (e2e)', () => {

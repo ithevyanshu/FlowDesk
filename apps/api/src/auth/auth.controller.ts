@@ -1,3 +1,4 @@
+import { AccessService } from '../access/access.service.js';
 import { Body, Controller, ForbiddenException, HttpCode, Post, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { Public, SignInService } from '@nestjs/authentication';
@@ -10,6 +11,7 @@ export class AuthController {
   constructor(
     private readonly credentialsService: CredentialsService,
     private readonly signInService: SignInService,
+    private readonly accessService: AccessService,
   ) {}
 
   /** Self-service requester accounts; off unless ALLOW_SIGNUP=true. */
@@ -20,7 +22,7 @@ export class AuthController {
     }
     const user = await this.credentialsService.register({ ...body, roles: ['requester'] });
     await this.signInService.signIn(user.id, { method: 'password' });
-    return user;
+    return { ...user, access: this.accessService.levelsFor(user) };
   }
 
   /** Limited per address and email (SIGNIN_LIMIT a minute), so passwords can't be guessed at speed. */
@@ -33,7 +35,7 @@ export class AuthController {
       throw new UnauthorizedException('Invalid email or password');
     }
     await this.signInService.signIn(user.id, { method: 'password' });
-    return user;
+    return { ...user, access: this.accessService.levelsFor(user) };
   }
 
   /** Ends this browser's session and clears the cookie. */

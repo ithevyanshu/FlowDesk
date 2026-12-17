@@ -13,14 +13,17 @@ import {
   type User,
 } from '../api'
 import { useArticles } from '../useArticles'
+import { RecordHeader } from '../Record'
 
 type Kind = 'incident' | 'request'
 
-export default function NewTicket({ user }: { user: User }) {
+/** One form per type: /incidents/new reports a problem, /requests/new asks for a catalog item. */
+export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
   const navigate = useNavigate()
   // The portal and articles link here with ?item=, ?type=request, ?category= and ?title=.
   const [params] = useSearchParams()
-  const [kind, setKind] = useState<Kind>(params.get('item') || params.get('type') === 'request' ? 'request' : 'incident')
+  // Requesters raise tickets from the portal; it is where they go back to.
+  const portal = !isStaff(user)
   const [title, setTitle] = useState(params.get('title') ?? '')
   const [categories, setCategories] = useState<Category[]>([])
   const [catalog, setCatalog] = useState<CatalogItem[]>([])
@@ -71,15 +74,15 @@ export default function NewTicket({ user }: { user: User }) {
 
   return (
     <section className="narrow">
-      <h1>New ticket</h1>
-      <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={kind === 'incident'} className={kind === 'incident' ? 'tab active' : 'tab'} onClick={() => setKind('incident')}>
-          Report a problem
-        </button>
-        <button role="tab" aria-selected={kind === 'request'} className={kind === 'request' ? 'tab active' : 'tab'} onClick={() => setKind('request')}>
-          Request something
-        </button>
-      </div>
+      <RecordHeader
+        back={portal ? { to: '/', label: 'Home' } : kind === 'incident' ? { to: '/incidents', label: 'Incidents' } : { to: '/requests', label: 'Service requests' }}
+        title={kind === 'incident' ? 'Report an incident' : 'Request something'}
+        meta={kind === 'incident' ? 'Something is broken or not working as it should.' : 'Equipment, software or access, from the service catalog.'}
+        related={[
+          kind === 'incident' ? { to: '/requests/new', label: 'Need something new instead? Request it' } : { to: '/incidents/new', label: 'Something broken? Report an incident' },
+          { to: '/kb', label: 'Knowledge base' },
+        ]}
+      />
 
       <form className="form" onSubmit={submit} key={kind}>
         {isStaff(user) && (

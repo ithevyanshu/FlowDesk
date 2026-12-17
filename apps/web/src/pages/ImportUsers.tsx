@@ -60,7 +60,7 @@ export default function ImportUsers({ onImported }: { onImported: () => void }) 
     ['name,email,temporary password', ...rows.map((r) => [r.name, r.email, r.temporaryPassword].map(csvField).join(','))].join('\n') + '\n'
 
   return (
-    <details className="form import">
+    <details className="form import" open>
       <summary>
         <h2 className="form-title">Import people from a file</h2>
       </summary>

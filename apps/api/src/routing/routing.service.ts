@@ -65,14 +65,14 @@ export class RoutingService {
         .leftJoin(manager, eq(manager.id, groups.managerId))
         .orderBy(asc(groups.name)),
       this.db
-        .select({ groupId: groupMembers.groupId, id: users.id, name: users.name, email: users.email, active: users.active })
+        .select({ groupId: groupMembers.groupId, id: users.id, name: users.name, email: users.email, active: users.active, availability: users.availability })
         .from(groupMembers)
         .innerJoin(users, eq(users.id, groupMembers.userId))
         .orderBy(asc(users.name)),
     ]);
     return rows.map((g) => ({
       ...g,
-      members: members.filter((m) => m.groupId === g.id).map(({ id, name, email, active }) => ({ id, name, email, active })),
+      members: members.filter((m) => m.groupId === g.id).map(({ id, name, email, active, availability }) => ({ id, name, email, active, availability })),
     }));
   }
 

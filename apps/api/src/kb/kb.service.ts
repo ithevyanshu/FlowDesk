@@ -1,9 +1,10 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, desc, eq, like, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../database/db.js';
 import { auditLog, categories, kbArticles, kbSearchVector, users } from '../database/schema.js';
-import { isStaff, type User } from '../users/user.js';
+import { AccessService } from '../access/access.service.js';
+import type { User } from '../users/user.js';
 import type { CreateArticleDto, ListArticlesQuery, UpdateArticleDto } from './kb.schemas.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -45,12 +46,16 @@ export function slugify(title: string) {
 
 @Injectable()
 export class KbService {
-  constructor(@InjectDrizzle() private readonly db: Db) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Db,
+    private readonly access: AccessService,
+  ) {}
 
   async list(user: User, query: ListArticlesQuery) {
     const filters: SQL[] = [];
-    // Requesters see published articles only, whatever they ask for.
-    if (!isStaff(user)) filters.push(eq(kbArticles.status, 'published'));
+    if (!this.access.can(user, 'knowledge', 'read')) throw new ForbiddenException();
+    // Readers see published articles only, whatever they ask for; writers see drafts too.
+    if (!this.access.can(user, 'knowledge', 'write')) filters.push(eq(kbArticles.status, 'published'));
     else if (query.status) filters.push(eq(kbArticles.status, query.status));
     else filters.push(ne(kbArticles.status, 'archived'));
     if (query.categoryId) filters.push(eq(kbArticles.categoryId, query.categoryId));
@@ -97,8 +102,10 @@ export class KbService {
       .leftJoin(categories, eq(categories.id, kbArticles.categoryId))
       .innerJoin(users, eq(users.id, kbArticles.authorId))
       .where(eq(kbArticles.slug, slug));
-    if (!row || (row.status !== 'published' && !isStaff(user))) throw new NotFoundException('Article not found');
-    return { ...row, category: row.category?.id ? row.category : null, canEdit: isStaff(user) };
+    const canEdit = this.access.can(user, 'knowledge', 'write');
+    const canRead = row && (row.status === 'published' ? this.access.can(user, 'knowledge', 'read') : canEdit);
+    if (!row || !canRead) throw new NotFoundException('Article not found');
+    return { ...row, category: row.category?.id ? row.category : null, canEdit };
   }
 
   async create(user: User, input: CreateArticleDto) {

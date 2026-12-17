@@ -84,8 +84,8 @@ export default function TicketDetail({ user }: { user: User }) {
 
   return (
     <section className="detail">
-      <Link className="back" to="/tickets">
-        Back to tickets
+      <Link className="back" to={!isStaff(user) ? '/tickets?requester=me' : ticket.type === 'incident' ? '/incidents' : '/requests'}>
+        {!isStaff(user) ? 'Back to my tickets' : ticket.type === 'incident' ? 'Back to incidents' : 'Back to service requests'}
       </Link>
       <div className="detail-head">
         <span className="number">{ticket.number}</span>

@@ -219,6 +219,24 @@ API:
 
 Migration `0005_password_change_required`.
 
+## Access by role, portal and records
+
+**Access by role.** *Administration, Access by role* (`/access`, admins only) sets what each role may do with each table: no access, read, or read and write. Tables: incidents, service requests, users, groups, categories, service catalog, knowledge base and reports. Someone with several roles gets the widest access of them.
+- The defaults match the earlier rules: requesters raise and follow their own tickets, agents and managers work all tickets, admins manage people and setup.
+- Some levels can't be lowered: admins keep write on users, so nobody is locked out, and everyone keeps read on categories and the catalog, which the ticket forms need.
+- The API checks the matrix in every policy (`AccessService`); `/api/me` and the sign-in answer carry the user's levels, which the web app uses to show only what they can open. `GET`/`PUT /api/access`; each change is in the audit trail.
+- Incidents and service requests are checked separately, so a role can, for example, read incidents but only raise requests.
+
+**Availability.** The account menu (top right: name, status, theme, password, sign out) sets your status: available, busy, away or offline (`PATCH /api/me`). It shows next to people on the users and group pages.
+
+**Separate lists and forms.** Users, groups, categories and catalog items each have a list (`/users`) and a record page (`/users/:id`, `/users/new`), linked both ways with *Related* links. A group's page adds and removes members. `/incidents` and `/requests` are separate lists with separate forms (`/incidents/new`, `/requests/new`); old `/tickets/new` links redirect.
+
+**Portal.** People without a staff role always see the self-service portal: report an incident, request a catalog item, follow their tickets, read help articles. Staff can open it at `/portal`.
+
+**Dashboard.** In edit mode every widget has an edit button: rename a built-in widget, or turn it into your own widget with a different filter, in the same place.
+
+Migration `0007_availability_and_access`.
+
 ## Backlog status
 
 - [x] ITSM-1 Requirements draft (POA defaults, awaiting stakeholder sign-off)

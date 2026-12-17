@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { RecordHeader } from '../Record'
 import {
   api,
   ApiError,
@@ -71,12 +73,31 @@ const toDraft = (item: CatalogItemAdmin): Draft => ({
 })
 
 /** Admin: what people can request, the form they fill in, and who approves it. */
+/** The catalog list (/catalog) and one item's form (/catalog/new, /catalog/:id): separate pages. */
 export default function Catalog() {
-  const [items, setItems] = useState<CatalogItemAdmin[]>([])
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const [items, setItems] = useState<CatalogItemAdmin[] | null>(null)
   const [categories, setCategories] = useState<Category[]>([])
   const [groups, setGroups] = useState<Group[]>([])
   const [people, setPeople] = useState<Person[]>([])
-  const [draft, setDraft] = useState<Draft | null>(null)
+  // The form follows the address: /catalog/new is a blank item, /catalog/:id that item.
+  // Edits are kept against the address they were made on, so moving away starts afresh.
+  const formKey = `${id ?? ''}|${items ? 'loaded' : ''}`
+  const initial = (): Draft | null => {
+    if (!id) return null
+    if (id === 'new') return { ...BLANK }
+    const item = items?.find((i) => i.id === id)
+    return item ? toDraft(item) : null
+  }
+  const [edited, setEdited] = useState<{ key: string; draft: Draft | null } | null>(null)
+  const draft = edited?.key === formKey ? edited.draft : initial()
+  const setDraft = (next: Draft | null | ((d: Draft | null) => Draft | null)) =>
+    setEdited((prev) => {
+      const current = prev?.key === formKey ? prev.draft : initial()
+      return { key: formKey, draft: typeof next === 'function' ? next(current) : next }
+    })
+  const missing = !!id && id !== 'new' && !!items && !items.some((i) => i.id === id)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [version, setVersion] = useState(0)
@@ -96,6 +117,10 @@ export default function Catalog() {
       })
       .catch(() => setError('Could not load the catalog'))
   }, [version])
+  const close = () => {
+    setError('')
+    navigate('/catalog')
+  }
 
   const approvers = people.filter((p) => p.active && p.roles.includes('approver'))
   const name = (id: string) => people.find((p) => p.id === id)?.name ?? 'Unknown'
@@ -138,8 +163,8 @@ export default function Catalog() {
     }
     try {
       await api(draft.id ? `/catalog-items/${draft.id}` : '/catalog-items', { method: draft.id ? 'PATCH' : 'POST', body })
-      setDraft(null)
       setVersion((v) => v + 1)
+      close()
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not save the item')
     } finally {
@@ -149,15 +174,37 @@ export default function Catalog() {
 
   return (
     <section className="catalog-admin">
-      <div className="toolbar">
-        <h1>Service catalog</h1>
-        {!draft && <button onClick={() => setDraft({ ...BLANK })}>New item</button>}
-      </div>
+      {draft ? (
+        <RecordHeader
+          back={{ to: '/catalog', label: 'Service catalog' }}
+          title={draft.id ? draft.name || 'Catalog item' : 'New catalog item'}
+          related={[
+            ...(draft.id ? [{ to: `/requests?${new URLSearchParams({ q: draft.name })}`, label: 'Requests for this item' }] : []),
+            { to: '/categories', label: 'Categories' },
+            { to: '/groups', label: 'Groups' },
+          ]}
+        />
+      ) : (
+        <RecordHeader
+          title="Service catalog"
+          meta="What people can request from the portal, who fulfils it and who approves it."
+          actions={
+            <Link className="button" to="/catalog/new">
+              New item
+            </Link>
+          }
+          related={[
+            { to: '/requests', label: 'Service requests' },
+            { to: '/categories', label: 'Categories' },
+            { to: '/groups', label: 'Groups' },
+          ]}
+        />
+      )}
       {error && !draft && <p className="error">{error}</p>}
+      {missing && <p className="error">No such catalog item.</p>}
 
       {draft ? (
         <form className="form" onSubmit={save}>
-          <h2>{draft.id ? `Edit ${draft.name}` : 'New catalog item'}</h2>
           <label>
             Name
             <input required minLength={2} maxLength={100} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
@@ -316,10 +363,7 @@ export default function Catalog() {
             <button
               type="button"
               className="secondary"
-              onClick={() => {
-                setDraft(null)
-                setError('')
-              }}
+              onClick={close}
             >
               Cancel
             </button>
@@ -328,6 +372,8 @@ export default function Catalog() {
             </button>
           </div>
         </form>
+      ) : id ? (
+        !missing && <p className="muted">Loading…</p>
       ) : (
         <table className="tickets">
           <thead>
@@ -335,16 +381,15 @@ export default function Catalog() {
               <th>Item</th>
               <th>Fulfilled by</th>
               <th>Approval</th>
-              <th />
             </tr>
           </thead>
           <tbody>
-            {items.map((item) => {
+            {(items ?? []).map((item) => {
               const missing = item.requiresApproval && !item.approvers.some((a) => a.active)
               return (
                 <tr key={item.id} className={item.active ? undefined : 'inactive'}>
                   <td>
-                    {item.name}
+                    <Link to={`/catalog/${item.id}`}>{item.name}</Link>
                     <span className="meta">
                       <span>{categories.find((c) => c.id === item.categoryId)?.name ?? 'No category'}</span>
                       <span>{item.formFields.length === 1 ? '1 question' : `${item.formFields.length} questions`}</span>
@@ -360,11 +405,6 @@ export default function Catalog() {
                     ) : (
                       item.approvers.map((a) => a.name).join(', then ')
                     )}
-                  </td>
-                  <td>
-                    <button className="secondary" onClick={() => setDraft(toDraft(item))}>
-                      Edit
-                    </button>
                   </td>
                 </tr>
               )
