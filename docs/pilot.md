@@ -26,7 +26,7 @@ From `D:\Project-ITSM`:
 docker compose -f compose.pilot.yml --env-file .env.pilot up -d --build
 ```
 
-The first start builds the images (a few minutes), creates the database, applies migrations and seeds categories, groups, SLA targets, the catalog, starter help articles and the first admin. Later starts keep all data. The same command applies code changes: it rebuilds and restarts only what changed.
+The first start builds the images (a few minutes), creates the database, applies migrations and seeds categories, groups, SLA targets, the catalog, starter help articles and the first admin. Later starts keep all data. The same command applies code changes: it rebuilds and restarts only what changed, and the API applies any new migrations as it starts. Take a backup first (see *Daily checks*) when updating during the pilot week.
 
 ```powershell
 docker compose -f compose.pilot.yml --env-file .env.pilot ps
@@ -45,19 +45,23 @@ The pilot is separate from development: its own containers, database and files. 
 ## Set it up for the team (admin, about 30 minutes)
 
 1. **Sign in** at `http://192.168.1.10` with `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` from `.env.pilot`. You're asked to choose your own password first.
-2. **Groups and routing** (*Modules, Groups and routing*): check that each category goes to the pilot team's group, and set the group's manager (they get SLA escalations).
-3. **Service catalog**: check the items the team fulfils, and the approver chain on each item that needs approval.
-4. **People** (*Users, Import people from a file*): download the template, fill one row per person (`name, email, roles, group`), choose the file, **Check file**, then **Create accounts**. Roles are separated by `;`: an agent who also approves is `agent;approver`. Only agents, managers and admins join a group.
-5. **Hand over passwords.** The import shows each temporary password once: **Download passwords**, then give each person theirs in person or by chat, never in a shared channel. Each person chooses their own password at first sign-in. Delete the downloaded file afterwards.
-6. **Help articles** (*Knowledge base*): edit or archive the four starter articles, and add a few answers the team gives often. Requesters see them when they search and while they describe a problem.
+2. **Access by role** (*Administration, Access by role*): the defaults suit most teams. Requesters raise and follow their own incidents and requests; agents and managers work every ticket; only admins manage people, groups and setup. Change a level only if the team works differently, for example if agents shouldn't see the user directory.
+3. **Categories and routing** (*Administration, Categories and routing*): check that each category goes to the pilot team's group.
+4. **The team's group** (*Administration, Groups*, then the group): set its manager (they get SLA escalations). Members are added here, or by the import in step 6.
+5. **Service catalog** (*Administration, Service catalog*): check the items the team fulfils, and the approver chain on each item that needs approval.
+6. **People** (*Administration, Users*, then **Import from a file**): download the template, fill one row per person (`name, email, roles, group`), choose the file, **Check file**, then **Create accounts**. Roles are separated by `;`: an agent who also approves is `agent;approver`. Only agents, managers and admins join a group.
+7. **Hand over passwords.** The import shows each temporary password once: **Download passwords**, then give each person theirs in person or by chat, never in a shared channel. Each person chooses their own password at first sign-in. Delete the downloaded file afterwards.
+8. **Help articles** (*Knowledge, Knowledge base*): edit or archive the four starter articles, and add a few answers the team gives often. Requesters see them when they search and while they describe a problem.
 
-If someone forgets their password: *Users*, **Reset password** on their row. It shows a new temporary password once and signs them out everywhere.
+If someone forgets their password: *Users*, open the person, **Reset password**. It shows a new temporary password once and signs them out everywhere.
 
 ## What to tell the pilot team
 
 - Open `http://192.168.1.10` on the office network. Bookmark it.
-- Requesters: search for an answer first, then *Report a problem* or *Request something*. Your open tickets are on the home page; when one is resolved, close it or reopen it with a comment.
-- Agents: the dashboard shows your queue, what is at risk of missing its SLA, and what has breached. Start work on a ticket to record the first response; put it on hold with a reason when you wait on someone; resolve it with a note.
+- Requesters: you land on the self-service portal. Search for an answer first, then *Report an incident* (something is broken) or *Request something* (from the catalog). *My tickets* lists yours; when one is resolved, close it or reopen it with a comment.
+- Agents: the dashboard shows your queue, what is at risk of missing its SLA, and what has breached. *Incidents* and *Service requests* are separate lists in *Modules*. Start work on a ticket to record the first response; put it on hold with a reason when you wait on someone; resolve it with a note.
+- Everyone with a staff role: set your status in the menu under your name (top right): *Available*, *Busy*, *Away* or *Offline*. The team sees it on the group page, which helps decide who picks up the next ticket.
+- Dashboard: *Edit* lets you move, resize, rename and change any widget for yourself.
 - **There are no emails this week.** Check FlowDesk instead: requesters their home page, agents the dashboard, approvers *Approvals*. (Emails are captured on the admin's PC, so you can still see what would have been sent.)
 - Feedback: raise a ticket in the *Other* category titled `Pilot feedback: …`, or note it for the review meeting.
 
