@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { api, ApiError } from '../api'
 import { RecordHeader } from '../Record'
+import CloneRefresh from './CloneRefresh'
 
 type Mode = 'test' | 'move'
 interface Status {
   transferKey: boolean
   secretsKey: boolean
+  backupKey: boolean
 }
 interface Report {
   name: string
@@ -198,6 +200,8 @@ export default function Cloning() {
           <p className="muted">Sign out and sign in with an account of the new workspace to open it.</p>
         </div>
       )}
+
+      <CloneRefresh canBackUp={!!status?.backupKey} />
     </section>
   )
 }

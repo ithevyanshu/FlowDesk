@@ -861,3 +861,24 @@ export const transferLinks = pgTable(
   },
   (t) => [primaryKey({ columns: [t.orgId, t.table, t.sourceInstance, t.sourceId] })],
 );
+
+/**
+ * A workspace as it was before a clone refreshed it, so the refresh can be undone for 7 days.
+ * The backup itself is a clone file on the attachments disk, encrypted with this instance's key.
+ */
+export const cloneBackups = pgTable(
+  'clone_backups',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    storageKey: text('storage_key').notNull(),
+    /** What replaced it, such as "Hashorn on https://desk.example.com". */
+    replacedBy: text('replaced_by').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    expiresAt: at('expires_at').notNull(),
+    undoneAt: at('undone_at'),
+  },
+  (t) => [index('clone_backups_org_created_idx').on(t.orgId, t.createdAt)],
+);

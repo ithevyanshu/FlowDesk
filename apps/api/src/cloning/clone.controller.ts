@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Param,
   Post,
   Query,
   UploadedFile,
@@ -17,6 +18,7 @@ import type { User } from '../users/user.js';
 import { CLONE_MODES, MAX_CLONE_BYTES } from './clone-file.js';
 import { ClonePolicy } from './clone.policy.js';
 import { CloneService } from './clone.service.js';
+import { CloneRefreshService } from './refresh.service.js';
 
 const exportSchema = z
   .object({
@@ -36,10 +38,25 @@ const restoreSchema = z
   })
   .strict();
 
+const yes = z.enum(['true', 'false']).default('true');
+const refreshSchema = z
+  .object({
+    confirm: z.string().max(200),
+    trust: z.enum(['true', 'false']).default('false'),
+    keepAdmins: yes,
+    keepAgentKeys: yes,
+    keepBranding: yes,
+  })
+  .strict();
+const undoSchema = z.object({ confirm: z.string().max(200) }).strict();
+
 /** Cloning a workspace: download it as a file, or make a new workspace from one. */
 @Controller('clones')
 export class CloneController {
-  constructor(private readonly clones: CloneService) {}
+  constructor(
+    private readonly clones: CloneService,
+    private readonly refreshes: CloneRefreshService,
+  ) {}
 
   @Get('status')
   @Can(ClonePolicy, 'manage')
@@ -102,5 +119,47 @@ export class CloneController {
       trust: body.trust === 'true',
       admin,
     });
+  }
+
+  /** POST /api/clones/refresh (multipart: file, confirm, trust, keep*): this workspace replaced by a clone, after a backup. */
+  @Post('refresh')
+  @Can(ClonePolicy, 'manage')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_CLONE_BYTES, files: 1 },
+    }),
+  )
+  refresh(
+    @CurrentUser() user: User,
+    @UploadedFile() file: { buffer?: Buffer } | undefined,
+    @Body({ schema: refreshSchema }) body: z.infer<typeof refreshSchema>,
+  ) {
+    if (!file?.buffer)
+      throw new BadRequestException('Choose a .flowdesk-clone file');
+    return this.refreshes.refresh(user.id, user.orgId, file.buffer, {
+      confirm: body.confirm,
+      trust: body.trust === 'true',
+      keepAdmins: body.keepAdmins === 'true',
+      keepAgentKeys: body.keepAgentKeys === 'true',
+      keepBranding: body.keepBranding === 'true',
+    });
+  }
+
+  /** The backups taken before this workspace's refreshes, for 7 days. */
+  @Get('backups')
+  @Can(ClonePolicy, 'manage')
+  backups(@CurrentUser() user: User) {
+    return this.refreshes.backups(user.orgId);
+  }
+
+  /** POST /api/clones/backups/:id/undo { confirm }: the workspace back as it was before its latest refresh. */
+  @Post('backups/:id/undo')
+  @Can(ClonePolicy, 'manage')
+  undo(
+    @CurrentUser() user: User,
+    @Param('id', { schema: z.uuid() }) id: string,
+    @Body({ schema: undoSchema }) body: z.infer<typeof undoSchema>,
+  ) {
+    return this.refreshes.undo(user.id, user.orgId, id, body.confirm);
   }
 }

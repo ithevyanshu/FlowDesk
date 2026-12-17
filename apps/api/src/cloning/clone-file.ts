@@ -51,12 +51,14 @@ export interface ClonePayload {
 const aesKey = (key: string) =>
   createHash('sha256').update(`flowdesk-clone:${key}`).digest();
 
-export function encodeClone(payload: ClonePayload): {
+export function encodeClone(
+  payload: ClonePayload,
+  key = transferKey(),
+): {
   bytes: Buffer;
   encrypted: boolean;
 } {
   const zipped = gzipSync(Buffer.from(JSON.stringify(payload), 'utf8'));
-  const key = transferKey();
   if (!key) {
     if (payload.manifest.mode === 'move')
       throw new Error(
@@ -82,9 +84,21 @@ export function encodeClone(payload: ClonePayload): {
   };
 }
 
+/**
+ * Backups taken before a refresh hold everyone's passwords, so they're always encrypted, with
+ * this instance's own SECRETS_KEY (or TRANSFER_KEY): they never leave it.
+ */
+export function backupKey(): string | null {
+  const key = process.env.SECRETS_KEY || transferKey();
+  return key ? `flowdesk-backup:${key}` : null;
+}
+
 export class CloneFileError extends Error {}
 
-export function decodeClone(bytes: Buffer): {
+export function decodeClone(
+  bytes: Buffer,
+  key = transferKey(),
+): {
   payload: ClonePayload;
   encrypted: boolean;
 } {
@@ -101,7 +115,6 @@ export function decodeClone(bytes: Buffer): {
     );
   let zipped = bytes.subarray(MAGIC.length + 2);
   if (encrypted) {
-    const key = transferKey();
     if (!key)
       throw new CloneFileError(
         'This clone is encrypted: set the same TRANSFER_KEY here as on the instance it came from',

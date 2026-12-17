@@ -328,4 +328,190 @@ describe('Cloning (e2e)', () => {
       .expect(200);
     expect(res.body).toMatchObject({ transferKey: false });
   });
+
+  it('refreshes an existing workspace from a clone, keeping its admins and branding, and undoes it', async () => {
+    process.env.SECRETS_KEY = 's'.repeat(64);
+    const send = (
+      path: string,
+      cookie: string,
+      file: Buffer,
+      fields: Record<string, string>,
+    ) => {
+      let req = http()
+        .post(path)
+        .set('Cookie', cookie)
+        .attach('file', file, 'w.flowdesk-clone');
+      for (const [k, v] of Object.entries(fields)) req = req.field(k, v);
+      return req;
+    };
+    // The workspace to refresh: its admin, someone else, a ticket, a brand name.
+    const tara = {
+      name: `Tara Target ${tag}`,
+      email: `tara-${tag}@example.com`,
+      password: 'tara-password-123',
+    };
+    const name = `Target ${tag}`;
+    const made = await http()
+      .post('/api/signup')
+      .send({
+        organisation: { name, kind: 'company' },
+        admin: tara,
+        timeZone: 'Asia/Kolkata',
+      })
+      .expect(201);
+    const target = cookieOf(made);
+    const uma = {
+      name: `Uma User ${tag}`,
+      email: `uma-${tag}@example.com`,
+      roles: ['requester'],
+      password: 'uma-password-12345',
+    };
+    const umaRow = await http()
+      .post('/api/users')
+      .set('Cookie', target)
+      .send(uma)
+      .expect(201);
+    await db.execute(
+      sql`update users set password_change_required = false where id = ${umaRow.body.id}`,
+    );
+    const old = (
+      await http()
+        .post('/api/tickets')
+        .set('Cookie', target)
+        .send({ type: 'incident', title: 'Printer jammed' })
+        .expect(201)
+    ).body as { id: string; number: string };
+    const { rows: orgRows } = await db.execute<{ id: string }>(
+      sql`update organisations set brand_name = 'Test desk' where name = ${name} returning id`,
+    );
+    const targetOrg = orgRows[0].id;
+
+    const file = await exportClone('test');
+    // A wrong name, an untrusted file and a missing key are refused, and nothing changes.
+    expect(
+      (
+        await send('/api/clones/refresh', target, file, {
+          confirm: 'Target',
+          trust: 'true',
+        }).expect(400)
+      ).body.message,
+    ).toMatch(/to confirm/);
+    expect(
+      (
+        await send('/api/clones/refresh', target, file, {
+          confirm: name,
+        }).expect(400)
+      ).body.message,
+    ).toMatch(/trust/);
+    const secrets = process.env.SECRETS_KEY;
+    delete process.env.SECRETS_KEY;
+    expect(
+      (
+        await send('/api/clones/refresh', target, file, {
+          confirm: name,
+          trust: 'true',
+        }).expect(400)
+      ).body.message,
+    ).toMatch(/SECRETS_KEY/);
+    process.env.SECRETS_KEY = secrets;
+    expect(
+      (
+        await http()
+          .get(`/api/tickets/${old.number}`)
+          .set('Cookie', target)
+          .expect(200)
+      ).body.title,
+    ).toBe('Printer jammed');
+
+    const before = await outbox();
+    const res = await send('/api/clones/refresh', target, file, {
+      confirm: name,
+      trust: 'true',
+    }).expect(201);
+    expect(res.body).toMatchObject({
+      kept: { people: 1, branding: true },
+      counts: { tickets: 1, attachments: 1, users: 2 },
+    });
+    expect(await outbox()).toBe(before);
+
+    // Tara is still signed in; the workspace keeps its id, name and brand; the rest is the clone.
+    const org = await http()
+      .get('/api/organisation')
+      .set('Cookie', target)
+      .expect(200);
+    expect(org.body).toMatchObject({
+      id: targetOrg,
+      name,
+      brandName: 'Test desk',
+    });
+    const got = await http()
+      .get(`/api/tickets/${ticket.number}`)
+      .set('Cookie', target)
+      .expect(200);
+    expect(got.body.title).toMatch(/^VPN down for Person \d$/);
+    expect(got.body.id).not.toBe(old.id);
+    const people = (
+      await http().get('/api/users').set('Cookie', target).expect(200)
+    ).body as { email: string }[];
+    expect(people.map((p) => p.email)).toContain(tara.email);
+    expect(people.map((p) => p.email)).not.toContain(uma.email);
+    await http()
+      .post('/api/auth/sign-in')
+      .send({ email: uma.email, password: uma.password })
+      .expect(401);
+    const comments = await http()
+      .get(`/api/tickets/${ticket.number}/comments`)
+      .set('Cookie', target)
+      .expect(200);
+    const png = comments.body[0].attachments[0];
+    const served = await http()
+      .get(`/api/tickets/${ticket.number}/attachments/${png.id}`)
+      .set('Cookie', target)
+      .buffer(true)
+      .parse(binary)
+      .expect(200);
+    expect(Buffer.compare(served.body as Buffer, PNG)).toBe(0);
+
+    // The backup puts it all back, with the same ids.
+    const backups = (
+      await http().get('/api/clones/backups').set('Cookie', target).expect(200)
+    ).body as { id: string; canUndo: boolean }[];
+    expect(backups).toHaveLength(1);
+    expect(backups[0].canUndo).toBe(true);
+    await http()
+      .post(`/api/clones/backups/${backups[0].id}/undo`)
+      .set('Cookie', target)
+      .send({ confirm: 'nope' })
+      .expect(400);
+    await http()
+      .post(`/api/clones/backups/${backups[0].id}/undo`)
+      .set('Cookie', target)
+      .send({ confirm: name })
+      .expect(201);
+    const back = await http()
+      .get(`/api/tickets/${old.number}`)
+      .set('Cookie', target)
+      .expect(200);
+    expect(back.body).toMatchObject({ id: old.id, title: 'Printer jammed' });
+    await signIn(app, uma.email, uma.password);
+    expect(
+      (
+        await http()
+          .get('/api/clones/backups')
+          .set('Cookie', target)
+          .expect(200)
+      ).body[0],
+    ).toMatchObject({ canUndo: false });
+    await http()
+      .post(`/api/clones/backups/${backups[0].id}/undo`)
+      .set('Cookie', target)
+      .send({ confirm: name })
+      .expect(404);
+    // Only admins.
+    const umaCookie = await signIn(app, uma.email, uma.password);
+    await send('/api/clones/refresh', umaCookie, file, {
+      confirm: name,
+      trust: 'true',
+    }).expect(403);
+  });
 });

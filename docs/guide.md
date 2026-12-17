@@ -370,13 +370,28 @@ People's emails are unique per server, so a move can only land on a server its p
 - **Config sets.** Records from the source are linked (`transfer_links`), so config sets moved from it later update the same records.
 - **Coverage.** `clone-tables.spec.ts` fails if a table is neither cloned nor deliberately left out. Never cloned: sign-in sessions and tokens, API tokens, config sets, import history.
 
+**Refreshing an existing workspace.** *Refresh this workspace from a clone* on the same page replaces everything in the workspace you're in with a clone file. Use it to bring a test workspace up to date with production.
+- **Confirm.** You type the workspace's name to confirm.
+- **Backup first.** In the same transaction, FlowDesk saves the workspace as it is to an encrypted clone file on the server, so it needs `SECRETS_KEY` set. The backup is kept for 7 days.
+- **What's kept** (all ticked by default):
+  - its admins, with their passwords, MFA and sign-ins (whoever refreshes is always kept, and stays signed in);
+  - its AI agents' keys, for agents of the same name and provider in the clone;
+  - its logo, brand name, plan and rate limits.
+- **What's always the same:** the workspace's name and id. In a moved clone, someone with the same email as a kept admin is that admin.
+- **What changes for the people kept:** they're in no group afterwards.
+- **What the clone doesn't carry:**
+  - The other people's sessions end.
+  - Config sets stay, unowned where their maker left.
+  - Import history goes.
+- **Undo.** *Backups from refreshes* lists the backups. **Undo refresh** puts back the latest one with the same ids, records, people, files and config set links. Only someone who was in the workspace before the refresh can undo it.
+- **Storage.** Old files are removed from storage once the refresh commits.
+
 **Not built yet:**
-- refreshing an *existing* workspace (with a backup, preserved admins and undo);
 - the background job and the command-line clone for very large workspaces (files are capped at 200 MB and handled in memory);
 - pulling directly from another server;
 - an `instance_admin` permission of its own.
 
-The API is `GET /api/clones/export?mode=test|move&maskText=true|false`, `POST /api/clones/restore` (multipart: `file`, `name`, `trust`, and `adminName`, `adminEmail`, `adminPassword` for a test copy) and `GET /api/clones/status`.
+The API is `GET /api/clones/export?mode=test|move&maskText=true|false`, `POST /api/clones/restore` (multipart: `file`, `name`, `trust`, and `adminName`, `adminEmail`, `adminPassword` for a test copy), `GET /api/clones/status`, `POST /api/clones/refresh` (multipart: `file`, `confirm`, `trust`, `keepAdmins`, `keepAgentKeys`, `keepBranding`), `GET /api/clones/backups` and `POST /api/clones/backups/:id/undo` (`{ confirm }`).
 
 ## Plans and rate limits
 

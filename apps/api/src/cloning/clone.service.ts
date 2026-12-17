@@ -9,7 +9,7 @@ import {
 import { PasswordHasher } from '@nestjs/authentication';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { StorageDisk } from '@nestjs/storage';
-import { and, eq, getTableColumns, inArray, or, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray, ne, or, sql } from 'drizzle-orm';
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { AccessService } from '../access/access.service.js';
 import { decryptSecret, encryptSecret } from '../assistant/secrets.js';
@@ -25,6 +25,7 @@ import { ConfigRecorder } from '../config-sets/recorder.service.js';
 import type { Db } from '../database/db.js';
 import {
   auditLog,
+  organisations,
   transferLinks,
   userIdentities,
   users,
@@ -33,6 +34,7 @@ import { FieldsService } from '../fields/fields.service.js';
 import { withOrg } from '../tenancy/tenant.js';
 import { normalizeEmail } from '../users/normalize-email.js';
 import {
+  backupKey,
   CLONE_FORMAT_VERSION,
   CloneFileError,
   decodeClone,
@@ -56,6 +58,28 @@ export interface RestoreOptions {
   trust: boolean;
   /** Who signs in to a test copy, whose people all arrive without passwords. */
   admin?: { name: string; email: string; password: string };
+}
+
+/** Where and how a clone's rows are written (see CloneService.load). */
+export interface LoadTarget {
+  /** The workspace the rows go into: a new id, or the workspace being refreshed. */
+  org: string;
+  /** Refreshing: the workspace row is updated rather than made. */
+  existing: boolean;
+  /** Undo: rows keep the ids they have in the file. */
+  sameIds: boolean;
+  /**
+   * People already here who stay, by their id in the file (lower case) and their id here. Their
+   * rows in the file aren't written: they keep their own account, settings and sign-ins.
+   */
+  people: Map<string, string>;
+  /** The last word on the workspace row (its name, a kept logo...), over the file's values. */
+  orgPatch: Row;
+  /** Agent keys the workspace keeps, by "provider:name". */
+  agentKeys: Map<string, Row>;
+  /** Files written so far, removed by the caller if the transaction fails. */
+  written: string[];
+  notes: string[];
 }
 
 export interface CloneReport {
@@ -107,6 +131,8 @@ export class CloneService {
   status() {
     return {
       transferKey: !!transferKey(),
+      /** Refreshing needs one: the backup taken first is encrypted with it. */
+      backupKey: !!backupKey(),
       secretsKey: !!process.env.SECRETS_KEY,
       signupOpen: process.env.SIGNUP_OPEN !== 'false',
     };
@@ -114,24 +140,20 @@ export class CloneService {
 
   // ——— Export ———
 
-  async export(
-    actorId: string,
+  /**
+   * A workspace's rows and files, as a clone holds them. `db` may be a transaction, so a backup
+   * sees exactly what the refresh replaces.
+   */
+  async collect(
     org: string,
     options: ExportOptions,
-  ): Promise<{ filename: string; bytes: Buffer; manifest: CloneManifest }> {
-    if (options.mode === 'move' && !transferKey()) {
-      throw new BadRequestException(
-        'Moving a workspace carries everyone’s passwords, so the file must be encrypted: set TRANSFER_KEY on both instances first.',
-      );
-    }
+    db: Db = this.db,
+  ): Promise<ClonePayload> {
     const test = options.mode === 'test';
     const tables: Record<string, Row[]> = {};
     for (const t of CLONE_TABLES) {
       if (t.credentials && test) continue;
-      const rows = await this.db
-        .select()
-        .from(t.table)
-        .where(t.where(this.db, org));
+      const rows = await db.select().from(t.table).where(t.where(db, org));
       tables[t.name] = JSON.parse(JSON.stringify(rows)) as Row[];
     }
     const [orgRow] = tables.organisations;
@@ -180,19 +202,33 @@ export class CloneService {
       ),
       files: Object.keys(files).length,
     };
-    const { bytes } = encodeClone({ manifest, tables, files });
-    await this.db
-      .insert(auditLog)
-      .values({
-        orgId: org,
-        entityType: 'organisation',
-        entityId: org,
-        actorId,
-        action: 'cloned_out',
-        changes: { clone: { from: null, to: test ? 'copy to test' : 'move' } },
-      });
+    return { manifest, tables, files };
+  }
+
+  async export(
+    actorId: string,
+    org: string,
+    options: ExportOptions,
+  ): Promise<{ filename: string; bytes: Buffer; manifest: CloneManifest }> {
+    if (options.mode === 'move' && !transferKey()) {
+      throw new BadRequestException(
+        'Moving a workspace carries everyone’s passwords, so the file must be encrypted: set TRANSFER_KEY on both instances first.',
+      );
+    }
+    const test = options.mode === 'test';
+    const payload = await this.collect(org, options);
+    const { manifest } = payload;
+    const { bytes } = encodeClone(payload);
+    await this.db.insert(auditLog).values({
+      orgId: org,
+      entityType: 'organisation',
+      entityId: org,
+      actorId,
+      action: 'cloned_out',
+      changes: { clone: { from: null, to: test ? 'copy to test' : 'move' } },
+    });
     const slug =
-      String(orgRow.name)
+      manifest.organisation
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '') || 'workspace';
@@ -244,7 +280,10 @@ export class CloneService {
           formData: {},
         });
       for (const s of tables.subtasks)
-        Object.assign(s, { title: `Subtask ${String(s.number)}`, description: '' });
+        Object.assign(s, {
+          title: `Subtask ${String(s.number)}`,
+          description: '',
+        });
       for (const c of tables.ticket_comments) c.body = '(masked)';
       // A file's content can't be masked: leave them out.
       tables.attachments = [];
@@ -253,11 +292,8 @@ export class CloneService {
 
   // ——— Restore ———
 
-  async restore(
-    actorId: string,
-    bytes: Buffer,
-    options: RestoreOptions,
-  ): Promise<CloneReport> {
+  /** Opens an uploaded clone and checks it may be loaded here. */
+  async open(bytes: Buffer, trust: boolean): Promise<ClonePayload> {
     let payload: ClonePayload;
     let encrypted: boolean;
     try {
@@ -266,44 +302,32 @@ export class CloneService {
       if (e instanceof CloneFileError) throw new BadRequestException(e.message);
       throw e;
     }
-    const { manifest, tables } = payload;
-    if (!encrypted && !options.trust) {
+    if (!encrypted && !trust) {
       throw new BadRequestException(
         'This clone isn’t encrypted with this instance’s transfer key, so FlowDesk can’t tell whether it was edited. Restore it only if you trust where it came from.',
       );
     }
-    if (manifest.schema > (await this.schemaVersion()))
+    if (payload.manifest.schema > (await this.schemaVersion()))
       throw new BadRequestException(
         'This clone comes from a newer FlowDesk. Update this instance first.',
       );
-    const test = manifest.mode === 'test';
-    if (test && !options.admin)
-      throw new BadRequestException(
-        'A test copy’s people have no passwords: say who signs in to it.',
-      );
-    const notes: string[] = [];
-    const [me] = await this.db
-      .select({ email: users.email })
-      .from(users)
-      .where(eq(users.id, actorId));
-    const restorer = me?.email ?? actorId;
-
-    // New ids for every row that has one, and for the workspace.
-    const ids = new Map<string, string>();
-    for (const t of CLONE_TABLES) {
-      const idCol = getTableColumns(t.table).id;
-      if (!idCol || idCol.getSQLType() !== 'uuid') continue;
-      for (const r of tables[t.name] ?? [])
-        if (typeof r.id === 'string') ids.set(r.id.toLowerCase(), randomUUID());
-    }
-    const sourceOrg = tables.organisations?.[0]?.id as string | undefined;
-    if (!sourceOrg || tables.organisations.length !== 1)
+    if (payload.tables.organisations?.length !== 1)
       throw new BadRequestException('This clone has no workspace in it');
-    const newOrg = ids.get(sourceOrg.toLowerCase())!;
-    const remap = (s: string) =>
-      s.replace(UUID, (m) => (m === NIL ? m : (ids.get(m.toLowerCase()) ?? m)));
+    return payload;
+  }
 
-    // People keep their emails when moving, so they must be new to this instance.
+  /**
+   * A test copy's people get emails no one can have (person3.a1b2c3@example.invalid); moved
+   * people keep theirs, so no one outside `org` (the workspace being refreshed) may have them.
+   */
+  async checkPeople(
+    payload: ClonePayload,
+    extra: string[],
+    org: string | null,
+    keptEmails = new Set<string>(),
+  ) {
+    const { tables } = payload;
+    const test = payload.manifest.mode === 'test';
     const tag = randomBytes(3).toString('hex');
     const people = tables.users ?? [];
     if (test) {
@@ -312,16 +336,19 @@ export class CloneService {
         u.email = `${masked ? masked[1] : `person-${randomBytes(3).toString('hex')}`}.${tag}@example.invalid`;
       }
     }
-    const emails = people.map((u) => normalizeEmail(String(u.email)));
-    const adminEmail = options.admin
-      ? normalizeEmail(options.admin.email)
-      : null;
-    const wanted = [...emails, ...(adminEmail ? [adminEmail] : [])];
+    const wanted = [
+      ...people.map((u) => normalizeEmail(String(u.email))),
+      ...extra,
+    ].filter((e) => !keptEmails.has(e));
     const taken = wanted.length
       ? await this.db
           .select({ email: users.email })
           .from(users)
-          .where(inArray(users.email, wanted))
+          .where(
+            org
+              ? and(inArray(users.email, wanted), ne(users.orgId, org))
+              : inArray(users.email, wanted),
+          )
       : [];
     if (taken.length) {
       const list = taken
@@ -338,14 +365,18 @@ export class CloneService {
       const clash = await this.db
         .select({ provider: userIdentities.provider })
         .from(userIdentities)
+        .innerJoin(users, eq(users.id, userIdentities.userId))
         .where(
-          or(
-            ...tables.user_identities.map((i) =>
-              and(
-                eq(userIdentities.provider, String(i.provider)),
-                eq(userIdentities.subject, String(i.subject)),
+          and(
+            or(
+              ...tables.user_identities.map((i) =>
+                and(
+                  eq(userIdentities.provider, String(i.provider)),
+                  eq(userIdentities.subject, String(i.subject)),
+                ),
               ),
             ),
+            org ? ne(users.orgId, org) : undefined,
           ),
         );
       if (clash.length)
@@ -353,44 +384,42 @@ export class CloneService {
           'Some of these people’s single sign-on accounts are already linked to people on this instance.',
         );
     }
+  }
 
-    // Files first, under new keys; removed again if the rows can't be written.
+  async restore(
+    actorId: string,
+    bytes: Buffer,
+    options: RestoreOptions,
+  ): Promise<CloneReport> {
+    const payload = await this.open(bytes, options.trust);
+    const { manifest } = payload;
+    const test = manifest.mode === 'test';
+    if (test && !options.admin)
+      throw new BadRequestException(
+        'A test copy’s people have no passwords: say who signs in to it.',
+      );
+    const adminEmail = options.admin
+      ? normalizeEmail(options.admin.email)
+      : null;
+    await this.checkPeople(payload, adminEmail ? [adminEmail] : [], null);
+    const restorer = await this.emailOf(actorId);
+    const notes: string[] = [];
+    const newOrg = randomUUID();
     const written: string[] = [];
-    const fileKey = new Map<string, string>();
-    const putFile = async (oldKey: string) => {
-      const data = payload.files[oldKey];
-      if (data === undefined) return null;
-      const key = `clone-${randomUUID()}${extname(oldKey).slice(0, 10)}`;
-      await this.disk.put(key, Buffer.from(data, 'base64'));
-      written.push(key);
-      fileKey.set(oldKey, key);
-      return key;
-    };
-
     try {
-      const counts: Record<string, number> = {};
+      let counts: Record<string, number> = {};
+      let ids = new Map<string, string>();
       await this.db.transaction(async (tx) => {
-        for (const t of CLONE_TABLES) {
-          let rows = tables[t.name] ?? [];
-          if (t.credentials && test) rows = [];
-          const prepared: Row[] = [];
-          for (const raw of rows) {
-            const row = mapStrings(raw, remap) as Row;
-            const keep = await this.adjust(t.name, row, {
-              test,
-              name: options.name,
-              newOrg,
-              putFile,
-              notes,
-            });
-            if (!keep) continue;
-            for (const col of t.generated ?? []) delete row[col];
-            prepared.push(this.revive(t.table, row));
-          }
-          const clean = this.dropDangling(t.table, prepared, ids);
-          await this.insert(tx, t.table, clean);
-          counts[t.name] = clean.length;
-        }
+        ({ counts, ids } = await this.load(tx, payload, {
+          org: newOrg,
+          existing: false,
+          sameIds: false,
+          people: new Map(),
+          orgPatch: { name: options.name },
+          agentKeys: new Map(),
+          written,
+          notes,
+        }));
         if (test && options.admin) {
           await tx.insert(users).values({
             orgId: newOrg,
@@ -416,39 +445,7 @@ export class CloneService {
           },
         });
       });
-
-      // So config sets moved here later from the source find these records.
-      await withOrg(newOrg, async () => {
-        for (const table of CONFIG_TABLES) {
-          for (const raw of tables[table] ?? []) {
-            const sourceId =
-              table === 'list_layouts' ? String(raw.list) : String(raw.id);
-            const targetId =
-              table === 'list_layouts'
-                ? sourceId
-                : ids.get(sourceId.toLowerCase());
-            if (!targetId) continue;
-            const snap = await ADAPTERS[table as ConfigTable].snapshot(
-              this.db,
-              targetId,
-            );
-            if (!snap) continue;
-            await this.db
-              .insert(transferLinks)
-              .values({
-                orgId: newOrg,
-                table,
-                sourceInstance: manifest.sourceInstance,
-                sourceId,
-                targetId,
-                lastHash: hashOf(snap.data),
-              })
-              .onConflictDoNothing();
-          }
-        }
-      });
-      await this.access.reload();
-      await this.fields.reload();
+      await this.afterLoad(newOrg, payload, ids);
       if (test)
         notes.push(
           'Everyone arrived without a password and switched off; sign in with the admin you named, then switch people on as needed.',
@@ -469,26 +466,166 @@ export class CloneService {
     }
   }
 
+  async emailOf(userId: string) {
+    const [me] = await this.db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, userId));
+    return me?.email ?? userId;
+  }
+
+  /**
+   * Writes a clone's rows into a workspace, inside the caller's transaction: every row gets a
+   * new id (or keeps its own, for an undo), and every id anywhere in the data is rewritten.
+   */
+  async load(
+    tx: Db,
+    payload: ClonePayload,
+    target: LoadTarget,
+  ): Promise<{ counts: Record<string, number>; ids: Map<string, string> }> {
+    const { tables } = payload;
+    const test = payload.manifest.mode === 'test';
+    const ids = new Map<string, string>();
+    for (const t of CLONE_TABLES) {
+      const idCol = getTableColumns(t.table).id;
+      if (!idCol || idCol.getSQLType() !== 'uuid') continue;
+      for (const r of tables[t.name] ?? [])
+        if (typeof r.id === 'string')
+          ids.set(
+            r.id.toLowerCase(),
+            target.sameIds ? r.id.toLowerCase() : randomUUID(),
+          );
+    }
+    const sourceOrg = String(tables.organisations[0].id).toLowerCase();
+    ids.set(sourceOrg, target.org);
+    for (const [from, to] of target.people) ids.set(from, to);
+    const kept = new Set(target.people.values());
+    const remap = (s: string) =>
+      s.replace(UUID, (m) => (m === NIL ? m : (ids.get(m.toLowerCase()) ?? m)));
+
+    const putFile = async (oldKey: string) => {
+      const data = payload.files[oldKey];
+      if (data === undefined) return null;
+      const key = `clone-${randomUUID()}${extname(oldKey).slice(0, 10)}`;
+      await this.disk.put(key, Buffer.from(data, 'base64'));
+      target.written.push(key);
+      return key;
+    };
+
+    const counts: Record<string, number> = {};
+    for (const t of CLONE_TABLES) {
+      let rows = tables[t.name] ?? [];
+      if (t.credentials && test) rows = [];
+      const personKey = t.person
+        ? Object.entries(getTableColumns(t.table)).find(
+            ([, c]) => c === t.person,
+          )![0]
+        : null;
+      const prepared: Row[] = [];
+      for (const raw of rows) {
+        const row = mapStrings(raw, remap) as Row;
+        // The people who stay keep their own account, settings and sign-ins.
+        if (personKey && kept.has(String(row[personKey]))) continue;
+        const keep = await this.adjust(t.name, row, {
+          test,
+          existing: target.existing,
+          orgPatch: target.orgPatch,
+          agentKeys: target.agentKeys,
+          putFile,
+          notes: target.notes,
+        });
+        if (!keep) continue;
+        for (const col of t.generated ?? []) delete row[col];
+        prepared.push(this.revive(t.table, row));
+      }
+      if (t.name === 'organisations' && target.existing) {
+        const { id: _id, ...values } = prepared[0];
+        await tx
+          .update(organisations)
+          .set(values as never)
+          .where(eq(organisations.id, target.org));
+        counts[t.name] = 1;
+        continue;
+      }
+      const clean = this.dropDangling(t.table, prepared, ids, kept);
+      await this.insert(tx, t.table, clean);
+      counts[t.name] = clean.length;
+    }
+    return { counts, ids };
+  }
+
+  /** So config sets moved here later from the source find these records; and fresh caches. */
+  async afterLoad(
+    org: string,
+    payload: ClonePayload,
+    ids?: Map<string, string>,
+  ) {
+    const { tables, manifest } = payload;
+    ids ??= new Map();
+    await withOrg(org, async () => {
+      for (const table of CONFIG_TABLES) {
+        for (const raw of tables[table] ?? []) {
+          const sourceId =
+            table === 'list_layouts' ? String(raw.list) : String(raw.id);
+          const targetId =
+            table === 'list_layouts'
+              ? sourceId
+              : (ids.get(sourceId.toLowerCase()) ?? null);
+          if (!targetId) continue;
+          const snap = await ADAPTERS[table as ConfigTable].snapshot(
+            this.db,
+            targetId,
+          );
+          if (!snap) continue;
+          await this.db
+            .insert(transferLinks)
+            .values({
+              orgId: org,
+              table,
+              sourceInstance: manifest.sourceInstance,
+              sourceId,
+              targetId,
+              lastHash: hashOf(snap.data),
+            })
+            .onConflictDoNothing();
+        }
+      }
+    });
+    await this.reloadCaches();
+  }
+
+  /** Access rules and fields are cached per workspace: a clone changes both. */
+  async reloadCaches() {
+    await this.access.reload();
+    await this.fields.reload();
+  }
+
   /** Per-table rules on the way in. Returns false to leave the row out. */
   private async adjust(
     table: string,
     row: Row,
     ctx: {
       test: boolean;
-      name: string;
-      newOrg: string;
+      existing: boolean;
+      orgPatch: Row;
+      agentKeys: Map<string, Row>;
       putFile: (key: string) => Promise<string | null>;
       notes: string[];
     },
   ): Promise<boolean> {
     switch (table) {
-      case 'organisations':
-        row.name = ctx.name;
-        row.createdAt = row.updatedAt = new Date().toISOString();
-        row.logoKey = row.logoKey
-          ? await ctx.putFile(row.logoKey as string)
-          : null;
+      case 'organisations': {
+        const now = new Date().toISOString();
+        if (!ctx.existing) row.createdAt = now;
+        row.updatedAt = now;
+        // A kept logo stays where it is; else the clone's comes in under a new key.
+        if (!('logoKey' in ctx.orgPatch))
+          row.logoKey = row.logoKey
+            ? await ctx.putFile(row.logoKey as string)
+            : null;
+        Object.assign(row, ctx.orgPatch);
         return true;
+      }
       case 'users':
         if (ctx.test)
           Object.assign(row, {
@@ -503,6 +640,14 @@ export class CloneService {
         const key = row.apiKey;
         delete row.apiKey;
         row.apiKeyEncrypted = '';
+        // A refreshed workspace may keep its own key for an agent of the same name and provider.
+        const own = ctx.agentKeys.get(
+          `${String(row.provider)}:${String(row.name)}`,
+        );
+        if (own) {
+          Object.assign(row, own);
+          return true;
+        }
         if (ctx.test || typeof key !== 'string' || !key) {
           Object.assign(row, { enabled: false, apiKeyHint: '' });
           return true;
@@ -548,8 +693,13 @@ export class CloneService {
    * A reference to a row that isn't in the clone (say, someone in another workspace): cleared
    * where the column allows it, else the row is left out.
    */
-  private dropDangling(table: PgTable, rows: Row[], ids: Map<string, string>) {
-    const known = new Set(ids.values());
+  private dropDangling(
+    table: PgTable,
+    rows: Row[],
+    ids: Map<string, string>,
+    kept: Set<string>,
+  ) {
+    const known = new Set([...ids.values(), ...kept]);
     const cols = getTableColumns(table);
     const refs = getTableConfig(table).foreignKeys.flatMap((fk) =>
       fk

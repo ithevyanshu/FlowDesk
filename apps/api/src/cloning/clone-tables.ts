@@ -44,6 +44,8 @@ export interface CloneTable {
   credentials?: boolean;
   /** Columns the database fills in itself, left out on the way back in. */
   generated?: string[];
+  /** The person a row belongs to: a refresh leaves the rows of the people it keeps. */
+  person?: PgColumn;
 }
 
 const ofUsers = (db: Db, org: string) =>
@@ -64,29 +66,33 @@ export const CLONE_TABLES: CloneTable[] = [
     table: organisations,
     where: (_db, org) => eq(organisations.id, org),
   },
-  { name: 'users', table: users, where: inOrg(users.orgId) },
+  { name: 'users', table: users, where: inOrg(users.orgId), person: users.id },
   {
     name: 'user_identities',
     table: userIdentities,
     where: (db, org) => inArray(userIdentities.userId, ofUsers(db, org)),
     credentials: true,
+    person: userIdentities.userId,
   },
   {
     name: 'mfa_authenticators',
     table: mfaAuthenticators,
     where: (db, org) => inArray(mfaAuthenticators.userId, userIdText(db, org)),
     credentials: true,
+    person: mfaAuthenticators.userId,
   },
   {
     name: 'mfa_recovery_codes',
     table: mfaRecoveryCodes,
     where: (db, org) => inArray(mfaRecoveryCodes.userId, userIdText(db, org)),
     credentials: true,
+    person: mfaRecoveryCodes.userId,
   },
   {
     name: 'user_settings',
     table: userSettings,
     where: (db, org) => inArray(userSettings.userId, ofUsers(db, org)),
+    person: userSettings.userId,
   },
   { name: 'groups', table: groups, where: inOrg(groups.orgId) },
   {
@@ -194,4 +200,5 @@ export const NOT_CLONED = [
   'transfer_links',
   'data_imports',
   'instance',
+  'clone_backups',
 ];
