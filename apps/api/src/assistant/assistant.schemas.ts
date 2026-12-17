@@ -24,8 +24,21 @@ export const chatSchema = z.object({
     .min(1)
     .max(40)
     .refine((m) => m.at(-1)?.role === 'user', 'The last message must be yours'),
+  /** Speaking as the portal's AgentDesk, under its name. */
+  via: z.literal('virtual-agent').optional(),
 });
 export type ChatDto = z.infer<typeof chatSchema>;
+
+export const updateVirtualAgentSchema = z
+  .object({
+    enabled: z.boolean(),
+    name: z.string().trim().min(2).max(40),
+    greeting: z.string().trim().max(500),
+    agentId: z.uuid().nullable(),
+  })
+  .partial()
+  .strict();
+export type UpdateVirtualAgentDto = z.infer<typeof updateVirtualAgentSchema>;
 
 export const createTokenSchema = z
   .object({

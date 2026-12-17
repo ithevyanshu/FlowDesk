@@ -517,7 +517,8 @@ a.ask .ask-title { color: var(--accent-ink); }
 .nav-pin { width: 32px; height: 32px; flex: none; border: 1px solid var(--line-strong); border-radius: 8px; }
 .nav-filter { flex: 1; min-width: 0; height: 32px; font-size: 13px; border: 1px solid var(--line-strong); border-radius: 8px; box-sizing: border-box; }
 .nav-lists { overflow-y: auto; min-height: 0; margin: 0 -4px; padding: 0 4px; }
-.nav-lists ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+/* minmax(0, 1fr): a row is as wide as the list, so long titles end in an ellipsis instead of scrolling sideways */
+.nav-lists ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .nav-group + .nav-group { margin-top: 16px; }
 .nav-group h3 { margin: 0 8px 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .nav-lists li { position: relative; }
@@ -545,7 +546,7 @@ a.ask .ask-title { color: var(--accent-ink); }
 .nav-clear { margin: 8px 4px 0; }
 
 /* pinned: a fixed column under the top bar, beside the page */
-.shell:has(> .side-nav) { display: grid; grid-template-columns: 272px minmax(0, 1fr); align-items: start; }
+.shell:has(> .side-nav) { display: grid; grid-template-columns: var(--nav-width, 272px) minmax(0, 1fr); align-items: start; }
 .shell:has(> .side-nav) > .topbar { grid-column: 1 / -1; }
 .side-nav {
   position: sticky; top: 56px; height: calc(100vh - 56px); display: flex; box-sizing: border-box;
@@ -898,3 +899,54 @@ label.button:has(input:focus-visible) { outline: 2px solid var(--accent); outlin
 @media (max-width: 640px) {
   .content:has(~ .chat-launcher) { padding-bottom: 88px; }
 }
+
+/* the desk's Agent Panel: a toggle left of the account menu; pinned it docks right and the page makes room, unpinned it floats */
+.topbar-end { justify-self: end; display: flex; align-items: center; gap: 4px; }
+.panel-toggle.on { background: var(--accent-soft); color: var(--accent-ink); }
+.agent-panel {
+  position: fixed; z-index: 20; width: var(--panel-width, 380px); box-sizing: border-box;
+  display: flex; flex-direction: column; background: var(--surface);
+}
+.agent-panel[hidden] { display: none; }
+/* pinned: the right side, full height under the top bar */
+.agent-panel.pinned { top: 56px; right: 0; bottom: 0; border-left: 1px solid var(--line); }
+/* unpinned: a dropdown under its button (top and right come from the button) */
+.agent-panel.dropdown {
+  width: min(400px, calc(100vw - 16px)); max-height: calc(100dvh - 80px);
+  border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 8px 32px var(--menu-shadow); overflow: hidden;
+}
+.agent-panel.dropdown:has(.chat-log) { height: min(560px, calc(100dvh - 80px)); }
+.panel-toggle { width: 40px; height: 40px; border-radius: 10px; }
+@media (min-width: 1080px) {
+  .shell:has(> .agent-panel.pinned:not([hidden])) { padding-right: var(--panel-width, 380px); }
+  .shell:has(> .agent-panel.pinned:not([hidden])) > .topbar { margin-right: calc(-1 * var(--panel-width, 380px)); }
+}
+@media (max-width: 1079px) {
+  .agent-panel.pinned { width: min(var(--panel-width, 380px), 100vw); box-shadow: -8px 0 32px var(--menu-shadow); }
+}
+.agent-panel-head { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--line); }
+.agent-panel-head h2 { margin: 0 auto 0 0; font-size: 16px; }
+.agent-panel .chat-log { flex: 1; min-height: 0; }
+.agent-panel-pick { padding: 8px 16px 0; }
+.agent-panel-pick select { width: 100%; }
+.agent-panel-note { padding: 24px 16px; color: var(--text-2); }
+.agent-panel-clear { align-self: flex-start; margin: 0 16px 4px; font-size: 13px; }
+.chat-intro, .chat-thinking { margin: 0; color: var(--muted); font-size: 14px; }
+.chat-foot { margin: 0; padding: 0 12px 8px; color: var(--muted); font-size: 12px; }
+
+/* AgentDesk in the portal: its title, and links and choices under its messages */
+.chat-title { display: inline-flex; align-items: center; gap: 8px; }
+.va-turn { display: grid; gap: 6px; }
+.va-links { list-style: none; margin: 0; padding: 0 0 0 4px; display: grid; gap: 4px; font-size: 14px; }
+.va-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.va-choices button { height: 32px; padding: 0 12px; border-radius: 16px; font-size: 14px; }
+
+/* the draggable inner edge of a pinned panel: a wide hit area, a thin line that shows on hover, focus and drag */
+.resize-handle { position: absolute; top: 0; bottom: 0; z-index: 2; width: 10px; cursor: col-resize; touch-action: none; }
+.resize-handle.nav { right: -5px; }
+.resize-handle.agent { left: -5px; }
+.resize-handle::after { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; background: transparent; }
+.resize-handle:hover::after, .resize-handle:focus-visible::after, .resizing .resize-handle::after { background: var(--accent); }
+.resize-handle:focus-visible { outline: none; }
+.resizing, .resizing * { cursor: col-resize !important; user-select: none; }
+@media (max-width: 1079px) { .resize-handle { display: none; } }

@@ -198,7 +198,8 @@ describe('Branding, access tokens, MCP and AI agents (e2e)', () => {
     });
 
     it('says plainly when the provider fails', async () => {
-      model.reply(new Error('Overloaded'), new Error('Overloaded'), new Error('Overloaded'));
+      // Not a provider HTTP error, so it isn't retried: one answer is used.
+      model.reply(new Error('Overloaded'));
       const res = await http()
         .post(`/api/agents/${agentId}/chat`)
         .set('Cookie', requester.cookie)
@@ -207,12 +208,42 @@ describe('Branding, access tokens, MCP and AI agents (e2e)', () => {
       expect(res.body.message).toContain("Ask IT couldn't answer");
     });
 
+    it('power the portal Virtual Agent, which is guided until an admin picks one', async () => {
+      // The test database outlives a run: start from the defaults.
+      await http().patch('/api/virtual-agent').set('Cookie', admin).send({ enabled: true, name: 'AgentDesk', greeting: '', agentId: null }).expect(200);
+      const guided = await http().get('/api/virtual-agent').set('Cookie', requester.cookie).expect(200);
+      expect(guided.body).toMatchObject({ enabled: true, name: 'AgentDesk', ai: null });
+      await http().patch('/api/virtual-agent').set('Cookie', requester.cookie).send({ agentId: staffOnlyId }).expect(403);
+
+      // A staff-only agent answers requesters only as the Virtual Agent, under its name.
+      const set = await http().patch('/api/virtual-agent').set('Cookie', admin).send({ agentId: staffOnlyId, name: 'Help bot' }).expect(200);
+      expect(set.body).toMatchObject({ name: 'Help bot', ai: { id: staffOnlyId, name: 'Desk helper' } });
+      const say = { messages: [{ role: 'user', content: 'hi' }] };
+      await http().post(`/api/agents/${staffOnlyId}/chat`).set('Cookie', requester.cookie).send(say).expect(404);
+      model.reply('Hello from the Virtual Agent');
+      const res = await http()
+        .post(`/api/agents/${staffOnlyId}/chat`)
+        .set('Cookie', requester.cookie)
+        .send({ ...say, via: 'virtual-agent' })
+        .expect(200);
+      expect(res.body.reply).toBe('Hello from the Virtual Agent');
+      expect(model.lastCall?.instructions).toContain('You are Help bot');
+
+      // Turned off, it no longer speaks for that agent.
+      await http().patch('/api/virtual-agent').set('Cookie', admin).send({ enabled: false }).expect(200);
+      await http().post(`/api/agents/${staffOnlyId}/chat`).set('Cookie', requester.cookie).send({ ...say, via: 'virtual-agent' }).expect(404);
+      await http().patch('/api/virtual-agent').set('Cookie', admin).send({ enabled: true, name: 'AgentDesk' }).expect(200);
+    });
+
     it('are switched off and removed by admins', async () => {
       await http().patch(`/api/agents/${agentId}`).set('Cookie', admin).send({ enabled: false }).expect(200);
       const mine = await http().get('/api/agents/available').set('Cookie', requester.cookie).expect(200);
       expect(mine.body).toEqual([]);
       await http().delete(`/api/agents/${agentId}`).set('Cookie', admin).expect(204);
       await http().delete(`/api/agents/${staffOnlyId}`).set('Cookie', admin).expect(204);
+      // Removing the Virtual Agent's AI leaves it guided.
+      const va = await http().get('/api/virtual-agent').set('Cookie', requester.cookie).expect(200);
+      expect(va.body).toMatchObject({ agentId: null, ai: null });
     });
   });
 });

@@ -15,6 +15,8 @@ import {
   type CreateAgentDto,
   type CreateTokenDto,
   type UpdateAgentDto,
+  updateVirtualAgentSchema,
+  type UpdateVirtualAgentDto,
 } from './assistant.schemas.js';
 import { TOOLS } from './flowdesk.tools.js';
 import { appUrl } from './links.js';
@@ -80,6 +82,23 @@ export class AgentsController {
   @HttpCode(200)
   chat(@CurrentUser() user: User, @Param('id', { schema: idSchema }) id: string, @Body({ schema: chatSchema }) body: ChatDto, @Req() req: Request) {
     return this.agents.chat(user, id, body, req);
+  }
+}
+
+/** The portal's AgentDesk: everyone reads it, admins set it up. */
+@Controller('virtual-agent')
+@Can.Anyone()
+export class VirtualAgentController {
+  constructor(private readonly agents: AgentsService) {}
+
+  @Get()
+  get() {
+    return this.agents.virtualAgent();
+  }
+
+  @Patch()
+  update(@CurrentUser() user: User, @Body({ schema: updateVirtualAgentSchema }) body: UpdateVirtualAgentDto) {
+    return this.agents.updateVirtualAgent(user, body);
   }
 }
 

@@ -92,6 +92,20 @@
       "when": 1797502207869,
       "tag": "0012_branding_tokens_agents",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797504853701,
+      "tag": "0013_virtual_agent",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797506283362,
+      "tag": "0014_agentdesk",
+      "breakpoints": true
     }
   ]
 }

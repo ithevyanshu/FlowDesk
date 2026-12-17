@@ -4,10 +4,10 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, eq } from 'drizzle-orm';
 import type { Request } from 'express';
 import type { Db } from '../database/db.js';
-import { aiAgents, auditLog, organisations } from '../database/schema.js';
+import { aiAgents, auditLog, organisations, type VirtualAgentSettings } from '../database/schema.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { hasRole, isStaff, type User } from '../users/user.js';
-import type { ChatDto, CreateAgentDto, UpdateAgentDto } from './assistant.schemas.js';
+import type { ChatDto, CreateAgentDto, UpdateAgentDto, UpdateVirtualAgentDto } from './assistant.schemas.js';
 import { TOOL_NAMES, TOOLS, type ToolName } from './flowdesk.tools.js';
 import { appUrl } from './links.js';
 import { ModelFactory } from './model-factory.js';
@@ -108,6 +108,8 @@ export class AgentsService {
     const before = await this.row(id);
     await this.db.transaction(async (tx) => {
       await tx.delete(aiAgents).where(eq(aiAgents.id, id));
+      const va = await this.settings();
+      if (va.agentId === id) await tx.update(organisations).set({ virtualAgent: { ...va, agentId: null } }).where(eq(organisations.id, orgId()));
       await tx.insert(auditLog).values({
         orgId: orgId(),
         entityType: 'ai_agent',
@@ -132,15 +134,18 @@ export class AgentsService {
   }
 
   /** One turn of a conversation: the agent may call its tools, as this person, before it answers. */
-  async chat(user: User, id: string, { messages }: ChatDto, request: Request) {
+  async chat(user: User, id: string, { messages, via }: ChatDto, request: Request) {
     const agent = await this.row(id);
-    const allowed = agent.enabled && (agent.chat === 'everyone' || (agent.chat === 'staff' && isStaff(user)));
+    const va = via === 'virtual-agent' ? await this.settings() : null;
+    // AgentDesk's AI answers everyone in the portal, whatever its own chat setting.
+    const asVirtualAgent = !!va?.enabled && va.agentId === agent.id;
+    const allowed = agent.enabled && (asVirtualAgent || agent.chat === 'everyone' || (agent.chat === 'staff' && isStaff(user)));
     if (!allowed) throw new NotFoundException('Agent not found');
     const tools = agent.tools.filter((t): t is ToolName => (TOOL_NAMES as string[]).includes(t));
     try {
       const result = await this.ai.generateText({
         model: this.models.create(agent.provider, agent.model, decryptSecret(agent.apiKeyEncrypted)),
-        instructions: await this.instructions(agent, user, tools),
+        instructions: await this.instructions(asVirtualAgent ? { ...agent, name: va!.name } : agent, user, tools),
         messages,
         tools,
         caller: { request },
@@ -156,6 +161,47 @@ export class AgentsService {
       this.logger.warn(`Agent ${agent.name} (${agent.provider}/${agent.model}) failed: ${String(error)}`);
       throw new BadGatewayException(`${agent.name} couldn't answer: ${providerMessage(error)}`);
     }
+  }
+
+  private async settings(): Promise<VirtualAgentSettings> {
+    const [org] = await this.db.select({ va: organisations.virtualAgent }).from(organisations).where(eq(organisations.id, orgId()));
+    return org!.va;
+  }
+
+  /** The portal's AgentDesk, for everyone: its name, greeting, and the AI behind it if one is on. */
+  async virtualAgent() {
+    const va = await this.settings();
+    const [agent] = va.agentId
+      ? await this.db
+          .select({ id: aiAgents.id, name: aiAgents.name, enabled: aiAgents.enabled, tools: aiAgents.tools })
+          .from(aiAgents)
+          .where(and(eq(aiAgents.id, va.agentId), inOrg(aiAgents.orgId)))
+      : [];
+    return {
+      enabled: va.enabled,
+      name: va.name,
+      greeting: va.greeting,
+      agentId: va.agentId,
+      ai: agent?.enabled ? { id: agent.id, name: agent.name, tools: agent.tools } : null,
+    };
+  }
+
+  async updateVirtualAgent(user: User, input: UpdateVirtualAgentDto) {
+    this.admin(user);
+    const before = await this.settings();
+    if (input.agentId) await this.row(input.agentId);
+    const after = { ...before, ...input };
+    const changes: Record<string, { from: unknown; to: unknown }> = {};
+    for (const key of Object.keys(input) as (keyof VirtualAgentSettings)[]) {
+      if (before[key] !== after[key]) changes[key] = { from: before[key], to: after[key] };
+    }
+    if (Object.keys(changes).length) {
+      await this.db.transaction(async (tx) => {
+        await tx.update(organisations).set({ virtualAgent: after, updatedAt: new Date() }).where(eq(organisations.id, orgId()));
+        await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'organisation', entityId: orgId(), actorId: user.id, action: 'virtual_agent_updated', changes });
+      });
+    }
+    return this.virtualAgent();
   }
 
   /** Admins check an agent's key and model with one small call. */

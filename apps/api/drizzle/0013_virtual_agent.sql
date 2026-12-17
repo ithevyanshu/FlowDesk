@@ -1,0 +1,1 @@
+ALTER TABLE "organisations" ADD COLUMN "virtual_agent" jsonb DEFAULT '{"enabled":true,"name":"Virtual Agent","greeting":"","agentId":null}'::jsonb NOT NULL;

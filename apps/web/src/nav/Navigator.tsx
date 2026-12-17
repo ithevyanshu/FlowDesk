@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router'
 import { ChevronDown, Clock, LayoutGrid, Pin, PinOff, Star, type LucideProps } from 'lucide-react'
 import { type User } from '../api'
 import { modulesFor } from './modules'
+import { ResizeHandle } from '../ResizeHandle'
 import { clearHistory, isFavorite, setPinned, setTab, toggleFavorite, useNav, type Entry, type NavTab } from './navStore'
 
 const ICON = { size: 16, strokeWidth: 1.5 } as const
@@ -76,6 +77,7 @@ export function PinnedNav({ user }: { user: User }) {
   return (
     <aside className="side-nav" aria-label="Navigation">
       <NavPanel user={user} mode="pinned" />
+      <ResizeHandle side="nav" label="Resize the navigation panel" />
     </aside>
   )
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { AgentPanelToggle } from './DeskAgentPanel'
 import { Link, useLocation } from 'react-router'
 import { Check, ChevronDown, KeyRound, LogOut, Menu, Moon, Plug, Sun, X } from 'lucide-react'
 import { api, AVAILABILITY_LABEL, AVAILABILITY_NOTE, type Availability, type User } from './api'
@@ -71,15 +72,18 @@ export function TopBar({ user, onSignedOut, onChanged }: { user: User; onSignedO
 
       <BrandLink />
 
-      <AccountMenu
-        user={user}
-        open={open === 'account'}
-        onToggle={() => toggle('account')}
-        theme={theme}
-        onSwitchTheme={switchTheme}
-        onSignOut={signOut}
-        onChanged={onChanged}
-      />
+      <div className="topbar-end">
+        <AgentPanelToggle />
+        <AccountMenu
+          user={user}
+          open={open === 'account'}
+          onToggle={() => toggle('account')}
+          theme={theme}
+          onSwitchTheme={switchTheme}
+          onSignOut={signOut}
+          onChanged={onChanged}
+        />
+      </div>
     </header>
   )
 }

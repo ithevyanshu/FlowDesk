@@ -99,6 +99,15 @@ export const orgKindEnum = pgEnum('org_kind', ORG_KINDS);
  * A workspace. Everything people make in FlowDesk belongs to one, and nobody sees another's:
  * every query filters by the signed-in person's organisation (tenancy/tenant.ts).
  */
+export interface VirtualAgentSettings {
+  enabled: boolean
+  name: string
+  /** Its first message; empty uses the built-in one. */
+  greeting: string
+  /** The AI agent that answers free text; null keeps it guided (help articles, tickets, forms). */
+  agentId: string | null
+}
+
 export const organisations = pgTable('organisations', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
@@ -112,6 +121,8 @@ export const organisations = pgTable('organisations', {
   brandName: text('brand_name'),
   /** Show FlowDesk next to the workspace's brand ("FlowDesk × Acme"), or the workspace's alone. */
   showFlowdesk: boolean('show_flowdesk').notNull().default(true),
+  /** The portal's AgentDesk helper: guided help without AI, an AI agent's answers with one. */
+  virtualAgent: jsonb('virtual_agent').$type<VirtualAgentSettings>().notNull().default({ enabled: true, name: 'AgentDesk', greeting: '', agentId: null }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

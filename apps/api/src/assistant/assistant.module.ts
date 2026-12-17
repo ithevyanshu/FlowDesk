@@ -9,7 +9,7 @@ import { TicketsModule } from '../tickets/tickets.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { AgentsService } from './agents.service.js';
 import { ApiTokenAuth } from './api-token.auth.js';
-import { AgentsController, TokensController } from './assistant.controller.js';
+import { AgentsController, TokensController, VirtualAgentController } from './assistant.controller.js';
 import { FlowDeskTools } from './flowdesk.tools.js';
 import { ModelFactory } from './model-factory.js';
 import { TokensService } from './tokens.service.js';
@@ -35,7 +35,7 @@ import { TokensService } from './tokens.service.js';
       decorators: [Can.Anyone(), Authenticate({ providers: [ApiTokenAuth] })],
     }),
   ],
-  controllers: [AgentsController, TokensController],
+  controllers: [AgentsController, TokensController, VirtualAgentController],
   providers: [ApiTokenAuth, TokensService, AgentsService, ModelFactory, FlowDeskTools],
 })
 export class AssistantModule {}

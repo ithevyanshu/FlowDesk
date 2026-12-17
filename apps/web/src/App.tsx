@@ -45,7 +45,9 @@ import AccessTokens from './pages/AccessTokens'
 import PortalTicket from './pages/portal/PortalTicket'
 import PortalTickets from './pages/portal/PortalTickets'
 import { BrandProvider } from './brand'
-import { ChatLauncher } from './Chat'
+import { AgentPanel } from './DeskAgentPanel'
+import { VirtualAgent } from './VirtualAgent'
+import VirtualAgentSettings from './pages/VirtualAgentSettings'
 import PublicSite from './site/Site'
 import { isPublicDoc } from './site/paths'
 
@@ -188,6 +190,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {user.roles.includes('approver') && <Route path="/approvals" element={<Approvals me={user} />} />}
       {admin && <Route path="/branding" element={<Branding />} />}
       {admin && <Route path="/agents" element={<Agents me={user} />} />}
+      {admin && <Route path="/agentdesk" element={<VirtualAgentSettings me={user} />} />}
       {admin && <Route path="/agents/new" element={<AgentForm />} />}
       {admin && <Route path="/agents/:id" element={<AgentForm />} />}
         </>
@@ -211,7 +214,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       <div className="shell portal-shell">
         <PortalBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />
         <main className="content portal-content">{routes}</main>
-        <ChatLauncher />
+        <VirtualAgent user={user} />
       </div>
       </ListLayoutsProvider>
     )
@@ -222,7 +225,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       <TopBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />
       <PinnedNav user={user} />
       <main className="content">{routes}</main>
-      <ChatLauncher />
+      <AgentPanel user={user} />
     </div>
     </ListLayoutsProvider>
   )

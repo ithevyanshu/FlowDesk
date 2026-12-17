@@ -4,6 +4,7 @@ import {
   BookOpen,
   Building2,
   Bot,
+  MessagesSquare,
   Palette,
   CheckSquare,
   FilePlus,
@@ -85,6 +86,7 @@ export function modulesFor(user: User): ModuleGroup[] {
     ...(user.roles.includes('admin') ? [{ path: '/organisation', label: 'Workspace', icon: Building2 }] : []),
     ...(user.roles.includes('admin') ? [{ path: '/branding', label: 'Branding', icon: Palette }] : []),
     ...(user.roles.includes('admin') ? [{ path: '/agents', label: 'AI agents', icon: Bot }] : []),
+    ...(user.roles.includes('admin') ? [{ path: '/agentdesk', label: 'AgentDesk', icon: MessagesSquare }] : []),
     ...(user.roles.includes('admin') ? [{ path: '/acl', label: 'Access control', icon: ShieldCheck }] : []),
     ...(user.roles.includes('admin') ? [{ path: '/tables', label: 'Tables and fields', icon: Table2 }] : []),
   ]
