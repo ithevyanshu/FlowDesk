@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { api, can, type Category, type Group, type User } from '../api'
 import { ListTable, type Column } from '../ListTable'
 import { RecordHeader } from '../Record'
+import { ExportButton } from '../ExportButton'
 import { customColumns, useFields } from '../fields'
 
 /** Assignment groups: a list only. Each row opens the group, where its members are managed. */
@@ -71,11 +72,14 @@ export default function GroupsList({ me }: { me: User }) {
         title="Groups"
         meta={groups ? `${groups.length} ${groups.length === 1 ? 'group' : 'groups'}` : undefined}
         actions={
-          can(me, 'groups', 'create') && (
+          <>
+            <ExportButton table="groups" />
+            {can(me, 'groups', 'create') && (
             <Link className="button" to="/groups/new">
               New group
             </Link>
-          )
+            )}
+          </>
         }
         related={[
           ...(can(me, 'users', 'read') ? [{ to: '/users', label: 'Users' }] : []),

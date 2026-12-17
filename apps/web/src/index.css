@@ -1063,3 +1063,24 @@ label.button:has(input:focus-visible) { outline: 2px solid var(--accent); outlin
 .limits-table th { text-align: left; font-weight: 400; color: var(--text-2); padding: 8px 12px 8px 0; }
 .limits-table td { text-align: right; font-variant-numeric: tabular-nums; padding: 8px 0; white-space: nowrap; }
 .limits-table tr + tr > * { border-top: 1px solid var(--line); }
+
+/* Export: a menu of formats beside a list's actions. It opens to the left, from the right edge. */
+.export { display: inline-flex; align-items: center; gap: 8px; }
+.export .dash-menu { left: auto; right: 0; min-width: 200px; }
+.export .button svg { margin-right: 6px; }
+.export-error { color: var(--error); font-size: 13px; max-width: 320px; }
+
+/* Import data: pick a file, map its columns, see each row's result, then import. */
+.data-import .import-form { display: grid; gap: 16px; }
+.import-pick { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 16px; align-items: end; }
+.import-mapping { max-width: 720px; }
+.import-mapping select { width: 100%; }
+.import-options { display: grid; gap: 12px; max-width: 720px; }
+.import-rows { max-height: 420px; overflow: auto; border-radius: 8px; }
+.import-rows tr.import-error td { color: var(--error); }
+.import-history-title { margin: 32px 0 12px; font-size: 18px; }
+.data-import details summary { cursor: pointer; color: var(--text-2); }
+@media (max-width: 640px) { .import-pick { grid-template-columns: minmax(0, 1fr); } }
+.data-import .import-form > h2, .data-import .import-form > p { margin: 0; }
+.data-import .import-form > h2 { margin-top: 8px; }
+.data-import .import-form table, .data-import .import-rows table { margin: 0; }

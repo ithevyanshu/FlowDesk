@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { api, can, formatMinutes, PRIORITY_LABEL, TYPE_LABEL, type SlaDefinition, type User } from '../api'
 import { ListTable, type Column } from '../ListTable'
 import { RecordHeader } from '../Record'
+import { ExportButton } from '../ExportButton'
 import { customColumns, useFields } from '../fields'
 import { definitionSchedule } from '../sla'
 
@@ -42,11 +43,14 @@ export default function SlaList({ me }: { me: User }) {
         title="SLA definitions"
         meta="The targets a new ticket starts with, by priority and ticket type. A definition for one type wins over one for both. Tickets keep the targets they started with."
         actions={
-          can(me, 'slas', 'create') && (
+          <>
+            <ExportButton table="slas" />
+            {can(me, 'slas', 'create') && (
             <Link className="button" to="/slas/new">
               New definition
             </Link>
-          )
+            )}
+          </>
         }
         related={[
           { to: '/ticket-slas', label: 'Ticket SLAs' },

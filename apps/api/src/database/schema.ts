@@ -730,3 +730,32 @@ export const topics = pgTable(
   },
   (t) => [index('topics_org_idx').on(t.orgId)],
 );
+
+export interface ImportCounts {
+  created: number;
+  updated: number;
+  unchanged: number;
+  failed: number;
+}
+
+/** A file imported into a table: who, what, and how each row went. */
+export const dataImports = pgTable(
+  'data_imports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    table: text('table').notNull(),
+    filename: text('filename').notNull().default(''),
+    format: text('format').notNull(),
+    actorId: uuid('actor_id')
+      .notNull()
+      .references(() => users.id),
+    counts: jsonb('counts').$type<ImportCounts>().notNull(),
+    /** The records it made, by number, name or slug: the first 500. */
+    created: text('created').array().notNull().default([]),
+    /** Rows that failed, with why: the first 200. */
+    errors: jsonb('errors').$type<{ row: number; message: string }[]>().notNull().default([]),
+    createdAt: createdAt(),
+  },
+  (t) => [index('data_imports_org_created_idx').on(t.orgId, t.createdAt)],
+);

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router'
-import { api, ApiError, can, isStaff, type User } from './api'
+import { api, ApiError, can, canImport, isStaff, type User } from './api'
 import { Logo } from './Logo'
 import SignInScene from './SignInScene'
 import { TopBar } from './TopBar'
@@ -36,6 +36,7 @@ import GroupForm from './pages/GroupForm'
 import GroupsList from './pages/GroupsList'
 import UserForm from './pages/UserForm'
 import UsersImport from './pages/UsersImport'
+import DataImport from './pages/DataImport'
 import UsersList from './pages/UsersList'
 import Organisation from './pages/Organisation'
 import Branding from './pages/Branding'
@@ -161,6 +162,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'users', 'read') && <Route path="/users" element={<UsersList me={user} />} />}
       {can(user, 'users', 'create') && <Route path="/users/new" element={<UserForm me={user} />} />}
       {can(user, 'users', 'create') && <Route path="/users/import" element={<UsersImport />} />}
+      {canImport(user) && <Route path="/import" element={<DataImport me={user} />} />}
       {can(user, 'users', 'read') && <Route path="/users/:id" element={<UserForm me={user} />} />}
 
       {can(user, 'groups', 'read') && <Route path="/groups" element={<GroupsList me={user} />} />}

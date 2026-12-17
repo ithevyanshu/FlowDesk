@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, can, formatDate, isStaff, KB_STATUS_LABEL, type Category, type KbArticleSummary, type KbStatus, type User } from '../api'
+import { ExportButton } from '../ExportButton'
 import { useArticles } from '../useArticles'
 import { usePaths } from '../paths'
 
@@ -30,6 +31,7 @@ export default function Knowledge({ user }: { user: User }) {
     <section className="kb">
       <div className="toolbar">
         <h1>Knowledge base</h1>
+        {!paths.portal && isStaff(user) && <ExportButton table="knowledge" />}
         {!paths.portal && can(user, 'knowledge', 'create') && (
           <Link to="/kb/new" className="button">
             New article

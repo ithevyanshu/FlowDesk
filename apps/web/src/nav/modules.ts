@@ -2,6 +2,7 @@ import { useEffect, type ComponentType } from 'react'
 import { useLocation } from 'react-router'
 import {
   BookOpen,
+  Upload,
   Building2,
   Bot,
   MessagesSquare,
@@ -28,7 +29,7 @@ import {
   UsersRound,
   type LucideProps,
 } from 'lucide-react'
-import { can, isStaff, type User } from '../api'
+import { can, canImport, isStaff, type User } from '../api'
 import { recordVisit, type Entry } from './navStore'
 
 export interface Module extends Entry {
@@ -91,6 +92,7 @@ export function modulesFor(user: User): ModuleGroup[] {
     ...(user.roles.includes('admin') ? [{ path: '/topics', label: 'Topics', icon: Workflow }] : []),
     ...(user.roles.includes('admin') ? [{ path: '/acl', label: 'Access control', icon: ShieldCheck }] : []),
     ...(user.roles.includes('admin') ? [{ path: '/tables', label: 'Tables and fields', icon: Table2 }] : []),
+    ...(canImport(user) ? [{ path: '/import', label: 'Import data', icon: Upload }] : []),
   ]
   if (admin.length) groups.push({ name: 'Administration', items: admin })
   return groups

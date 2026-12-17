@@ -265,6 +265,48 @@ Migrations `0008_acl_rules_sla_definitions_list_layouts` (new tables; the SLA po
 
 Migration `0010_subtasks_and_table_fields` adds both, the subtask access rules and an empty `custom` value on every table. Back up before applying it to the pilot.
 
+## Exporting data
+
+Every list has **Export** (CSV, XML or JSON): incidents, requests, subtasks, users, groups, categories, the catalog, knowledge and SLA definitions. The API is `GET /api/export/<table>?format=csv|xml|json`, with the list's own filters for tickets and subtasks (`status`, `priority`, `q`, `group`, `assignee`, `from`, `to`…).
+
+- **What's in it:** what the person may see, nothing more. Tickets and subtasks use their list's filters and the access rules' read conditions (`listWhere` in each service). Requesters export only their own tickets. Only admins export people, and passwords or sign-in details never leave. Group members are left out for anyone who can't read users. Knowledge readers get published articles only.
+- **Columns:** the built-in fields, then every active added field. References are readable: people by email, groups and categories by name, a subtask's parent by number. `sys_id` holds the row's id, so a file can come back in as updates once import exists.
+- **Formats** (`src/data-transfer/formats.ts`):
+  - CSV is UTF-8 with a byte-order mark (so Excel reads it correctly), with labels as headers. A cell starting with `=`, `+`, `-`, `@` or tab gets a leading `'`, so spreadsheets don't run it as a formula.
+  - XML has one `<row>` per record and one element per column key; lists are `<item>`s.
+  - JSON carries `columns` and `rows`.
+- **Size:** up to 10,000 rows per export. A bigger view is refused with a request to narrow the filter. Cloning (planned, see [design/instance-transfer.md](design/instance-transfer.md)) is for whole workspaces.
+
+## Importing data
+
+**Administration → Import data** (`/import`) brings a CSV or XML file into incidents, service requests, groups, categories or knowledge articles. People have their own import (`/users/import`), which hands out temporary passwords.
+
+1. **Choose the table and the file** (up to 2,000 rows, 5 MB). FlowDesk suggests a field for each column by its name or label. It also knows some other tools' names: `short_description` and `caller_id` for title and requester, for example.
+2. **Check the columns.** Any column can be set to another field or to Ignore.
+3. **Choose how rows find existing records:**
+   - by number, name or slug;
+   - by Sys ID (files exported from FlowDesk);
+   - or not at all, so every row is new.
+4. **See what each row would do:** create, update, no change or error, with the reason. Nothing is written yet.
+5. **Import.** If any row has an error, the import is refused unless you choose to skip those rows. Each import is listed under *Recent imports*, with its counts and its errors.
+
+**How rows are written.** Every row goes through the same service as the screens (`TicketsService`, `RoutingService`, `KbService`), so access rules, required fields, routing and SLAs apply as usual.
+- References are looked up readably: people by email, assignees must be staff, groups, categories and catalog items by name.
+- Priorities may be `P2`, `2` or `2 - High`.
+- Imported tickets send no emails unless *Email people* is ticked. They're written with `quiet: true`, which skips the outbox.
+- Each row is its own write, so a row that fails while importing doesn't undo the rows before it. The preview catches nearly every failure first.
+- A file that names the same record twice is an error on the second row.
+
+**What isn't imported yet:**
+- ticket status and dates (imported tickets start as new tickets do);
+- the title and description of existing tickets (FlowDesk never edits them);
+- group members;
+- subtasks, comments and attachments.
+
+**XML.** `src/data-transfer/parse.ts` reads files shaped as rows: a root element, one element per row, one element per field, and `<item>`s for lists. It's a small strict reader with no dependencies. DOCTYPE and entity declarations are refused, so XML entity attacks (XXE, entity bombs) can't happen, and nesting is capped. FlowDesk's own XML exports import back unchanged, so exporting, editing and importing again is a round trip.
+
+The API is `POST /api/import/<table>` with `{ format, content, filename?, mapping?, match: 'key' | 'sys_id' | 'none', dryRun = true, skipErrors, notify }`, and `GET /api/imports` for the history (staff only). Migration `0017_data_imports` adds the history table.
+
 ## Plans and rate limits
 
 Every workspace has a usage **plan** (`organisations.plan`: free, standard, business or enterprise; migration `0016_plans` puts existing workspaces on standard) and optional **overrides** for a custom deal (`organisations.rate_limits`, such as `{"aiMessagesPerDay": 5000}`). The limits for each plan are in `src/rate-limits/plans.ts`, the only place that knows plans. A subscription only has to set those two columns, then call `PlanLimitsService.forget(orgId)` (or wait up to a minute for the cache).

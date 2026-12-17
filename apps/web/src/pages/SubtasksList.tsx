@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { api, can, type Page, type SubtaskListItem, type User } from '../api'
 import { ListTable } from '../ListTable'
 import { RecordHeader } from '../Record'
+import { ExportButton } from '../ExportButton'
 import { useFields } from '../fields'
 import { subtaskColumns } from '../subtasks'
 
@@ -57,6 +58,7 @@ export default function SubtasksList({ me }: { me: User }) {
             ? `${data.total} ${data.total === 1 ? 'subtask' : 'subtasks'} in this view. Add one from an incident or request: its parent can’t be resolved until it’s done.`
             : undefined
         }
+        actions={<ExportButton table="subtasks" query={new URLSearchParams({ state: 'open', ...Object.fromEntries(params) })} />}
         related={[
           ...(can(me, 'incidents', 'read') ? [{ to: '/incidents', label: 'Incidents' }] : []),
           ...(can(me, 'requests', 'read') ? [{ to: '/requests', label: 'Service requests' }] : []),

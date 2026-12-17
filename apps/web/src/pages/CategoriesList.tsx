@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { api, can, type Category, type Group, type User } from '../api'
 import { ListTable, type Column } from '../ListTable'
 import { RecordHeader } from '../Record'
+import { ExportButton } from '../ExportButton'
 import { customColumns, useFields } from '../fields'
 
 /** Categories and where each sends new tickets: a list only; each row opens its form. */
@@ -49,11 +50,14 @@ export default function CategoriesList({ me }: { me: User }) {
         title="Categories and routing"
         meta="New tickets go to the group set for their category; a request goes to its catalog item's group."
         actions={
-          can(me, 'categories', 'create') && (
+          <>
+            <ExportButton table="categories" />
+            {can(me, 'categories', 'create') && (
             <Link className="button" to="/categories/new">
               New category
             </Link>
-          )
+            )}
+          </>
         }
         related={[
           ...(can(me, 'groups', 'read') ? [{ to: '/groups', label: 'Groups' }] : []),

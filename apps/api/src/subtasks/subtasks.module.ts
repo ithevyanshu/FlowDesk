@@ -9,5 +9,6 @@ import { SubtasksService } from './subtasks.service.js';
   imports: [TicketsModule, RoutingModule],
   controllers: [SubtasksController],
   providers: [SubtasksService, SubtaskPolicy],
+  exports: [SubtasksService],
 })
 export class SubtasksModule {}

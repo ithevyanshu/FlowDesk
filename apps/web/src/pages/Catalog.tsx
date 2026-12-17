@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ListTable, type Column } from '../ListTable'
 import { RecordHeader } from '../Record'
+import { ExportButton } from '../ExportButton'
 import { customColumns, readCustom, useFields } from '../fields'
 import { CustomInputs } from '../FieldInputs'
 import {
@@ -231,9 +232,12 @@ export default function Catalog({ me }: { me: User }) {
           title="Service catalog"
           meta="What people can request from the portal, who fulfils it and who approves it."
           actions={
-            <Link className="button" to="/catalog/new">
-              New item
-            </Link>
+            <>
+              <ExportButton table="catalog" />
+              <Link className="button" to="/catalog/new">
+                New item
+              </Link>
+            </>
           }
           related={[
             { to: '/requests', label: 'Service requests' },

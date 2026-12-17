@@ -470,6 +470,10 @@ export const isStaff = (user: User) => user.roles.some((r) => r === 'agent' || r
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 export const formatDate = (iso: string) => dateTime.format(new Date(iso))
 
+/** Staff who may add to or change a table that imports from files (/import). */
+export const canImport = (user: User) =>
+  isStaff(user) && (['incidents', 'requests', 'groups', 'categories', 'knowledge'] as const).some((t) => can(user, t, 'create') || can(user, t, 'write'))
+
 export const isStaffRoles = (roles: Role[]) => roles.some((r) => r === 'agent' || r === 'manager' || r === 'admin')
 
 export type KbStatus = 'draft' | 'published' | 'archived'

@@ -4,6 +4,7 @@ import { api, can, formatDate, isStaff, SLA_LABEL, STATUS_LABEL, TYPE_LABEL, typ
 import { ListTable, type Column } from '../ListTable'
 import { RecordHeader, type RelatedLink } from '../Record'
 import { customColumns, useFields, type TableInfo } from '../fields'
+import { ExportButton } from '../ExportButton'
 
 const OPEN = 'new,pending_approval,assigned,in_progress,on_hold'
 /** Staff queues: which slice of the desk to look at. */
@@ -26,6 +27,14 @@ const LISTS = {
   incident: { staff: 'Incidents', mine: 'My incidents', newLabel: 'Report an incident', newTo: '/incidents/new' },
   service_request: { staff: 'Service requests', mine: 'My requests', newLabel: 'Request something', newTo: '/requests/new' },
 } as const
+
+/** The list's filters as the export takes them: the same default view, without the type. */
+function exportQuery(params: URLSearchParams) {
+  const query = new URLSearchParams(params)
+  if (!query.has('status')) query.set('status', OPEN)
+  query.delete('type')
+  return query
+}
 
 /**
  * A ticket list. `type` fixes it to incidents (/incidents) or requests (/requests);
@@ -69,13 +78,18 @@ export default function TicketList({ user, type }: { user: User; type?: TicketTy
       <RecordHeader
         title={type ? (isStaff(user) ? LISTS[type].staff : LISTS[type].mine) : isStaff(user) ? 'All tickets' : 'My tickets'}
         meta={data ? `${data.total} ${data.total === 1 ? 'ticket' : 'tickets'} in this view` : undefined}
-        actions={(type ? [type] : (['incident', 'service_request'] as const))
-          .filter((t) => can(user, t === 'incident' ? 'incidents' : 'requests', 'create'))
-          .map((t, i, all) => (
-            <Link key={t} className={all.length > 1 && i === 0 ? 'button secondary' : 'button'} to={LISTS[t].newTo}>
-              {LISTS[t].newLabel}
-            </Link>
-          ))}
+        actions={
+          <>
+            {type && <ExportButton table={type === 'incident' ? 'incidents' : 'requests'} query={exportQuery(params)} />}
+            {(type ? [type] : (['incident', 'service_request'] as const))
+              .filter((t) => can(user, t === 'incident' ? 'incidents' : 'requests', 'create'))
+              .map((t, i, all) => (
+                <Link key={t} className={all.length > 1 && i === 0 ? 'button secondary' : 'button'} to={LISTS[t].newTo}>
+                  {LISTS[t].newLabel}
+                </Link>
+              ))}
+          </>
+        }
         related={related(user, type)}
       />
       {params.get('group') && params.get('group') !== 'mine' && (

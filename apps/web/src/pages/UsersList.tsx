@@ -4,6 +4,7 @@ import { api, AVAILABILITY_LABEL, can, ROLE_LABEL, ROLES, type Group, type Role,
 import { ListTable, type Column } from '../ListTable'
 import { Avatar } from '../TopBar'
 import { RecordHeader } from '../Record'
+import { ExportButton } from '../ExportButton'
 import { customColumns, useFields } from '../fields'
 
 export type Person = User & { active: boolean; custom?: Record<string, unknown> }
@@ -81,7 +82,9 @@ export default function UsersList({ me }: { me: User }) {
         title="Users"
         meta={people ? `${shown.length} of ${people.length}` : undefined}
         actions={
-          can(me, 'users', 'create') && (
+          <>
+            {me.roles.includes('admin') && <ExportButton table="users" />}
+            {can(me, 'users', 'create') && (
             <>
               <Link className="button secondary" to="/users/import">
                 Import from a file
@@ -90,7 +93,8 @@ export default function UsersList({ me }: { me: User }) {
                 New user
               </Link>
             </>
-          )
+            )}
+          </>
         }
         related={[
           ...(can(me, 'groups', 'read') ? [{ to: '/groups', label: 'Groups' }] : []),

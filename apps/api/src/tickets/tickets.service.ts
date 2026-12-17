@@ -1,7 +1,27 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { AuthorizationService } from '@nestjs/authorization';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNull,
+  lt,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../database/db.js';
 import {
@@ -29,29 +49,59 @@ import { FieldsService } from '../fields/fields.service.js';
 import { OPEN_SUBTASK } from '../subtasks/subtask-workflow.js';
 import { nextNumber } from '../tenancy/numbers.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
-import { TICKET_FIELDS, tableFor, TicketPolicy, type TicketField } from './ticket.policy.js';
-import type { CreateTicketDto, ListTicketsQuery, TransitionDto, UpdateTicketDto } from './tickets.schemas.js';
-import { availableTransitions, checkTransition, EDITABLE, TRANSITIONS } from './workflow.js';
+import {
+  TICKET_FIELDS,
+  tableFor,
+  TicketPolicy,
+  type TicketField,
+} from './ticket.policy.js';
+import type {
+  CreateTicketDto,
+  ListTicketsQuery,
+  TransitionDto,
+  UpdateTicketDto,
+} from './tickets.schemas.js';
+import {
+  availableTransitions,
+  checkTransition,
+  EDITABLE,
+  TRANSITIONS,
+} from './workflow.js';
 
 type TicketRow = typeof tickets.$inferSelect;
 type Changes = Record<string, { from: unknown; to: unknown }>;
 
-const PREFIX: Record<TicketType, string> = { incident: 'INC', service_request: 'REQ' };
-export const formatTicketNumber = (type: TicketType, n: number) => `${PREFIX[type]}${String(n).padStart(7, '0')}`;
+const PREFIX: Record<TicketType, string> = {
+  incident: 'INC',
+  service_request: 'REQ',
+};
+export const formatTicketNumber = (type: TicketType, n: number) =>
+  `${PREFIX[type]}${String(n).padStart(7, '0')}`;
 const TICKET_NUMBER = /^(INC|REQ)\d{7,}$/i;
 
 const requester = alias(users, 'requester');
 const assignee = alias(users, 'assignee');
 const createdBy = alias(users, 'created_by');
 
-const isBlank = (v: unknown) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
+const isBlank = (v: unknown) =>
+  v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
 
-const NOTE_LABEL = { reason: 'reason', resolution: 'resolution note', comment: 'comment' } as const;
+const NOTE_LABEL = {
+  reason: 'reason',
+  resolution: 'resolution note',
+  comment: 'comment',
+} as const;
 const checkRequires = (from: TicketRow['status'], to: TicketRow['status']) =>
   TRANSITIONS.find((r) => r.from === from && r.to === to)!.requires!;
 
 /** Escapes LIKE wildcards so a search for "100%" matches literally. */
-const likeContains = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+const likeContains = (text: string) =>
+  `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+/** How a write is made: `quiet` skips the emails (imports). */
+export interface WriteOptions {
+  quiet?: boolean;
+}
 
 @Injectable()
 export class TicketsService {
@@ -66,12 +116,29 @@ export class TicketsService {
     private readonly fields: FieldsService,
   ) {}
 
-  async create(user: User, input: CreateTicketDto) {
-    await this.authorizationService.authorize(TicketPolicy, 'create', user, input.type);
+  /** `quiet` (imports) writes the ticket without emailing anyone about it. */
+  async create(
+    user: User,
+    input: CreateTicketDto,
+    { quiet = false }: WriteOptions = {},
+  ) {
+    await this.authorizationService.authorize(
+      TicketPolicy,
+      'create',
+      user,
+      input.type,
+    );
     const requesterId = input.requesterId ?? user.id;
     if (requesterId !== user.id) {
-      await this.authorizationService.authorize(TicketPolicy, 'createOnBehalf', user, input.type);
-      const target = await this.db.query.users.findFirst({ where: and(eq(users.id, requesterId), inOrg(users.orgId)) });
+      await this.authorizationService.authorize(
+        TicketPolicy,
+        'createOnBehalf',
+        user,
+        input.type,
+      );
+      const target = await this.db.query.users.findFirst({
+        where: and(eq(users.id, requesterId), inOrg(users.orgId)),
+      });
       if (!target?.active) throw new BadRequestException('Requester not found');
     }
 
@@ -79,10 +146,19 @@ export class TicketsService {
     let chain: { id: string; name: string }[] = [];
     let autoApproved = false;
     if (input.catalogItemId) {
-      const item = await this.db.query.catalogItems.findFirst({ where: and(eq(catalogItems.id, input.catalogItemId), inOrg(catalogItems.orgId)) });
-      if (!item?.active) throw new BadRequestException('Catalog item not found');
-      const missing = item.formFields.filter((f) => f.required && isBlank(input.formData?.[f.key])).map((f) => f.label);
-      if (missing.length) throw new BadRequestException(`Required: ${missing.join(', ')}`);
+      const item = await this.db.query.catalogItems.findFirst({
+        where: and(
+          eq(catalogItems.id, input.catalogItemId),
+          inOrg(catalogItems.orgId),
+        ),
+      });
+      if (!item?.active)
+        throw new BadRequestException('Catalog item not found');
+      const missing = item.formFields
+        .filter((f) => f.required && isBlank(input.formData?.[f.key]))
+        .map((f) => f.label);
+      if (missing.length)
+        throw new BadRequestException(`Required: ${missing.join(', ')}`);
       categoryId ??= item.categoryId ?? undefined;
       // The catalog item's priority applies unless the caller chose one.
       priority ??= item.defaultPriority;
@@ -93,11 +169,19 @@ export class TicketsService {
       }
     }
     if (categoryId) {
-      const category = await this.db.query.categories.findFirst({ where: and(eq(categories.id, categoryId), inOrg(categories.orgId)) });
-      if (!category?.active) throw new BadRequestException('Category not found');
+      const category = await this.db.query.categories.findFirst({
+        where: and(eq(categories.id, categoryId), inOrg(categories.orgId)),
+      });
+      if (!category?.active)
+        throw new BadRequestException('Category not found');
     }
     const custom = this.fields.prepare(tableFor(input.type), {
-      values: { title: input.title, description: input.description, priority: priority ?? 'P3', category: categoryId ?? null },
+      values: {
+        title: input.title,
+        description: input.description,
+        priority: priority ?? 'P3',
+        category: categoryId ?? null,
+      },
       custom: input.custom,
       state: 'new',
       scope: 'create',
@@ -106,8 +190,17 @@ export class TicketsService {
     // Requests with an approval chain wait in Pending approval. Everything else is
     // routed now (New -> Assigned by the system); unrouted tickets wait for triage.
     const waiting = chain.length > 0;
-    const groupId = waiting ? null : await this.routingService.routeFor({ categoryId, catalogItemId: input.catalogItemId });
-    const group = groupId ? await this.db.query.groups.findFirst({ where: and(eq(groups.id, groupId), inOrg(groups.orgId)) }) : undefined;
+    const groupId = waiting
+      ? null
+      : await this.routingService.routeFor({
+          categoryId,
+          catalogItemId: input.catalogItemId,
+        });
+    const group = groupId
+      ? await this.db.query.groups.findFirst({
+          where: and(eq(groups.id, groupId), inOrg(groups.orgId)),
+        })
+      : undefined;
 
     const now = new Date();
     const id = await this.db.transaction(async (tx) => {
@@ -130,13 +223,24 @@ export class TicketsService {
           // The same instant the SLA clocks start from, so targets count from when the ticket was raised.
           createdAt: now,
           ...(waiting && { status: 'pending_approval' as const }),
-          ...(group && { assignedGroupId: group.id, status: 'assigned' as const }),
+          ...(group && {
+            assignedGroupId: group.id,
+            status: 'assigned' as const,
+          }),
         })
         .returning({ id: tickets.id });
       await this.audit(tx, ticket.id, user.id, 'created');
       if (waiting) {
         // A snapshot of the chain: later catalog edits don't change requests in flight.
-        await tx.insert(approvals).values(chain.map((a, i) => ({ ticketId: ticket.id, approverId: a.id, step: i + 1 })));
+        await tx
+          .insert(approvals)
+          .values(
+            chain.map((a, i) => ({
+              ticketId: ticket.id,
+              approverId: a.id,
+              step: i + 1,
+            })),
+          );
         await this.audit(tx, ticket.id, null, 'approval_requested', {
           status: { from: 'new', to: 'pending_approval' },
           approvers: { from: null, to: chain.map((a) => a.name) },
@@ -144,47 +248,112 @@ export class TicketsService {
       }
       if (autoApproved) await this.audit(tx, ticket.id, null, 'auto_approved');
       // SLA clocks run from the moment the ticket is to be worked; requests awaiting approval start when approved.
-      if (!waiting) await this.slaService.start(tx, { id: ticket.id, priority: priority ?? 'P3', type: input.type }, now);
+      if (!waiting)
+        await this.slaService.start(
+          tx,
+          { id: ticket.id, priority: priority ?? 'P3', type: input.type },
+          now,
+        );
       if (group) {
         await this.audit(tx, ticket.id, null, 'routed', {
           group: { from: null, to: group.name },
           status: { from: 'new', to: 'assigned' },
         });
       }
-      await this.notifications.notify(
-        tx,
-        { type: 'created', ticketId: ticket.id },
-        ...(waiting ? [{ type: 'approval_needed' as const, ticketId: ticket.id, approverId: chain[0].id }] : []),
-        ...(group ? [{ type: 'assigned' as const, ticketId: ticket.id, actorId: null, groupId: group.id, assigneeId: null }] : []),
-      );
+      if (!quiet)
+        await this.notifications.notify(
+          tx,
+          { type: 'created', ticketId: ticket.id },
+          ...(waiting
+            ? [
+                {
+                  type: 'approval_needed' as const,
+                  ticketId: ticket.id,
+                  approverId: chain[0].id,
+                },
+              ]
+            : []),
+          ...(group
+            ? [
+                {
+                  type: 'assigned' as const,
+                  ticketId: ticket.id,
+                  actorId: null,
+                  groupId: group.id,
+                  assigneeId: null,
+                },
+              ]
+            : []),
+        );
       return ticket.id;
     });
     return this.findOne(user, id);
   }
 
   async findAll(user: User, query: ListTicketsQuery) {
+    const where = await this.listWhere(user, query);
+    return this.page(where, query);
+  }
+
+  /**
+   * The tickets a list shows, as a filter on `tickets`: the list's filters and the access rules'
+   * read conditions. Exports use it too, so they hold exactly what the list shows.
+   */
+  async listWhere(
+    user: User,
+    query: Omit<ListTicketsQuery, 'page' | 'pageSize'>,
+  ) {
     const filters: SQL[] = [inOrg(tickets.orgId)];
     // The access rules' read conditions, expressed in SQL: incidents and requests are separate tables.
-    if (query.type && !this.access.can(user, tableFor(query.type), 'read')) throw new ForbiddenException();
+    if (query.type && !this.access.can(user, tableFor(query.type), 'read'))
+      throw new ForbiddenException();
     const readable = await this.access.ticketReadFilter(user, query.type);
     filters.push(readable ?? sql`false`);
-    if (query.status?.length) filters.push(inArray(tickets.status, query.status));
-    if (query.priority?.length) filters.push(inArray(tickets.priority, query.priority));
+    if (query.status?.length)
+      filters.push(inArray(tickets.status, query.status));
+    if (query.priority?.length)
+      filters.push(inArray(tickets.priority, query.priority));
     if (query.from) filters.push(gte(tickets.createdAt, query.from));
     if (query.to) filters.push(lt(tickets.createdAt, query.to));
-    if (query.sla) filters.push(inArray(tickets.status, [...ACTIVE_STATUSES]), slaFlagged(this.db, query.sla));
-    if (query.requester) filters.push(eq(tickets.requesterId, query.requester === 'me' ? user.id : query.requester));
+    if (query.sla)
+      filters.push(
+        inArray(tickets.status, [...ACTIVE_STATUSES]),
+        slaFlagged(this.db, query.sla),
+      );
+    if (query.requester)
+      filters.push(
+        eq(
+          tickets.requesterId,
+          query.requester === 'me' ? user.id : query.requester,
+        ),
+      );
     if (query.assignee === 'none') filters.push(isNull(tickets.assigneeId));
-    else if (query.assignee) filters.push(eq(tickets.assigneeId, query.assignee === 'me' ? user.id : query.assignee));
+    else if (query.assignee)
+      filters.push(
+        eq(
+          tickets.assigneeId,
+          query.assignee === 'me' ? user.id : query.assignee,
+        ),
+      );
     if (query.group === 'mine') {
       const mine = await this.routingService.groupIdsOf(user.id);
-      filters.push(mine.length ? inArray(tickets.assignedGroupId, mine) : sql`false`);
+      filters.push(
+        mine.length ? inArray(tickets.assignedGroupId, mine) : sql`false`,
+      );
     } else if (query.group) {
       filters.push(eq(tickets.assignedGroupId, query.group));
     }
-    if (query.q) filters.push(or(ilike(tickets.number, likeContains(query.q)), ilike(tickets.title, likeContains(query.q)))!);
-    const where = and(...filters);
+    if (query.q)
+      filters.push(
+        or(
+          ilike(tickets.number, likeContains(query.q)),
+          ilike(tickets.title, likeContains(query.q)),
+        )!,
+      );
+    return and(...filters)!;
+  }
 
+  private async page(where: SQL, query: ListTicketsQuery) {
     const [items, [{ total }]] = await Promise.all([
       this.db
         .select({
@@ -211,7 +380,13 @@ export class TicketsService {
         })
         .from(tickets)
         .innerJoin(requester, eq(requester.id, tickets.requesterId))
-        .leftJoin(ticketSlas, and(eq(ticketSlas.ticketId, tickets.id), eq(ticketSlas.kind, 'resolution')))
+        .leftJoin(
+          ticketSlas,
+          and(
+            eq(ticketSlas.ticketId, tickets.id),
+            eq(ticketSlas.kind, 'resolution'),
+          ),
+        )
         .leftJoin(assignee, eq(assignee.id, tickets.assigneeId))
         .leftJoin(groups, eq(groups.id, tickets.assignedGroupId))
         .leftJoin(categories, eq(categories.id, tickets.categoryId))
@@ -226,7 +401,9 @@ export class TicketsService {
       items: items.map(({ resolutionSla: s, ...item }) => ({
         ...item,
         // The list shows the resolution clock: when it's due and how it stands.
-        sla: s?.dueAt ? { dueAt: s.dueAt, state: slaState({ ...s, dueAt: s.dueAt }, now) } : null,
+        sla: s?.dueAt
+          ? { dueAt: s.dueAt, state: slaState({ ...s, dueAt: s.dueAt }, now) }
+          : null,
       })),
       total,
       page: query.page,
@@ -239,12 +416,20 @@ export class TicketsService {
     const [row] = await this.db
       .select({
         ticket: tickets,
-        requester: { id: requester.id, name: requester.name, email: requester.email },
+        requester: {
+          id: requester.id,
+          name: requester.name,
+          email: requester.email,
+        },
         createdBy: { id: createdBy.id, name: createdBy.name },
         assignee: { id: assignee.id, name: assignee.name },
         group: { id: groups.id, name: groups.name },
         category: { id: categories.id, name: categories.name },
-        catalogItem: { id: catalogItems.id, name: catalogItems.name, formFields: catalogItems.formFields },
+        catalogItem: {
+          id: catalogItems.id,
+          name: catalogItems.name,
+          formFields: catalogItems.formFields,
+        },
       })
       .from(tickets)
       .innerJoin(requester, eq(requester.id, tickets.requesterId))
@@ -256,33 +441,93 @@ export class TicketsService {
       .where(
         and(
           inOrg(tickets.orgId),
-          TICKET_NUMBER.test(idOrNumber) ? eq(tickets.number, idOrNumber.toUpperCase()) : eq(tickets.id, idOrNumber),
+          TICKET_NUMBER.test(idOrNumber)
+            ? eq(tickets.number, idOrNumber.toUpperCase())
+            : eq(tickets.id, idOrNumber),
         ),
       );
     const approverIds = row
-      ? (await this.db.select({ id: approvals.approverId }).from(approvals).where(eq(approvals.ticketId, row.ticket.id))).map((a) => a.id)
+      ? (
+          await this.db
+            .select({ id: approvals.approverId })
+            .from(approvals)
+            .where(eq(approvals.ticketId, row.ticket.id))
+        ).map((a) => a.id)
       : [];
-    if (!row || !(await this.authorizationService.can(TicketPolicy, 'view', user, { ...row.ticket, approverIds }))) {
+    if (
+      !row ||
+      !(await this.authorizationService.can(TicketPolicy, 'view', user, {
+        ...row.ticket,
+        approverIds,
+      }))
+    ) {
       throw new NotFoundException('Ticket not found');
     }
     const { ticket, ...related } = row;
     const facts = { ...ticket, approverIds };
     const editable = Object.fromEntries(
-      await Promise.all(TICKET_FIELDS.map(async (f) => [f, await this.authorizationService.can(TicketPolicy, 'updateField', user, facts, f)] as const)),
+      await Promise.all(
+        TICKET_FIELDS.map(
+          async (f) =>
+            [
+              f,
+              await this.authorizationService.can(
+                TicketPolicy,
+                'updateField',
+                user,
+                facts,
+                f,
+              ),
+            ] as const,
+        ),
+      ),
     ) as Record<TicketField, boolean>;
-    const { requesterId: _r, createdById: _c, assigneeId: _a, assignedGroupId: _g, categoryId: _cat, catalogItemId: _ci, ...fields } = ticket;
-    const canCustom = await this.authorizationService.can(TicketPolicy, 'updateCustom', user, facts);
+    const {
+      requesterId: _r,
+      createdById: _c,
+      assigneeId: _a,
+      assignedGroupId: _g,
+      categoryId: _cat,
+      catalogItemId: _ci,
+      ...fields
+    } = ticket;
+    const canCustom = await this.authorizationService.can(
+      TicketPolicy,
+      'updateCustom',
+      user,
+      facts,
+    );
     return {
       ...fields,
       ...related,
-      allowedTransitions: (await this.authorizationService.can(TicketPolicy, 'transition', user, facts)) ? availableTransitions(user, ticket) : [],
+      allowedTransitions: (await this.authorizationService.can(
+        TicketPolicy,
+        'transition',
+        user,
+        facts,
+      ))
+        ? availableTransitions(user, ticket)
+        : [],
       canEdit: Object.values(editable).some(Boolean) || canCustom,
       editable: { ...editable, custom: canCustom },
       // Resolving waits for these: numbers only, so they say nothing to people who can't see subtasks.
       openSubtasks: await this.openSubtasks(ticket.id),
-      canAddSubtask: EDITABLE.includes(ticket.status) && this.access.can(user, 'subtasks', 'create') && (await this.access.canTicket(user, 'write', facts)),
-      canComment: await this.authorizationService.can(TicketPolicy, 'comment', user, facts),
-      canAddWorkNote: await this.authorizationService.can(TicketPolicy, 'addWorkNote', user, facts),
+      canAddSubtask:
+        EDITABLE.includes(ticket.status) &&
+        this.access.can(user, 'subtasks', 'create') &&
+        (await this.access.canTicket(user, 'write', facts)),
+      canComment: await this.authorizationService.can(
+        TicketPolicy,
+        'comment',
+        user,
+        facts,
+      ),
+      canAddWorkNote: await this.authorizationService.can(
+        TicketPolicy,
+        'addWorkNote',
+        user,
+        facts,
+      ),
       slas: await this.slaService.forTicket(ticket.id),
     };
   }
@@ -291,19 +536,38 @@ export class TicketsService {
   async transition(user: User, ref: string, { to, note }: TransitionDto) {
     const before = await this.findOne(user, ref);
     const ticket = await this.row(before.id);
-    await this.authorizationService.authorize(TicketPolicy, 'transition', user, ticket);
+    await this.authorizationService.authorize(
+      TicketPolicy,
+      'transition',
+      user,
+      ticket,
+    );
     const check = checkTransition(user, ticket, to, note);
     if (!check.ok) {
-      if (check.reason === 'forbidden') throw new ForbiddenException('You cannot make this change');
-      if (check.reason === 'note_required') throw new BadRequestException(`A ${NOTE_LABEL[checkRequires(ticket.status, to)]} is required`);
-      throw new BadRequestException(`A ticket cannot move from ${ticket.status} to ${to}`);
+      if (check.reason === 'forbidden')
+        throw new ForbiddenException('You cannot make this change');
+      if (check.reason === 'note_required')
+        throw new BadRequestException(
+          `A ${NOTE_LABEL[checkRequires(ticket.status, to)]} is required`,
+        );
+      throw new BadRequestException(
+        `A ticket cannot move from ${ticket.status} to ${to}`,
+      );
     }
     if (to === 'resolved') {
       const open = await this.openSubtasks(ticket.id);
-      if (open.length) throw new ConflictException(`Finish or cancel its subtasks first: ${open.join(', ')}`);
+      if (open.length)
+        throw new ConflictException(
+          `Finish or cancel its subtasks first: ${open.join(', ')}`,
+        );
     }
     // The new status's field rules apply on the way in, e.g. a field that must be filled to resolve.
-    this.fields.prepare(tableFor(ticket.type), { values: this.values(ticket), before: ticket.custom, state: to, scope: 'update' });
+    this.fields.prepare(tableFor(ticket.type), {
+      values: this.values(ticket),
+      before: ticket.custom,
+      state: to,
+      scope: 'update',
+    });
     const now = new Date();
     // Only transitions that ask for a note keep one.
     const text = (check.rule.requires && note?.trim()) || null;
@@ -312,14 +576,19 @@ export class TicketsService {
       if (ticket.status === 'assigned') {
         set.firstRespondedAt = ticket.firstRespondedAt ?? now;
         // The agent takes it, if they belong to its group.
-        const inGroup = !ticket.assignedGroupId || (await this.routingService.isMember(ticket.assignedGroupId, user.id));
-        if (!ticket.assigneeId && isStaff(user) && inGroup) set.assigneeId = user.id;
+        const inGroup =
+          !ticket.assignedGroupId ||
+          (await this.routingService.isMember(ticket.assignedGroupId, user.id));
+        if (!ticket.assigneeId && isStaff(user) && inGroup)
+          set.assigneeId = user.id;
       }
       if (ticket.status === 'on_hold') set.onHoldReason = null;
-      if (ticket.status === 'resolved') Object.assign(set, { resolvedAt: null, resolutionNote: null });
+      if (ticket.status === 'resolved')
+        Object.assign(set, { resolvedAt: null, resolutionNote: null });
     }
     if (to === 'on_hold') set.onHoldReason = text;
-    if (to === 'resolved') Object.assign(set, { resolutionNote: text, resolvedAt: now });
+    if (to === 'resolved')
+      Object.assign(set, { resolutionNote: text, resolvedAt: now });
     if (to === 'closed') set.closedAt = now;
 
     await this.db.transaction(async (tx) => {
@@ -327,46 +596,104 @@ export class TicketsService {
       const updated = await tx
         .update(tickets)
         .set(set)
-        .where(and(eq(tickets.id, ticket.id), eq(tickets.status, ticket.status)))
+        .where(
+          and(eq(tickets.id, ticket.id), eq(tickets.status, ticket.status)),
+        )
         .returning({ id: tickets.id });
-      if (!updated.length) throw new ConflictException('The ticket changed meanwhile; reload and try again');
+      if (!updated.length)
+        throw new ConflictException(
+          'The ticket changed meanwhile; reload and try again',
+        );
       if (check.rule.requires === 'comment') {
         const [comment] = await tx
           .insert(ticketComments)
           .values({ ticketId: ticket.id, authorId: user.id, body: text! })
           .returning({ id: ticketComments.id });
-        await this.notifications.notify(tx, { type: 'reply', ticketId: ticket.id, actorId: user.id, commentId: comment.id });
+        await this.notifications.notify(tx, {
+          type: 'reply',
+          ticketId: ticket.id,
+          actorId: user.id,
+          commentId: comment.id,
+        });
       }
       if (to === 'resolved' || to === 'closed') {
-        await this.notifications.notify(tx, { type: 'status', ticketId: ticket.id, actorId: user.id, to, note: to === 'resolved' ? text : null });
+        await this.notifications.notify(tx, {
+          type: 'status',
+          ticketId: ticket.id,
+          actorId: user.id,
+          to,
+          note: to === 'resolved' ? text : null,
+        });
       }
       if (set.assigneeId) {
-        await this.audit(tx, ticket.id, user.id, 'updated', { assignee: { from: null, to: user.name } });
+        await this.audit(tx, ticket.id, user.id, 'updated', {
+          assignee: { from: null, to: user.name },
+        });
       }
       await this.moveClocks(tx, ticket, to, set, now);
       await this.audit(tx, ticket.id, user.id, 'status_changed', {
         status: { from: ticket.status, to },
-        ...(text && check.rule.requires && { [check.rule.requires]: { from: null, to: text } }),
+        ...(text &&
+          check.rule.requires && {
+            [check.rule.requires]: { from: null, to: text },
+          }),
       });
     });
     return this.findOne(user, ticket.id);
   }
 
   /** Staff edit priority, category and assignment. Assigning a New ticket moves it to Assigned. */
-  async update(user: User, ref: string, input: UpdateTicketDto) {
+  async update(
+    user: User,
+    ref: string,
+    input: UpdateTicketDto,
+    { quiet = false }: WriteOptions = {},
+  ) {
     const before = await this.findOne(user, ref);
     const ticket = await this.row(before.id);
     // Each field the request changes needs its own say-so: priority, category, group, assignee.
     const asked: [TicketField, boolean][] = [
       ['priority', !!input.priority && input.priority !== ticket.priority],
-      ['category', !!input.categoryId && input.categoryId !== ticket.categoryId],
-      ['group', !!input.assignedGroupId && input.assignedGroupId !== ticket.assignedGroupId],
-      ['assignee', input.assigneeId !== undefined && input.assigneeId !== ticket.assigneeId],
+      [
+        'category',
+        !!input.categoryId && input.categoryId !== ticket.categoryId,
+      ],
+      [
+        'group',
+        !!input.assignedGroupId &&
+          input.assignedGroupId !== ticket.assignedGroupId,
+      ],
+      [
+        'assignee',
+        input.assigneeId !== undefined &&
+          input.assigneeId !== ticket.assigneeId,
+      ],
     ];
-    const changing = asked.filter(([, changed]) => changed).map(([field]) => field);
-    if (input.custom) await this.authorizationService.authorize(TicketPolicy, 'updateCustom', user, ticket);
-    else if (!changing.length) await this.authorizationService.authorize(TicketPolicy, 'update', user, ticket);
-    for (const field of changing) await this.authorizationService.authorize(TicketPolicy, 'updateField', user, ticket, field);
+    const changing = asked
+      .filter(([, changed]) => changed)
+      .map(([field]) => field);
+    if (input.custom)
+      await this.authorizationService.authorize(
+        TicketPolicy,
+        'updateCustom',
+        user,
+        ticket,
+      );
+    else if (!changing.length)
+      await this.authorizationService.authorize(
+        TicketPolicy,
+        'update',
+        user,
+        ticket,
+      );
+    for (const field of changing)
+      await this.authorizationService.authorize(
+        TicketPolicy,
+        'updateField',
+        user,
+        ticket,
+        field,
+      );
 
     const set: Partial<TicketRow> = {};
     const changes: Changes = {};
@@ -375,22 +702,47 @@ export class TicketsService {
       changes.priority = { from: ticket.priority, to: input.priority };
     }
     if (input.categoryId && input.categoryId !== ticket.categoryId) {
-      const category = await this.db.query.categories.findFirst({ where: and(eq(categories.id, input.categoryId), inOrg(categories.orgId)) });
-      if (!category?.active) throw new BadRequestException('Category not found');
+      const category = await this.db.query.categories.findFirst({
+        where: and(
+          eq(categories.id, input.categoryId),
+          inOrg(categories.orgId),
+        ),
+      });
+      if (!category?.active)
+        throw new BadRequestException('Category not found');
       set.categoryId = category.id;
-      changes.category = { from: before.category?.name ?? null, to: category.name };
+      changes.category = {
+        from: before.category?.name ?? null,
+        to: category.name,
+      };
     }
     let groupName = before.group?.name ?? null;
-    if (input.assignedGroupId && input.assignedGroupId !== ticket.assignedGroupId) {
-      const group = await this.db.query.groups.findFirst({ where: and(eq(groups.id, input.assignedGroupId), inOrg(groups.orgId)) });
+    if (
+      input.assignedGroupId &&
+      input.assignedGroupId !== ticket.assignedGroupId
+    ) {
+      const group = await this.db.query.groups.findFirst({
+        where: and(eq(groups.id, input.assignedGroupId), inOrg(groups.orgId)),
+      });
       if (!group) throw new BadRequestException('Group not found');
       set.assignedGroupId = group.id;
       changes.group = { from: groupName, to: group.name };
       groupName = group.name;
-    } else if (!input.assignedGroupId && set.categoryId && ticket.status === 'new' && !ticket.assignedGroupId) {
+    } else if (
+      !input.assignedGroupId &&
+      set.categoryId &&
+      ticket.status === 'new' &&
+      !ticket.assignedGroupId
+    ) {
       // Triage: giving a New ticket a category routes it the way a new ticket would be.
-      const routed = await this.routingService.routeFor({ categoryId: set.categoryId });
-      const group = routed ? await this.db.query.groups.findFirst({ where: and(eq(groups.id, routed), inOrg(groups.orgId)) }) : undefined;
+      const routed = await this.routingService.routeFor({
+        categoryId: set.categoryId,
+      });
+      const group = routed
+        ? await this.db.query.groups.findFirst({
+            where: and(eq(groups.id, routed), inOrg(groups.orgId)),
+          })
+        : undefined;
       if (group) {
         set.assignedGroupId = group.id;
         changes.group = { from: null, to: group.name };
@@ -400,19 +752,37 @@ export class TicketsService {
 
     // An assignee must belong to the ticket's group.
     const groupId = set.assignedGroupId ?? ticket.assignedGroupId;
-    if (input.assigneeId !== undefined && input.assigneeId !== ticket.assigneeId) {
+    if (
+      input.assigneeId !== undefined &&
+      input.assigneeId !== ticket.assigneeId
+    ) {
       let name: string | null = null;
       if (input.assigneeId) {
-        const target = await this.db.query.users.findFirst({ where: and(eq(users.id, input.assigneeId), inOrg(users.orgId)) });
-        if (!target?.active || !isStaff(target)) throw new BadRequestException('Assignee must be an active agent');
-        if (groupId && !(await this.routingService.isMember(groupId, target.id))) {
-          throw new BadRequestException(`${target.name} is not a member of ${groupName}`);
+        const target = await this.db.query.users.findFirst({
+          where: and(eq(users.id, input.assigneeId), inOrg(users.orgId)),
+        });
+        if (!target?.active || !isStaff(target))
+          throw new BadRequestException('Assignee must be an active agent');
+        if (
+          groupId &&
+          !(await this.routingService.isMember(groupId, target.id))
+        ) {
+          throw new BadRequestException(
+            `${target.name} is not a member of ${groupName}`,
+          );
         }
         name = target.name;
       }
       set.assigneeId = input.assigneeId;
       changes.assignee = { from: before.assignee?.name ?? null, to: name };
-    } else if (set.assignedGroupId && ticket.assigneeId && !(await this.routingService.isMember(set.assignedGroupId, ticket.assigneeId))) {
+    } else if (
+      set.assignedGroupId &&
+      ticket.assigneeId &&
+      !(await this.routingService.isMember(
+        set.assignedGroupId,
+        ticket.assigneeId,
+      ))
+    ) {
       // Moving to a group the current assignee isn't in hands the ticket to that group's queue.
       set.assigneeId = null;
       changes.assignee = { from: before.assignee?.name ?? null, to: null };
@@ -422,28 +792,50 @@ export class TicketsService {
       values: this.values(after),
       custom: input.custom,
       before: ticket.custom,
-      state: after.status === 'new' && after.assignedGroupId ? 'assigned' : after.status,
+      state:
+        after.status === 'new' && after.assignedGroupId
+          ? 'assigned'
+          : after.status,
       scope: 'update',
     });
-    Object.assign(changes, this.fields.describeChanges(tableFor(ticket.type), ticket.custom, custom));
+    Object.assign(
+      changes,
+      this.fields.describeChanges(tableFor(ticket.type), ticket.custom, custom),
+    );
     if (input.custom) set.custom = custom;
     if (!Object.keys(changes).length) return before;
 
-    const assignedNow = ticket.status === 'new' && !!(set.assignedGroupId ?? set.assigneeId ?? ticket.assignedGroupId);
+    const assignedNow =
+      ticket.status === 'new' &&
+      !!(set.assignedGroupId ?? set.assigneeId ?? ticket.assignedGroupId);
     if (assignedNow) set.status = 'assigned';
 
     await this.db.transaction(async (tx) => {
       const updated = await tx
         .update(tickets)
         .set(set)
-        .where(and(eq(tickets.id, ticket.id), eq(tickets.status, ticket.status)))
+        .where(
+          and(eq(tickets.id, ticket.id), eq(tickets.status, ticket.status)),
+        )
         .returning({ id: tickets.id });
-      if (!updated.length) throw new ConflictException('The ticket changed meanwhile; reload and try again');
-      if (set.priority) await this.slaService.reprioritise(tx, { id: ticket.id, priority: set.priority, type: ticket.type }, new Date());
+      if (!updated.length)
+        throw new ConflictException(
+          'The ticket changed meanwhile; reload and try again',
+        );
+      if (set.priority)
+        await this.slaService.reprioritise(
+          tx,
+          { id: ticket.id, priority: set.priority, type: ticket.type },
+          new Date(),
+        );
       await this.audit(tx, ticket.id, user.id, 'updated', changes);
       // A new assignee hears of it; with nobody assigned, a new group's queue does.
-      const assigneeNow = set.assigneeId !== undefined ? set.assigneeId : ticket.assigneeId;
-      if ((changes.assignee && assigneeNow) || (changes.group && !assigneeNow)) {
+      const assigneeNow =
+        set.assigneeId !== undefined ? set.assigneeId : ticket.assigneeId;
+      if (
+        !quiet &&
+        ((changes.assignee && assigneeNow) || (changes.group && !assigneeNow))
+      ) {
         await this.notifications.notify(tx, {
           type: 'assigned',
           ticketId: ticket.id,
@@ -453,25 +845,39 @@ export class TicketsService {
         });
       }
       if (assignedNow) {
-        await this.audit(tx, ticket.id, user.id, 'status_changed', { status: { from: 'new', to: 'assigned' } });
+        await this.audit(tx, ticket.id, user.id, 'status_changed', {
+          status: { from: 'new', to: 'assigned' },
+        });
       }
     });
     return this.findOne(user, ticket.id);
   }
 
   /** SLA clocks follow the status: see docs/requirements.md. */
-  private async moveClocks(tx: Pick<Db, 'select' | 'insert' | 'update'>, ticket: TicketRow, to: TicketStatus, set: Partial<TicketRow>, now: Date) {
-    if (set.firstRespondedAt && !ticket.firstRespondedAt) await this.slaService.stopResponse(tx, ticket.id, now);
-    if (to === 'on_hold') await this.slaService.pauseResolution(tx, ticket.id, now);
+  private async moveClocks(
+    tx: Pick<Db, 'select' | 'insert' | 'update'>,
+    ticket: TicketRow,
+    to: TicketStatus,
+    set: Partial<TicketRow>,
+    now: Date,
+  ) {
+    if (set.firstRespondedAt && !ticket.firstRespondedAt)
+      await this.slaService.stopResponse(tx, ticket.id, now);
+    if (to === 'on_hold')
+      await this.slaService.pauseResolution(tx, ticket.id, now);
     if (to === 'resolved') {
       // Resolving answers the requester, and waits for them: the resolution clock pauses until they close or reopen.
       await this.slaService.stopResponse(tx, ticket.id, now);
       await this.slaService.pauseResolution(tx, ticket.id, now);
     }
-    if (to === 'in_progress' && (ticket.status === 'on_hold' || ticket.status === 'resolved')) {
+    if (
+      to === 'in_progress' &&
+      (ticket.status === 'on_hold' || ticket.status === 'resolved')
+    ) {
       await this.slaService.resumeResolution(tx, ticket.id, now);
     }
-    if (to === 'closed' || to === 'rejected') await this.slaService.stopAll(tx, ticket.id, now);
+    if (to === 'closed' || to === 'rejected')
+      await this.slaService.stopAll(tx, ticket.id, now);
   }
 
   /** Numbers of the ticket's subtasks that are still open. */
@@ -479,14 +885,36 @@ export class TicketsService {
     const rows = await this.db
       .select({ number: subtasks.number })
       .from(subtasks)
-      .where(and(eq(subtasks.parentId, ticketId), inArray(subtasks.status, [...OPEN_SUBTASK])))
+      .where(
+        and(
+          eq(subtasks.parentId, ticketId),
+          inArray(subtasks.status, [...OPEN_SUBTASK]),
+        ),
+      )
       .orderBy(asc(subtasks.number));
     return rows.map((r) => r.number);
   }
 
   /** Built-in field values by the names field rules use. */
-  private values(t: Pick<TicketRow, 'title' | 'description' | 'priority' | 'categoryId' | 'assignedGroupId' | 'assigneeId'>) {
-    return { title: t.title, description: t.description, priority: t.priority, category: t.categoryId, group: t.assignedGroupId, assignee: t.assigneeId };
+  private values(
+    t: Pick<
+      TicketRow,
+      | 'title'
+      | 'description'
+      | 'priority'
+      | 'categoryId'
+      | 'assignedGroupId'
+      | 'assigneeId'
+    >,
+  ) {
+    return {
+      title: t.title,
+      description: t.description,
+      priority: t.priority,
+      category: t.categoryId,
+      group: t.assignedGroupId,
+      assignee: t.assigneeId,
+    };
   }
 
   /** The ticket's audit trail, oldest first. */
@@ -502,19 +930,47 @@ export class TicketsService {
       })
       .from(auditLog)
       .leftJoin(users, eq(users.id, auditLog.actorId))
-      .where(and(inOrg(auditLog.orgId), eq(auditLog.entityType, 'ticket'), eq(auditLog.entityId, id)))
+      .where(
+        and(
+          inOrg(auditLog.orgId),
+          eq(auditLog.entityType, 'ticket'),
+          eq(auditLog.entityId, id),
+        ),
+      )
       .orderBy(asc(auditLog.createdAt), asc(auditLog.id));
   }
 
   /** The ticket row with its approval chain: what the access rules' conditions look at. */
   async row(id: string) {
-    const ticket = await this.db.query.tickets.findFirst({ where: and(eq(tickets.id, id), inOrg(tickets.orgId)) });
+    const ticket = await this.db.query.tickets.findFirst({
+      where: and(eq(tickets.id, id), inOrg(tickets.orgId)),
+    });
     if (!ticket) throw new NotFoundException('Ticket not found');
-    const approverIds = (await this.db.select({ id: approvals.approverId }).from(approvals).where(eq(approvals.ticketId, id))).map((a) => a.id);
+    const approverIds = (
+      await this.db
+        .select({ id: approvals.approverId })
+        .from(approvals)
+        .where(eq(approvals.ticketId, id))
+    ).map((a) => a.id);
     return { ...ticket, approverIds };
   }
 
-  private audit(tx: Pick<Db, 'insert'>, ticketId: string, actorId: string | null, action: string, changes?: Changes) {
-    return tx.insert(auditLog).values({ orgId: orgId(), entityType: 'ticket', entityId: ticketId, actorId, action, changes });
+  private audit(
+    tx: Pick<Db, 'insert'>,
+    ticketId: string,
+    actorId: string | null,
+    action: string,
+    changes?: Changes,
+  ) {
+    return tx
+      .insert(auditLog)
+      .values({
+        orgId: orgId(),
+        entityType: 'ticket',
+        entityId: ticketId,
+        actorId,
+        action,
+        changes,
+      });
   }
 }

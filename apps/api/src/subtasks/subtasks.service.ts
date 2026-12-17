@@ -83,6 +83,12 @@ export class SubtasksService {
   }
 
   async findAll(user: User, query: ListSubtasksQuery) {
+    const where = await this.listWhere(user, query);
+    return this.page(where, query);
+  }
+
+  /** The subtasks a list shows, as a filter on `subtasks` joined to `tickets`. Exports use it too. */
+  async listWhere(user: User, query: Omit<ListSubtasksQuery, 'page' | 'pageSize'>) {
     await this.authorizationService.authorize(SubtaskPolicy, 'view', user);
     const filters: SQL[] = [inOrg(subtasks.orgId)];
     if (query.parent) {
@@ -99,7 +105,10 @@ export class SubtasksService {
       filters.push(mine.length ? inArray(subtasks.assignedGroupId, mine) : sql`false`);
     } else if (query.group) filters.push(eq(subtasks.assignedGroupId, query.group));
     if (query.q) filters.push(or(ilike(subtasks.number, likeContains(query.q)), ilike(subtasks.title, likeContains(query.q)), ilike(tickets.number, likeContains(query.q)))!);
-    const where = and(...filters);
+    return and(...filters)!;
+  }
+
+  private async page(where: SQL, query: ListSubtasksQuery) {
 
     const [items, [{ total }]] = await Promise.all([
       this.db
