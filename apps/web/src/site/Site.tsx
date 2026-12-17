@@ -94,7 +94,7 @@ function SiteFooter() {
           <Link to="/sign-in">Sign in</Link>
         </nav>
         <p className="site-small">
-          This server is run by <Fill>{OPERATOR.name}</Fill>. Free to run on your own server.
+          This server is run by <Fill>{OPERATOR.name}</Fill> on <Fill>{OPERATOR.host}</Fill>. FlowDesk is also free to run on your own server.
         </p>
       </div>
     </footer>
@@ -328,7 +328,7 @@ function Terms() {
 
       <h2>Who we are</h2>
       <p>
-        This FlowDesk server is run by <Fill>{OPERATOR.name}</Fill>, <Fill>{OPERATOR.address}</Fill>, <Fill>{OPERATOR.country}</Fill> (“we”). These terms cover using it.
+        This server is run by <Fill>{OPERATOR.name}</Fill>, <Fill>{OPERATOR.address}</Fill>, <Fill>{OPERATOR.country}</Fill> (“we”). These terms cover using it.
       </p>
 
       <h2>Your workspace</h2>
@@ -385,7 +385,7 @@ function Privacy() {
 
       <h2>Who else sees it</h2>
       <p>
-        People in your own workspace, as its admins allow. Nobody in another workspace. We don’t sell it. Our hosting and email providers: <Fill>[list providers]</Fill>.
+        People in your own workspace, as its admins allow. Nobody in another workspace. We don’t sell it. The server runs on <Fill>{OPERATOR.host}</Fill>, in its <Fill>{OPERATOR.region}</Fill> region, and emails go out through <Fill>{OPERATOR.emailProvider}</Fill>.
       </p>
 
       <h2>How long</h2>
