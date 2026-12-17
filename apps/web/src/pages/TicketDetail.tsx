@@ -3,6 +3,9 @@ import { Link, useParams } from 'react-router'
 import { recordVisit } from '../nav/navStore'
 import { ListTable } from '../ListTable'
 import { ticketSlaColumns } from '../sla'
+import { readCustom, useFields } from '../fields'
+import { CustomFacts, CustomInputs } from '../FieldInputs'
+import { subtaskColumns } from '../subtasks'
 import {
   api,
   can,
@@ -23,7 +26,9 @@ import {
   type Comment,
   type Group,
   type NoteKind,
+  type Page,
   type Priority,
+  type SubtaskListItem,
   type Ticket,
   type TicketStatus,
   type User,
@@ -35,7 +40,9 @@ export default function TicketDetail({ user }: { user: User }) {
   const [activity, setActivity] = useState<Activity[]>([])
   const [comments, setComments] = useState<Comment[]>([])
   const [chain, setChain] = useState<ApprovalChain | null>(null)
+  const [subtasks, setSubtasks] = useState<SubtaskListItem[] | null>(null)
   const [error, setError] = useState('')
+  const readsSubtasks = can(user, 'subtasks', 'read')
 
   const [version, setVersion] = useState(0)
   const reload = () => setVersion((v) => v + 1)
@@ -48,14 +55,16 @@ export default function TicketDetail({ user }: { user: User }) {
       api<Activity[]>(`${path}/activity`),
       api<Comment[]>(`${path}/comments`),
       api<ApprovalChain>(`${path}/approvals`),
+      readsSubtasks ? api<Page<SubtaskListItem>>(`/subtasks?parent=${encodeURIComponent(ref)}&pageSize=100`).catch(() => null) : null,
     ])
-      .then(([t, a, c, ch]) => {
+      .then(([t, a, c, ch, st]) => {
         if (!current) return
         setError('')
         setTicket(t)
         setActivity(a)
         setComments(c)
         setChain(ch)
+        setSubtasks(st?.items ?? null)
       })
       .catch((e) => {
         if (current) setError(e instanceof ApiError && e.status !== 500 ? 'Ticket not found' : 'Could not load the ticket')
@@ -63,7 +72,11 @@ export default function TicketDetail({ user }: { user: User }) {
     return () => {
       current = false
     }
-  }, [ref, version])
+  }, [ref, version, readsSubtasks])
+
+  const table = ticket?.type === 'service_request' ? 'requests' : 'incidents'
+  const rules = useFields(table, ticket?.status)
+  const subtaskFields = useFields('subtasks')
 
   // Name this ticket in History and Favorites by its title once it has loaded.
   useEffect(() => {
@@ -114,8 +127,12 @@ export default function TicketDetail({ user }: { user: User }) {
             </p>
           )}
 
-          <h2>Description</h2>
-          {ticket.description ? <p className="prewrap">{ticket.description}</p> : <p className="muted">No description.</p>}
+          {rules.show('description') && (
+            <>
+              <h2>Description</h2>
+              {ticket.description ? <p className="prewrap">{ticket.description}</p> : <p className="muted">No description.</p>}
+            </>
+          )}
 
           {formEntries.length > 0 && (
             <>
@@ -142,13 +159,16 @@ export default function TicketDetail({ user }: { user: User }) {
 
         <aside>
           {ticket.canEdit ? (
-            <EditPanel key={ticket.updatedAt} ticket={ticket} onChanged={reload} />
+            <EditPanel key={ticket.updatedAt} ticket={ticket} rules={rules} onChanged={reload} />
           ) : (
-            <dl className="facts">
-              <Fact label="Assignment group" value={ticket.group?.name} />
-              <Fact label="Assigned to" value={ticket.assignee?.name} />
-              <Fact label="Category" value={ticket.category?.name} />
-            </dl>
+            <>
+              <dl className="facts">
+                {rules.show('group') && <Fact label="Assignment group" value={ticket.group?.name} />}
+                {rules.show('assignee') && <Fact label="Assigned to" value={ticket.assignee?.name} />}
+                {rules.show('category') && <Fact label="Category" value={ticket.category?.name} />}
+              </dl>
+              <CustomFacts fields={rules.custom} values={ticket.custom} />
+            </>
           )}
           <dl className="facts">
             <Fact label="Requester" value={`${ticket.requester.name} (${ticket.requester.email})`} />
@@ -161,6 +181,27 @@ export default function TicketDetail({ user }: { user: User }) {
           </dl>
         </aside>
       </div>
+
+      {subtasks && (subtasks.length > 0 || ticket.canAddSubtask) && (
+        <section className="related-list" aria-labelledby="subtasks-title">
+          <div className="related-list-head">
+            <h2 id="subtasks-title">Subtasks</h2>
+            <span className="related-list-actions">
+              <Link to="/subtasks">All subtasks</Link>
+              {ticket.canAddSubtask && (
+                <Link className="button secondary" to={`/subtasks/new?parent=${ticket.number}`}>
+                  New subtask
+                </Link>
+              )}
+            </span>
+          </div>
+          {subtasks.length ? (
+            <ListTable list="subtasks-related" columns={subtaskColumns(subtaskFields.info, false)} rows={subtasks} rowKey={(s) => s.id} me={user} />
+          ) : (
+            <p className="muted small">None yet. Hand part of the work to another group with a subtask: this ticket can’t be resolved until it’s done.</p>
+          )}
+        </section>
+      )}
 
       {ticket.slas.length > 0 && (
         <section className="related-list" aria-labelledby="ticket-slas-title">
@@ -196,6 +237,8 @@ function Actions({ ticket, onChanged }: { ticket: Ticket; onChanged: () => void 
   const [busy, setBusy] = useState(false)
 
   if (!ticket.allowedTransitions.length) return null
+  // Resolving waits for the subtasks; the API says so too.
+  const blocked = (to: TicketStatus) => to === 'resolved' && ticket.openSubtasks.length > 0
 
   async function run(to: TicketStatus, note?: string) {
     setBusy(true)
@@ -223,12 +266,17 @@ function Actions({ ticket, onChanged }: { ticket: Ticket; onChanged: () => void 
           <button
             key={t.to}
             className={t.to === 'resolved' || t.to === 'closed' ? '' : 'secondary'}
-            disabled={busy}
+            disabled={busy || blocked(t.to)}
             onClick={() => (t.requires ? setPending(t) : run(t.to))}
           >
             {actionLabel(ticket.status, t.to)}
           </button>
         ))}
+      {!pending && ticket.allowedTransitions.some((t) => blocked(t.to)) && (
+        <p className="muted small action-note">
+          Resolve once its subtasks are complete or cancelled: {ticket.openSubtasks.join(', ')}.
+        </p>
+      )}
       {pending && (
         <form className="noteform" onSubmit={submitNote}>
           <label>
@@ -254,7 +302,7 @@ function Actions({ ticket, onChanged }: { ticket: Ticket; onChanged: () => void 
   )
 }
 
-function EditPanel({ ticket, onChanged }: { ticket: Ticket; onChanged: () => void }) {
+function EditPanel({ ticket, rules, onChanged }: { ticket: Ticket; rules: ReturnType<typeof useFields>; onChanged: () => void }) {
   const [categories, setCategories] = useState<Category[]>([])
   const [groups, setGroups] = useState<Group[]>([])
   const [agents, setAgents] = useState<User[]>([])
@@ -280,9 +328,10 @@ function EditPanel({ ticket, onChanged }: { ticket: Ticket; onChanged: () => voi
     const can = ticket.editable
     const body: Record<string, unknown> = {
       ...(can.priority && { priority: value('priority') }),
-      ...(can.category && { categoryId: value('categoryId') }),
-      ...(can.group && { assignedGroupId: value('assignedGroupId') }),
-      ...(can.assignee && { assigneeId: value('assigneeId') ?? null }),
+      ...(can.category && rules.show('category') && { categoryId: value('categoryId') }),
+      ...(can.group && rules.show('group') && { assignedGroupId: value('assignedGroupId') }),
+      ...(can.assignee && rules.show('assignee') && { assigneeId: value('assigneeId') ?? null }),
+      ...(can.custom && rules.custom.length > 0 && { custom: readCustom(form, rules.custom) }),
     }
     setBusy(true)
     setError('')
@@ -308,19 +357,27 @@ function EditPanel({ ticket, onChanged }: { ticket: Ticket; onChanged: () => voi
           ))}
         </select>
       </label>
-      <label>
-        Category
-        {/* Keyed on the options: a default set before they load would select the first one. */}
-        <select name="categoryId" key={categories.length} defaultValue={ticket.category?.id ?? ''} disabled={!ticket.editable.category}>
-          {!ticket.category && <option value="">Not set</option>}
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
+      {rules.show('category') && (
+        <label>
+          Category
+          {/* Keyed on the options: a default set before they load would select the first one. */}
+          <select
+            name="categoryId"
+            key={categories.length}
+            defaultValue={ticket.category?.id ?? ''}
+            disabled={!ticket.editable.category}
+            required={rules.required('category')}
+          >
+            {!ticket.category && <option value="">Not set</option>}
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label hidden={!rules.show('group')}>
         Assignment group
         <select name="assignedGroupId" value={groupId} onChange={(e) => setGroupId(e.target.value)} disabled={!ticket.editable.group}>
           {!ticket.group && <option value="">Not assigned</option>}
@@ -331,10 +388,14 @@ function EditPanel({ ticket, onChanged }: { ticket: Ticket; onChanged: () => voi
           ))}
         </select>
       </label>
-      <label>
+      <label hidden={!rules.show('assignee')}>
         Assigned to
-        <select name="assigneeId" key={`${groupId}:${people.map((p) => p.id).join()}`} defaultValue={people.some((p) => p.id === ticket.assignee?.id) ? ticket.assignee!.id : ''}
+        <select
+          name="assigneeId"
+          key={`${groupId}:${people.map((p) => p.id).join()}`}
+          defaultValue={people.some((p) => p.id === ticket.assignee?.id) ? ticket.assignee!.id : ''}
           disabled={!ticket.editable.assignee}
+          required={rules.required('assignee') && rules.show('assignee')}
         >
           <option value="">{groupId ? 'Nobody yet (group queue)' : 'Nobody yet'}</option>
           {people.map((a) => (
@@ -344,6 +405,7 @@ function EditPanel({ ticket, onChanged }: { ticket: Ticket; onChanged: () => voi
           ))}
         </select>
       </label>
+      <CustomInputs fields={rules.custom} values={ticket.custom} required={rules.required} disabled={!ticket.editable.custom} />
       {error && (
         <p role="alert" className="error">
           {error}
@@ -367,6 +429,10 @@ function describe(a: Activity): string {
   const c = a.changes ?? {}
   if (a.action === 'created') return 'created the ticket'
   if (a.action === 'approval_requested') return `asked for approval from ${((c.approvers?.to as string[] | undefined) ?? []).join(', then ')}`
+  if (a.action === 'subtask_added') return `added subtask ${String(c.subtask?.to)} for ${String(c.group?.to)}`
+  if (a.action === 'subtask_closed')
+    return `${c.status?.to === 'complete' ? 'completed' : 'cancelled'} subtask ${String(c.subtask?.to)}`
+  if (a.action === 'subtask_reopened') return `reopened subtask ${String(c.subtask?.to)}`
   if (a.action === 'auto_approved') return 'approved the request automatically: the item has no approver'
   if (a.action === 'approved' || a.action === 'rejected')
     return `${a.action} step ${String(c.step?.to)}${c.comment ? `: “${String(c.comment.to)}”` : ''}`

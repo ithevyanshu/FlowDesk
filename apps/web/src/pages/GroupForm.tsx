@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiError, AVAILABILITY_LABEL, can, isStaffRoles, type Category, type Group, type User } from '../api'
 import { Avatar } from '../TopBar'
 import { Notice, RecordHeader } from '../Record'
+import { readCustom, useFields } from '../fields'
+import { CustomInputs } from '../FieldInputs'
 import type { Person } from './UsersList'
 
 /** One group: its details (/groups/new, /groups/:id) and, once it exists, its members. */
@@ -19,6 +21,7 @@ export default function GroupForm({ me }: { me: User }) {
   const [busy, setBusy] = useState(false)
   const [version, setVersion] = useState(0)
   const writable = can(me, 'groups', 'write')
+  const rules = useFields('groups')
 
   useEffect(() => {
     if (can(me, 'users', 'read')) api<Person[]>('/users').then(setPeople).catch(() => {})
@@ -44,7 +47,14 @@ export default function GroupForm({ me }: { me: User }) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const text = (k: string) => String(form.get(k) ?? '').trim() || null
-    const body = { name: text('name'), description: text('description'), email: text('email'), managerId: text('managerId') }
+    // A hidden field has no input: leave it out rather than clear it.
+    const body = {
+      name: text('name'),
+      ...(rules.show('description') && { description: text('description') }),
+      ...(rules.show('email') && { email: text('email') }),
+      ...(rules.show('manager') && { managerId: text('managerId') }),
+      custom: readCustom(form, rules.custom),
+    }
     setBusy(true)
     setError('')
     setNotice('')
@@ -112,17 +122,21 @@ export default function GroupForm({ me }: { me: User }) {
             Name
             <input name="name" required minLength={2} maxLength={100} defaultValue={group?.name} disabled={!writable} />
           </label>
-          <label>
-            Description
-            <textarea name="description" rows={2} maxLength={500} defaultValue={group?.description ?? ''} disabled={!writable} />
-          </label>
-          <label>
-            Team email
-            <input name="email" type="email" defaultValue={group?.email ?? ''} disabled={!writable} />
-          </label>
-          <label>
+          {rules.show('description') && (
+            <label>
+              Description
+              <textarea name="description" rows={2} maxLength={500} defaultValue={group?.description ?? ''} disabled={!writable} required={rules.required('description')} />
+            </label>
+          )}
+          {rules.show('email') && (
+            <label>
+              Team email
+              <input name="email" type="email" defaultValue={group?.email ?? ''} disabled={!writable} required={rules.required('email')} />
+            </label>
+          )}
+          <label hidden={!rules.show('manager')}>
             Manager
-            <select name="managerId" defaultValue={group?.manager?.id ?? ''} disabled={!writable}>
+            <select name="managerId" defaultValue={group?.manager?.id ?? ''} disabled={!writable} required={rules.required('manager') && rules.show('manager')}>
               <option value="">None</option>
               {staff.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -132,6 +146,7 @@ export default function GroupForm({ me }: { me: User }) {
             </select>
             <span className="hint">Gets SLA escalations for this group’s tickets.</span>
           </label>
+          <CustomInputs fields={rules.custom} values={group?.custom} required={rules.required} disabled={!writable} />
           <Notice error={isNew || !group ? error : undefined} />
           {writable && (
             <div className="actions">

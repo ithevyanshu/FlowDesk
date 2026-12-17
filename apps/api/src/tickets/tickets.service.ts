@@ -10,6 +10,7 @@ import {
   catalogItems,
   categories,
   groups,
+  subtasks,
   ticketComments,
   ticketNumberSeq,
   tickets,
@@ -25,9 +26,11 @@ import { SlaService, slaState } from '../sla/sla.service.js';
 import { isStaff, type User } from '../users/user.js';
 import { ACTIVE_STATUSES, slaFlagged } from '../sla/sla-flags.js';
 import { AccessService } from '../access/access.service.js';
+import { FieldsService } from '../fields/fields.service.js';
+import { OPEN_SUBTASK } from '../subtasks/subtask-workflow.js';
 import { TICKET_FIELDS, tableFor, TicketPolicy, type TicketField } from './ticket.policy.js';
 import type { CreateTicketDto, ListTicketsQuery, TransitionDto, UpdateTicketDto } from './tickets.schemas.js';
-import { availableTransitions, checkTransition, TRANSITIONS } from './workflow.js';
+import { availableTransitions, checkTransition, EDITABLE, TRANSITIONS } from './workflow.js';
 
 type TicketRow = typeof tickets.$inferSelect;
 type Changes = Record<string, { from: unknown; to: unknown }>;
@@ -59,6 +62,7 @@ export class TicketsService {
     private readonly slaService: SlaService,
     private readonly notifications: NotificationsService,
     private readonly access: AccessService,
+    private readonly fields: FieldsService,
   ) {}
 
   async create(user: User, input: CreateTicketDto) {
@@ -91,6 +95,12 @@ export class TicketsService {
       const category = await this.db.query.categories.findFirst({ where: eq(categories.id, categoryId) });
       if (!category?.active) throw new BadRequestException('Category not found');
     }
+    const custom = this.fields.prepare(tableFor(input.type), {
+      values: { title: input.title, description: input.description, priority: priority ?? 'P3', category: categoryId ?? null },
+      custom: input.custom,
+      state: 'new',
+      scope: 'create',
+    });
 
     // Requests with an approval chain wait in Pending approval. Everything else is
     // routed now (New -> Assigned by the system); unrouted tickets wait for triage.
@@ -115,6 +125,7 @@ export class TicketsService {
           categoryId,
           catalogItemId: input.catalogItemId,
           formData: input.formData,
+          custom,
           // The same instant the SLA clocks start from, so targets count from when the ticket was raised.
           createdAt: now,
           ...(waiting && { status: 'pending_approval' as const }),
@@ -186,6 +197,7 @@ export class TicketsService {
           assigneeName: assignee.name,
           groupName: groups.name,
           categoryName: categories.name,
+          custom: tickets.custom,
           createdAt: tickets.createdAt,
           updatedAt: tickets.updatedAt,
           resolutionSla: {
@@ -257,12 +269,16 @@ export class TicketsService {
       await Promise.all(TICKET_FIELDS.map(async (f) => [f, await this.authorizationService.can(TicketPolicy, 'updateField', user, facts, f)] as const)),
     ) as Record<TicketField, boolean>;
     const { requesterId: _r, createdById: _c, assigneeId: _a, assignedGroupId: _g, categoryId: _cat, catalogItemId: _ci, ...fields } = ticket;
+    const canCustom = await this.authorizationService.can(TicketPolicy, 'updateCustom', user, facts);
     return {
       ...fields,
       ...related,
       allowedTransitions: (await this.authorizationService.can(TicketPolicy, 'transition', user, facts)) ? availableTransitions(user, ticket) : [],
-      canEdit: Object.values(editable).some(Boolean),
-      editable,
+      canEdit: Object.values(editable).some(Boolean) || canCustom,
+      editable: { ...editable, custom: canCustom },
+      // Resolving waits for these: numbers only, so they say nothing to people who can't see subtasks.
+      openSubtasks: await this.openSubtasks(ticket.id),
+      canAddSubtask: EDITABLE.includes(ticket.status) && this.access.can(user, 'subtasks', 'create') && (await this.access.canTicket(user, 'write', facts)),
       canComment: await this.authorizationService.can(TicketPolicy, 'comment', user, facts),
       canAddWorkNote: await this.authorizationService.can(TicketPolicy, 'addWorkNote', user, facts),
       slas: await this.slaService.forTicket(ticket.id),
@@ -280,6 +296,12 @@ export class TicketsService {
       if (check.reason === 'note_required') throw new BadRequestException(`A ${NOTE_LABEL[checkRequires(ticket.status, to)]} is required`);
       throw new BadRequestException(`A ticket cannot move from ${ticket.status} to ${to}`);
     }
+    if (to === 'resolved') {
+      const open = await this.openSubtasks(ticket.id);
+      if (open.length) throw new ConflictException(`Finish or cancel its subtasks first: ${open.join(', ')}`);
+    }
+    // The new status's field rules apply on the way in, e.g. a field that must be filled to resolve.
+    this.fields.prepare(tableFor(ticket.type), { values: this.values(ticket), before: ticket.custom, state: to, scope: 'update' });
     const now = new Date();
     // Only transitions that ask for a note keep one.
     const text = (check.rule.requires && note?.trim()) || null;
@@ -340,7 +362,8 @@ export class TicketsService {
       ['assignee', input.assigneeId !== undefined && input.assigneeId !== ticket.assigneeId],
     ];
     const changing = asked.filter(([, changed]) => changed).map(([field]) => field);
-    if (!changing.length) await this.authorizationService.authorize(TicketPolicy, 'update', user, ticket);
+    if (input.custom) await this.authorizationService.authorize(TicketPolicy, 'updateCustom', user, ticket);
+    else if (!changing.length) await this.authorizationService.authorize(TicketPolicy, 'update', user, ticket);
     for (const field of changing) await this.authorizationService.authorize(TicketPolicy, 'updateField', user, ticket, field);
 
     const set: Partial<TicketRow> = {};
@@ -392,6 +415,16 @@ export class TicketsService {
       set.assigneeId = null;
       changes.assignee = { from: before.assignee?.name ?? null, to: null };
     }
+    const after = { ...ticket, ...set };
+    const custom = this.fields.prepare(tableFor(ticket.type), {
+      values: this.values(after),
+      custom: input.custom,
+      before: ticket.custom,
+      state: after.status === 'new' && after.assignedGroupId ? 'assigned' : after.status,
+      scope: 'update',
+    });
+    Object.assign(changes, this.fields.describeChanges(tableFor(ticket.type), ticket.custom, custom));
+    if (input.custom) set.custom = custom;
     if (!Object.keys(changes).length) return before;
 
     const assignedNow = ticket.status === 'new' && !!(set.assignedGroupId ?? set.assigneeId ?? ticket.assignedGroupId);
@@ -437,6 +470,21 @@ export class TicketsService {
       await this.slaService.resumeResolution(tx, ticket.id, now);
     }
     if (to === 'closed' || to === 'rejected') await this.slaService.stopAll(tx, ticket.id, now);
+  }
+
+  /** Numbers of the ticket's subtasks that are still open. */
+  private async openSubtasks(ticketId: string) {
+    const rows = await this.db
+      .select({ number: subtasks.number })
+      .from(subtasks)
+      .where(and(eq(subtasks.parentId, ticketId), inArray(subtasks.status, [...OPEN_SUBTASK])))
+      .orderBy(asc(subtasks.number));
+    return rows.map((r) => r.number);
+  }
+
+  /** Built-in field values by the names field rules use. */
+  private values(t: Pick<TicketRow, 'title' | 'description' | 'priority' | 'categoryId' | 'assignedGroupId' | 'assigneeId'>) {
+    return { title: t.title, description: t.description, priority: t.priority, category: t.categoryId, group: t.assignedGroupId, assignee: t.assigneeId };
   }
 
   /** The ticket's audit trail, oldest first. */

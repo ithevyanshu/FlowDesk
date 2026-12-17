@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiError, can, formatMinutes, PRIORITY_LABEL, SLA_STATES, TYPE_LABEL, type Page, type Priority, type SlaDefinition, type TicketSla, type TicketType, type User } from '../api'
 import { ListTable } from '../ListTable'
 import { Notice, RecordHeader } from '../Record'
+import { readCustom, useFields } from '../fields'
+import { CustomInputs } from '../FieldInputs'
 import { ticketSlaColumns } from '../sla'
 
 interface Calendar {
@@ -46,6 +48,7 @@ export default function SlaForm({ me }: { me: User }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const rules = useFields('slas')
 
   useEffect(() => {
     api<Calendar[]>('/business-calendars').then(setCalendars).catch(() => {})
@@ -64,7 +67,8 @@ export default function SlaForm({ me }: { me: User }) {
     const text = (k: string) => String(form.get(k) ?? '').trim()
     const body = {
       name: text('name'),
-      description: text('description'),
+      ...(rules.show('description') && { description: text('description') }),
+      custom: readCustom(form, rules.custom),
       ticketType: (text('ticketType') || null) as TicketType | null,
       priority: text('priority') as Priority,
       responseMinutes: Number(text('responseMinutes')),
@@ -119,10 +123,12 @@ export default function SlaForm({ me }: { me: User }) {
             Name
             <input name="name" required maxLength={120} defaultValue={d?.name} disabled={!writable} placeholder="P2 service requests" />
           </label>
-          <label>
-            Description
-            <textarea name="description" rows={2} maxLength={2000} defaultValue={d?.description} disabled={!writable} />
-          </label>
+          {rules.show('description') && (
+            <label>
+              Description
+              <textarea name="description" rows={2} maxLength={2000} defaultValue={d?.description} disabled={!writable} required={rules.required('description')} />
+            </label>
+          )}
           <div className="form-row">
             <label>
               Ticket type
@@ -165,6 +171,7 @@ export default function SlaForm({ me }: { me: User }) {
               <span className="hint">The group’s manager hears when a ticket gets this far.</span>
             </label>
           </div>
+          <CustomInputs fields={rules.custom} values={d?.custom} required={rules.required} disabled={!writable} />
           <label className="check">
             <input type="checkbox" name="active" defaultChecked={d?.active ?? true} disabled={!writable} />
             Active: new tickets of this priority and type start on it

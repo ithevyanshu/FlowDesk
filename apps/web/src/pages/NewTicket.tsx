@@ -14,6 +14,8 @@ import {
 } from '../api'
 import { useArticles } from '../useArticles'
 import { RecordHeader } from '../Record'
+import { readCustom, useFields } from '../fields'
+import { CustomInputs } from '../FieldInputs'
 
 type Kind = 'incident' | 'request'
 
@@ -32,6 +34,8 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const item = catalog.find((i) => i.id === itemId)
+  // A new ticket's field rules: the admins' settings for this table, in the New state.
+  const rules = useFields(kind === 'incident' ? 'incidents' : 'requests', 'new')
   // While a problem is described, articles that might already answer it.
   const describing = kind === 'incident' && title.trim().length >= 4
   const suggestions = useArticles(title, { limit: '3' }, { delay: 400, enabled: describing })
@@ -52,6 +56,7 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
       description: text('description'),
       priority: text('priority'),
       requesterId: text('requesterId'),
+      custom: readCustom(form, rules.custom),
     }
     if (kind === 'incident') {
       body.categoryId = text('categoryId')
@@ -149,12 +154,12 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
               </div>
             )}
 
-            {kind === 'incident' && (
+            {kind === 'incident' && rules.show('category') && (
               <label>
                 Category
                 {/* Keyed on the options: a default set before they load would select the first one. */}
-                <select name="categoryId" key={categories.length} defaultValue={params.get('category') ?? ''}>
-                  <option value="">Not sure</option>
+                <select name="categoryId" key={categories.length} defaultValue={params.get('category') ?? ''} required={rules.required('category')}>
+                  <option value="">{rules.required('category') ? 'Choose a category' : 'Not sure'}</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -166,10 +171,14 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
 
             {item?.formFields.map((f) => <Field key={`${item.id}.${f.key}`} field={f} />)}
 
-            <label>
-              {kind === 'incident' ? 'What happened?' : 'Anything else we should know?'}
-              <textarea name="description" rows={5} maxLength={20000} />
-            </label>
+            {rules.show('description') && (
+              <label>
+                {kind === 'incident' ? 'What happened?' : 'Anything else we should know?'}
+                <textarea name="description" rows={5} maxLength={20000} required={rules.required('description')} />
+              </label>
+            )}
+
+            <CustomInputs fields={rules.custom} required={rules.required} />
 
             <label>
               Priority

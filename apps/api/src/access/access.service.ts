@@ -31,7 +31,7 @@ export interface TicketFacts {
   approverIds?: readonly string[];
 }
 
-export const tableFor = (type: TicketType): AccessTable => (type === 'incident' ? 'incidents' : 'requests');
+export const tableFor = (type: TicketType): 'incidents' | 'requests' => (type === 'incident' ? 'incidents' : 'requests');
 
 /**
  * Access control rules. Kept in memory and reloaded after each change, so policies can ask on

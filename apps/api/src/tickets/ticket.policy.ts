@@ -54,7 +54,12 @@ export class TicketPolicy {
   /** Change any field at all: whether to show the ticket's edit controls. */
   async update(user: User, ticket: TicketAccess) {
     for (const field of TICKET_FIELDS) if (await this.updateField(user, ticket, field)) return true;
-    return false;
+    return this.updateCustom(user, ticket);
+  }
+
+  /** Fill in the columns admins added, while the ticket is open. */
+  async updateCustom(user: User, ticket: TicketAccess) {
+    return EDITABLE.includes(ticket.status) && (await this.access.canTicket(user, 'write', ticket));
   }
 
   /** Move the ticket along its workflow (the workflow then says who makes which move). */

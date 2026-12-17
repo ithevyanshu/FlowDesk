@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, count, desc, eq, gt, isNotNull, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import { AccessService } from '../access/access.service.js';
+import { FieldsService } from '../fields/fields.service.js';
 import type { Db } from '../database/db.js';
 import { auditLog, businessCalendars, slaPolicies, tickets, ticketSlas } from '../database/schema.js';
 import type { User } from '../users/user.js';
@@ -22,6 +23,7 @@ export class SlaDefinitionsService {
     @InjectDrizzle() private readonly db: Db,
     private readonly access: AccessService,
     private readonly slaService: SlaService,
+    private readonly fields: FieldsService,
   ) {}
 
   async list() {
@@ -53,11 +55,12 @@ export class SlaDefinitionsService {
 
   async create(actorId: string, input: SlaDefinitionDto) {
     await this.checkCalendar(input.calendarId);
+    const custom = this.fields.prepare('slas', { values: this.fields.valuesOf('slas', input), custom: input.custom, scope: 'create' });
     const id = await this.unique(() =>
       this.db.transaction(async (tx) => {
         const [row] = await tx
           .insert(slaPolicies)
-          .values({ ...input, description: input.description ?? '' })
+          .values({ ...input, description: input.description ?? '', custom })
           .returning();
         await tx.insert(auditLog).values({ entityType: 'sla_definition', entityId: row.id, actorId, action: 'created', changes: { name: { from: null, to: row.name } } });
         return row.id;
@@ -71,17 +74,20 @@ export class SlaDefinitionsService {
     if (input.calendarId !== undefined) await this.checkCalendar(input.calendarId);
     const next = { ...before, ...input };
     if (next.resolutionMinutes < next.responseMinutes) throw new BadRequestException('Resolution can’t be due before the first response');
+    const custom = this.fields.prepare('slas', { values: this.fields.valuesOf('slas', next), custom: input.custom, before: before.custom, scope: 'update' });
     const changes: Record<string, { from: unknown; to: unknown }> = {};
     for (const [key, value] of Object.entries(input)) {
+      if (key === 'custom') continue;
       const from = before[key as keyof typeof before];
       if (from !== value) changes[key] = { from, to: value };
     }
+    Object.assign(changes, this.fields.describeChanges('slas', before.custom, custom));
     if (!Object.keys(changes).length) return before;
     await this.unique(() =>
       this.db.transaction(async (tx) => {
         await tx
           .update(slaPolicies)
-          .set({ ...input, updatedAt: new Date() })
+          .set({ ...input, ...(input.custom && { custom }), updatedAt: new Date() })
           .where(eq(slaPolicies.id, id));
         await tx.insert(auditLog).values({ entityType: 'sla_definition', entityId: id, actorId, action: 'updated', changes });
       }),

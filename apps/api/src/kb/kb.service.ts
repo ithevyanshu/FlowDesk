@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, desc, eq, like, ne, or, sql, type SQL } from 'drizzle-orm';
+import { FieldsService } from '../fields/fields.service.js';
 import type { Db } from '../database/db.js';
 import { auditLog, categories, kbArticles, kbSearchVector, users } from '../database/schema.js';
 import { AccessService } from '../access/access.service.js';
@@ -49,6 +50,7 @@ export class KbService {
   constructor(
     @InjectDrizzle() private readonly db: Db,
     private readonly access: AccessService,
+    private readonly fields: FieldsService,
   ) {}
 
   async list(user: User, query: ListArticlesQuery) {
@@ -94,6 +96,7 @@ export class KbService {
         status: kbArticles.status,
         category: { id: categories.id, name: categories.name },
         authorName: users.name,
+        custom: kbArticles.custom,
         publishedAt: kbArticles.publishedAt,
         createdAt: kbArticles.createdAt,
         updatedAt: kbArticles.updatedAt,
@@ -111,6 +114,7 @@ export class KbService {
   async create(user: User, input: CreateArticleDto) {
     await this.checkCategory(input.categoryId);
     const status = input.status ?? 'draft';
+    const custom = this.fields.prepare('knowledge', { values: this.fields.valuesOf('knowledge', input), custom: input.custom, state: status, scope: 'create' });
     const slug = await this.freeSlug(slugify(input.title));
     await this.db.transaction(async (tx) => {
       const [article] = await tx
@@ -123,6 +127,7 @@ export class KbService {
           status,
           authorId: user.id,
           publishedAt: status === 'published' ? new Date() : null,
+          custom,
         })
         .returning({ id: kbArticles.id });
       await this.audit(tx, article.id, user.id, 'created', { title: { from: null, to: input.title }, status: { from: null, to: status } });
@@ -155,6 +160,20 @@ export class KbService {
       changes.status = { from: article.status, to: input.status };
       // First published stays the publication date when an article is republished.
       if (input.status === 'published' && !article.publishedAt) set.publishedAt = new Date();
+    }
+    const custom = this.fields.prepare('knowledge', {
+      values: this.fields.valuesOf('knowledge', { ...article, ...input }),
+      custom: input.custom,
+      before: article.custom,
+      state: input.status ?? article.status,
+      scope: 'update',
+    });
+    if (input.custom) {
+      const customChanges = this.fields.describeChanges('knowledge', article.custom, custom);
+      if (Object.keys(customChanges).length) {
+        set.custom = custom;
+        Object.assign(changes, customChanges);
+      }
     }
     if (Object.keys(set).length) {
       await this.db.transaction(async (tx) => {

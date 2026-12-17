@@ -42,7 +42,7 @@ export type Availability = (typeof AVAILABILITY)[number];
 export const availabilityEnum = pgEnum('availability', AVAILABILITY);
 
 /** The tables an admin grants per role, and how far: none, read, or read and write. */
-export const ACCESS_TABLES = ['incidents', 'requests', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas'] as const;
+export const ACCESS_TABLES = ['incidents', 'requests', 'subtasks', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas'] as const;
 export type AccessTable = (typeof ACCESS_TABLES)[number];
 /** Nothing in FlowDesk is deleted: people are deactivated and articles archived, which are writes. */
 export const ACL_OPERATIONS = ['read', 'create', 'write'] as const;
@@ -80,6 +80,13 @@ export type ApprovalState = (typeof APPROVAL_STATES)[number];
 export const approvalStateEnum = pgEnum('approval_state', APPROVAL_STATES);
 export const slaKindEnum = pgEnum('sla_kind', ['response', 'resolution']);
 export const KB_STATUSES = ['draft', 'published', 'archived'] as const;
+/** A subtask's life: worked by its group, then complete, or cancelled when it's no longer needed. */
+export const SUBTASK_STATUSES = ['open', 'in_progress', 'on_hold', 'complete', 'cancelled'] as const;
+export type SubtaskStatus = (typeof SUBTASK_STATUSES)[number];
+export const subtaskStatusEnum = pgEnum('subtask_status', SUBTASK_STATUSES);
+/** The kinds of column an admin can add to a table. */
+export const CUSTOM_FIELD_TYPES = ['text', 'textarea', 'number', 'date', 'checkbox', 'choice'] as const;
+export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
 export const kbStatusEnum = pgEnum('kb_status', KB_STATUSES);
 
 // ---------------------------------------------------------------- people
@@ -96,6 +103,8 @@ export const users = pgTable('users', {
   /** Set when an admin chose the password (new account, reset, import): the user picks their own at next sign-in. */
   passwordChangeRequired: boolean('password_change_required').notNull().default(false),
   availability: availabilityEnum('availability').notNull().default('available'),
+  /** Values of the columns admins added to this table (table_fields), by key. */
+  custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -125,6 +134,8 @@ export const groups = pgTable('groups', {
   description: text('description'),
   email: text('email'),
   managerId: uuid('manager_id').references(() => users.id, { onDelete: 'set null' }),
+  /** Values of the columns admins added to this table (table_fields), by key. */
+  custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -152,6 +163,8 @@ export const categories = pgTable('categories', {
   defaultGroupId: uuid('default_group_id').references(() => groups.id, { onDelete: 'set null' }),
   active: boolean('active').notNull().default(true),
   sortOrder: integer('sort_order').notNull().default(0),
+  /** Values of the columns admins added to this table (table_fields), by key. */
+  custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
 });
 
 export interface WorkingHours {
@@ -197,6 +210,8 @@ export const slaPolicies = pgTable(
     /** Percentage of the target at which to warn (escalate). */
     warnAtPercent: integer('warn_at_percent').notNull().default(80),
     active: boolean('active').notNull().default(true),
+    /** Values of the columns admins added to this table (table_fields), by key. */
+    custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
     createdAt: createdAt(),
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
@@ -223,6 +238,9 @@ export const catalogItems = pgTable('catalog_items', {
   requiresApproval: boolean('requires_approval').notNull().default(false),
   formFields: jsonb('form_fields').$type<CatalogField[]>().notNull().default([]),
   active: boolean('active').notNull().default(true),
+  /** Values of the columns admins added to this table (table_fields), by key. */
+  custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
+
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -274,6 +292,8 @@ export const tickets = pgTable(
     firstRespondedAt: at('first_responded_at'),
     resolvedAt: at('resolved_at'),
     closedAt: at('closed_at'),
+    /** Values of the columns admins added to this table (table_fields), by key. */
+    custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -284,6 +304,43 @@ export const tickets = pgTable(
     index().on(t.assigneeId, t.status),
     index().on(t.createdAt),
   ],
+);
+
+/** Feeds subtask numbers: TASK0001001. */
+export const subtaskNumberSeq = pgSequence('subtask_number_seq', { startWith: 1001 });
+
+/**
+ * A piece of an incident or request handed to a group, e.g. "Order the laptop" for Procurement.
+ * The parent can't be resolved while any of its subtasks is still open.
+ */
+export const subtasks = pgTable(
+  'subtasks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    number: text('number').notNull().unique(),
+    parentId: uuid('parent_id')
+      .notNull()
+      .references(() => tickets.id, { onDelete: 'cascade' }),
+    status: subtaskStatusEnum('status').notNull().default('open'),
+    priority: priorityEnum('priority').notNull(),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    assignedGroupId: uuid('assigned_group_id')
+      .notNull()
+      .references(() => groups.id),
+    assigneeId: uuid('assignee_id').references(() => users.id),
+    createdById: uuid('created_by_id')
+      .notNull()
+      .references(() => users.id),
+    onHoldReason: text('on_hold_reason'),
+    /** What was done (Complete) or why it was dropped (Cancelled). */
+    closeNote: text('close_note'),
+    closedAt: at('closed_at'),
+    custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.parentId), index().on(t.assignedGroupId, t.status), index().on(t.assigneeId, t.status), index().on(t.createdAt)],
 );
 
 export const ticketComments = pgTable(
@@ -401,6 +458,8 @@ export const kbArticles = pgTable(
       .notNull()
       .references(() => users.id),
     publishedAt: at('published_at'),
+    /** Values of the columns admins added to this table (table_fields), by key. */
+    custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -482,3 +541,40 @@ export const listLayouts = pgTable('list_layouts', {
   updatedAt: at('updated_at').notNull().defaultNow(),
 });
 
+/** A field's setting in one state: overrides the field's own mandatory and hidden. */
+export interface FieldStateRule {
+  mandatory?: boolean;
+  hidden?: boolean;
+}
+
+/**
+ * The fields of each table, as admins shaped them. A row is either a column an admin added
+ * (built_in false: its values live in the record's `custom`), or the settings of a built-in
+ * field (built_in true). Built-in fields without a row keep their defaults.
+ */
+export const tableFields = pgTable(
+  'table_fields',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    table: text('table').$type<AccessTable>().notNull(),
+    /** Built-in: the field's name (e.g. 'category'). Added columns: u_ and a name from the label. */
+    key: text('key').notNull(),
+    builtIn: boolean('built_in').notNull().default(false),
+    /** Added columns only. */
+    label: text('label').notNull().default(''),
+    type: text('type').$type<CustomFieldType>(),
+    options: text('options').array().notNull().default([]),
+    help: text('help').notNull().default(''),
+    /** Off: the field is gone from forms and lists, and no longer checked; its values are kept. */
+    active: boolean('active').notNull().default(true),
+    mandatory: boolean('mandatory').notNull().default(false),
+    hidden: boolean('hidden').notNull().default(false),
+    /** Per state (ticket status, subtask status, article status), what changes. */
+    states: jsonb('states').$type<Record<string, FieldStateRule>>().notNull().default({}),
+    sortOrder: integer('sort_order').notNull().default(0),
+    updatedById: uuid('updated_by_id').references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('table_fields_table_key_uq').on(t.table, t.key)],
+);

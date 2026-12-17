@@ -8,6 +8,8 @@ import {
   Home,
   Inbox,
   ListChecks,
+  ListTree,
+  Table2,
   PlusCircle,
   ShoppingBag,
   AlertTriangle,
@@ -49,6 +51,7 @@ export function modulesFor(user: User): ModuleGroup[] {
           { path: '/tickets?group=mine', label: "My groups' queue", icon: UsersRound },
           { path: '/tickets?group=mine&assignee=none', label: 'Unassigned in my groups', icon: FolderKanban },
           { path: '/tickets?status=', label: 'All tickets', icon: ListChecks },
+          ...(can(user, 'subtasks', 'read') ? [{ path: '/subtasks', label: 'Subtasks', icon: ListTree }] : []),
           ...(can(user, 'incidents', 'create') ? [{ path: '/incidents/new', label: 'New incident', icon: PlusCircle }] : []),
           ...(can(user, 'requests', 'create') ? [{ path: '/requests/new', label: 'New request', icon: FilePlus }] : []),
           { path: '/portal', label: 'Self-service portal', icon: LayoutGrid },
@@ -77,6 +80,7 @@ export function modulesFor(user: User): ModuleGroup[] {
     ...(can(user, 'slas', 'read') ? [{ path: '/slas', label: 'SLA definitions', icon: Timer }] : []),
     ...(can(user, 'slas', 'read') ? [{ path: '/ticket-slas', label: 'Ticket SLAs', icon: Hourglass }] : []),
     ...(user.roles.includes('admin') ? [{ path: '/acl', label: 'Access control', icon: ShieldCheck }] : []),
+    ...(user.roles.includes('admin') ? [{ path: '/tables', label: 'Tables and fields', icon: Table2 }] : []),
   ]
   if (admin.length) groups.push({ name: 'Administration', items: admin })
   return groups
@@ -89,6 +93,8 @@ function describe(path: string, pathname: string, user: User): Entry | null {
   if (exact) return { path, label: exact.label }
   const ticket = pathname.match(/^\/tickets\/((?:INC|REQ)\d+)$/i)
   if (ticket) return { path: pathname, label: ticket[1].toUpperCase(), meta: 'Ticket' }
+  const subtask = pathname.match(/^\/subtasks\/(TASK\d+)$/i)
+  if (subtask) return { path: pathname, label: subtask[1].toUpperCase(), meta: 'Subtask' }
   const article = pathname.match(/^\/kb\/([^/]+)$/)
   if (article) {
     const words = decodeURIComponent(article[1]).replace(/-/g, ' ')

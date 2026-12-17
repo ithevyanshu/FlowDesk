@@ -9,6 +9,8 @@ export const createUserSchema = z.object({
   name: z.string().trim().min(1).max(200),
   password,
   roles: roles.default(['requester']),
+  /** Values for the columns admins added, by key. */
+  custom: z.record(z.string().max(60), z.unknown()).optional(),
 });
 export type CreateUserDto = z.infer<typeof createUserSchema>;
 
@@ -18,6 +20,7 @@ export const updateUserSchema = z
     roles,
     active: z.boolean(),
     password,
+    custom: z.record(z.string().max(60), z.unknown()),
   })
   .partial();
 export type UpdateUserDto = z.infer<typeof updateUserSchema>;

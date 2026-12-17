@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ListTable, type Column } from '../ListTable'
 import { RecordHeader } from '../Record'
+import { customColumns, readCustom, useFields } from '../fields'
+import { CustomInputs } from '../FieldInputs'
 import {
   api,
   ApiError,
@@ -103,6 +105,7 @@ export default function Catalog({ me }: { me: User }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [version, setVersion] = useState(0)
+  const rules = useFields('catalog')
 
   useEffect(() => {
     Promise.all([
@@ -137,17 +140,20 @@ export default function Catalog({ me }: { me: User }) {
     return next
   }
 
-  async function save(event: FormEvent) {
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!draft) return
+    const custom = readCustom(new FormData(event.currentTarget), rules.custom)
     if (draft.requiresApproval && !draft.approverIds.length) return setError('Pick at least one approver, or turn approval off')
     setBusy(true)
     setError('')
     const body = {
       name: draft.name,
-      description: draft.description || null,
-      categoryId: draft.categoryId || null,
-      fulfilmentGroupId: draft.fulfilmentGroupId || null,
+      // A hidden field has no input: leave it out rather than clear it.
+      ...(rules.show('description') && { description: draft.description || null }),
+      ...(rules.show('category') && { categoryId: draft.categoryId || null }),
+      ...(rules.show('group') && { fulfilmentGroupId: draft.fulfilmentGroupId || null }),
+      custom,
       defaultPriority: draft.defaultPriority,
       requiresApproval: draft.requiresApproval,
       approverIds: draft.requiresApproval ? draft.approverIds : [],
@@ -205,6 +211,7 @@ export default function Catalog({ me }: { me: User }) {
     },
     { key: 'questions', label: 'Questions', render: (item) => item.formFields.length, className: 'num', default: false },
     { key: 'status', label: 'Status', render: (item) => (item.active ? 'Shown' : <span className="muted">Hidden</span>), default: false },
+    ...customColumns<CatalogItemAdmin>(rules.info),
   ]
 
   return (
@@ -244,14 +251,16 @@ export default function Catalog({ me }: { me: User }) {
             Name
             <input required minLength={2} maxLength={100} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
           </label>
-          <label>
-            Description
-            <textarea rows={2} maxLength={1000} value={draft.description} onChange={(e) => set({ description: e.target.value })} />
-          </label>
-          <div className="row3">
+          {rules.show('description') && (
             <label>
+              Description
+              <textarea rows={2} maxLength={1000} value={draft.description} required={rules.required('description')} onChange={(e) => set({ description: e.target.value })} />
+            </label>
+          )}
+          <div className="row3">
+            <label hidden={!rules.show('category')}>
               Category
-              <select value={draft.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
+              <select value={draft.categoryId} required={rules.required('category') && rules.show('category')} onChange={(e) => set({ categoryId: e.target.value })}>
                 <option value="">None</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -260,9 +269,9 @@ export default function Catalog({ me }: { me: User }) {
                 ))}
               </select>
             </label>
-            <label>
+            <label hidden={!rules.show('group')}>
               Fulfilled by
-              <select value={draft.fulfilmentGroupId} onChange={(e) => set({ fulfilmentGroupId: e.target.value })}>
+              <select value={draft.fulfilmentGroupId} required={rules.required('group') && rules.show('group')} onChange={(e) => set({ fulfilmentGroupId: e.target.value })}>
                 <option value="">The category’s group</option>
                 {groups.map((g) => (
                   <option key={g.id} value={g.id}>
@@ -334,6 +343,8 @@ export default function Catalog({ me }: { me: User }) {
               </>
             )}
           </fieldset>
+
+          <CustomInputs key={draft.id ?? 'new'} fields={rules.custom} values={items?.find((i) => i.id === draft.id)?.custom} required={rules.required} />
 
           <fieldset>
             <legend>Questions on the request form</legend>

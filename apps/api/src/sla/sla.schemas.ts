@@ -17,6 +17,8 @@ export const slaDefinitionSchema = z
     calendarId: z.uuid().nullable(),
     warnAtPercent: z.number().int().min(1).max(99),
     active: z.boolean().optional(),
+    /** Values for the columns admins added, by key. */
+    custom: z.record(z.string().max(60), z.unknown()).optional(),
   })
   .strict()
   .refine((d) => d.resolutionMinutes >= d.responseMinutes, { message: 'Resolution can’t be due before the first response', path: ['resolutionMinutes'] });
@@ -33,6 +35,7 @@ export const updateSlaDefinitionSchema = z
     calendarId: z.uuid().nullable(),
     warnAtPercent: z.number().int().min(1).max(99),
     active: z.boolean(),
+    custom: z.record(z.string().max(60), z.unknown()),
   })
   .partial()
   .strict();

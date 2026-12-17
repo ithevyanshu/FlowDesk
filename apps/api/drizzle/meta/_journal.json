@@ -71,6 +71,13 @@
       "when": 1797482747830,
       "tag": "0009_drop_table_access",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797490268125,
+      "tag": "0010_subtasks_and_table_fields",
+      "breakpoints": true
     }
   ]
 }

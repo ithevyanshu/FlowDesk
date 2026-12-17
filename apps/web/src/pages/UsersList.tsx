@@ -4,8 +4,9 @@ import { api, AVAILABILITY_LABEL, can, ROLE_LABEL, ROLES, type Group, type Role,
 import { ListTable, type Column } from '../ListTable'
 import { Avatar } from '../TopBar'
 import { RecordHeader } from '../Record'
+import { customColumns, useFields } from '../fields'
 
-export type Person = User & { active: boolean }
+export type Person = User & { active: boolean; custom?: Record<string, unknown> }
 
 /** The user directory: a list only. Each row opens the person's own page. */
 export default function UsersList({ me }: { me: User }) {
@@ -37,6 +38,7 @@ export default function UsersList({ me }: { me: User }) {
       (!needle || p.name.toLowerCase().includes(needle) || p.email.toLowerCase().includes(needle)),
   )
 
+  const added = useFields('users').info
   const columns: Column<Person>[] = [
     {
       key: 'name',
@@ -70,6 +72,7 @@ export default function UsersList({ me }: { me: User }) {
       render: (p) =>
         p.active ? <span className="muted">{AVAILABILITY_LABEL[p.availability ?? 'available']}</span> : <span className="state inactive">Inactive</span>,
     },
+    ...customColumns<Person>(added),
   ]
 
   return (

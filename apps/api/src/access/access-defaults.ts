@@ -55,6 +55,10 @@ export const DEFAULT_RULES: RuleSpec[] = [
   ...ticketRules('incidents', 'incidents'),
   ...ticketRules('requests', 'service requests'),
 
+  { table: 'subtasks', operation: 'read', roles: STAFF, description: 'The desk sees every subtask.' },
+  { table: 'subtasks', operation: 'create', roles: STAFF, description: 'The desk splits incidents and requests into subtasks.' },
+  { table: 'subtasks', operation: 'write', roles: STAFF, description: 'The desk works every subtask.' },
+
   { table: 'users', operation: 'read', roles: ['admin'], description: 'Admins see everyone.', locked: true },
   { table: 'users', operation: 'create', roles: ['admin'], description: 'Admins add people.', locked: true },
   { table: 'users', operation: 'write', roles: ['admin'], description: 'Admins change people, reset passwords and deactivate accounts.', locked: true },

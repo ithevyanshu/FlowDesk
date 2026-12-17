@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { api, can, type Category, type Group, type User } from '../api'
 import { ListTable, type Column } from '../ListTable'
 import { RecordHeader } from '../Record'
+import { customColumns, useFields } from '../fields'
 
 /** Categories and where each sends new tickets: a list only; each row opens its form. */
 export default function CategoriesList({ me }: { me: User }) {
@@ -18,6 +19,7 @@ export default function CategoriesList({ me }: { me: User }) {
     if (can(me, 'groups', 'read')) api<Group[]>('/groups').then(setGroups).catch(() => {})
   }, [me, writable])
 
+  const added = useFields('categories').info
   const columns: Column<Category>[] = [
     {
       key: 'name',
@@ -38,6 +40,7 @@ export default function CategoriesList({ me }: { me: User }) {
       },
     },
     { key: 'active', label: 'On the ticket form', render: (c) => (c.active ? 'Shown' : <span className="muted">Hidden</span>) },
+    ...customColumns<Category>(added),
   ]
 
   return (

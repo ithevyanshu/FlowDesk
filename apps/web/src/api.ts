@@ -39,11 +39,12 @@ export const AVAILABILITY_NOTE: Record<Availability, string> = {
   offline: 'Not working today',
 }
 
-export type AccessTable = 'incidents' | 'requests' | 'users' | 'groups' | 'categories' | 'catalog' | 'knowledge' | 'reports' | 'slas'
-export const ACCESS_TABLES: AccessTable[] = ['incidents', 'requests', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas']
+export type AccessTable = 'incidents' | 'requests' | 'subtasks' | 'users' | 'groups' | 'categories' | 'catalog' | 'knowledge' | 'reports' | 'slas'
+export const ACCESS_TABLES: AccessTable[] = ['incidents', 'requests', 'subtasks', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas']
 export const ACCESS_TABLE_LABEL: Record<AccessTable, string> = {
   incidents: 'Incidents',
   requests: 'Service requests',
+  subtasks: 'Subtasks',
   users: 'Users',
   groups: 'Groups',
   categories: 'Categories',
@@ -147,6 +148,8 @@ export interface TicketListItem {
   updatedAt: string
   /** The resolution clock; null when none runs (awaiting approval, or no SLA policy). */
   sla: { dueAt: string; state: SlaState } | null
+  /** Values of the columns admins added, by key. */
+  custom?: Record<string, unknown>
 }
 
 export type SlaState = 'on_track' | 'at_risk' | 'breached' | 'paused' | 'met'
@@ -188,6 +191,8 @@ export interface SlaDefinition {
   updatedAt: string
   /** Clocks still running on it (list only). */
   running?: number
+  /** Values of the columns admins added, by key. */
+  custom?: Record<string, unknown>
 }
 
 /** One clock on one ticket, for the list of every ticket's SLAs. */
@@ -259,11 +264,63 @@ export interface Ticket {
   catalogItem: (Ref & { formFields: CatalogField[] }) | null
   allowedTransitions: { to: TicketStatus; requires?: NoteKind }[]
   canEdit: boolean
-  /** Which fields the access rules let this person change now. */
-  editable: Record<'priority' | 'category' | 'group' | 'assignee', boolean>
+  /** Which fields the access rules let this person change now; custom: the columns admins added. */
+  editable: Record<'priority' | 'category' | 'group' | 'assignee' | 'custom', boolean>
   canComment: boolean
   canAddWorkNote: boolean
   slas: Sla[]
+  custom: Record<string, unknown>
+  /** Subtasks still open: resolving waits for them. */
+  openSubtasks: string[]
+  canAddSubtask: boolean
+}
+
+export type SubtaskStatus = 'open' | 'in_progress' | 'on_hold' | 'complete' | 'cancelled'
+export const SUBTASK_STATUSES: SubtaskStatus[] = ['open', 'in_progress', 'on_hold', 'complete', 'cancelled']
+export const SUBTASK_STATUS_LABEL: Record<SubtaskStatus, string> = {
+  open: 'Open',
+  in_progress: 'In progress',
+  on_hold: 'On hold',
+  complete: 'Complete',
+  cancelled: 'Cancelled',
+}
+export type SubtaskNote = 'reason' | 'note'
+
+/** A piece of an incident or request, handed to a group. */
+export interface SubtaskListItem {
+  id: string
+  number: string
+  status: SubtaskStatus
+  priority: Priority
+  title: string
+  createdAt: string
+  updatedAt: string
+  closedAt: string | null
+  parent: { id: string; number: string; title: string; type: TicketType }
+  groupName: string
+  assigneeName: string | null
+  custom: Record<string, unknown>
+}
+
+export interface Subtask {
+  id: string
+  number: string
+  status: SubtaskStatus
+  priority: Priority
+  title: string
+  description: string
+  onHoldReason: string | null
+  closeNote: string | null
+  closedAt: string | null
+  createdAt: string
+  updatedAt: string
+  custom: Record<string, unknown>
+  parent: { id: string; number: string; title: string; type: TicketType; status: TicketStatus }
+  group: Ref
+  assignee: Ref | null
+  createdBy: Ref
+  allowedTransitions: { to: SubtaskStatus; requires?: SubtaskNote }[]
+  canEdit: boolean
 }
 
 export type NoteKind = 'reason' | 'resolution' | 'comment'
@@ -311,6 +368,8 @@ export interface Category {
   description: string | null
   defaultGroupId: string | null
   active: boolean
+  /** Values of the columns admins added, by key. */
+  custom?: Record<string, unknown>
 }
 
 export interface GroupMember {
@@ -328,6 +387,8 @@ export interface Group {
   email: string | null
   manager: { id: string; name: string } | null
   members: GroupMember[]
+  /** Values of the columns admins added, by key. */
+  custom?: Record<string, unknown>
 }
 
 export interface CatalogField {
@@ -353,6 +414,8 @@ export interface CatalogItemAdmin extends CatalogItem {
   fulfilmentGroupId: string | null
   active: boolean
   approvers: { id: string; name: string; active: boolean }[]
+  /** Values of the columns admins added, by key. */
+  custom?: Record<string, unknown>
 }
 
 export type ApprovalState = 'pending' | 'approved' | 'rejected' | 'skipped'
@@ -426,6 +489,8 @@ export interface KbArticle extends Omit<KbArticleSummary, 'excerpt'> {
   authorName: string
   createdAt: string
   canEdit: boolean
+  /** Values of the columns admins added, by key. */
+  custom?: Record<string, unknown>
 }
 
 /** Desk performance for tickets opened in a period (GET /reports/summary, staff only). */

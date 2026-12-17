@@ -4,6 +4,7 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import { changePasswordSchema, type ChangePasswordDto } from '../auth/auth.schemas.js';
 import { AuthorizationService, Can } from '@nestjs/authorization';
 import { AccessService } from '../access/access.service.js';
+import { FieldsService } from '../fields/fields.service.js';
 import { CredentialsService } from '../auth/credentials.service.js';
 import type { User } from './user.js';
 import { UserPolicy } from './user.policy.js';
@@ -31,6 +32,7 @@ export class UsersController {
     private readonly userImportService: UserImportService,
     private readonly accessService: AccessService,
     private readonly authorizationService: AuthorizationService,
+    private readonly fields: FieldsService,
   ) {}
 
   @Get('me')
@@ -75,7 +77,11 @@ export class UsersController {
   @Can(UserPolicy, 'create')
   async create(@CurrentUser() me: User, @Body({ schema: createUserSchema }) body: CreateUserDto) {
     if (body.roles?.some((r) => r !== 'requester')) await this.authorizationService.authorize(UserPolicy, 'setRoles', me);
-    return this.credentialsService.register({ ...body, temporary: true });
+    const { custom: input, ...account } = body;
+    const custom = this.fields.prepare('users', { values: this.fields.valuesOf('users', account), custom: input, scope: 'create' });
+    const user = await this.credentialsService.register({ ...account, temporary: true });
+    if (Object.keys(custom).length) await this.usersRepository.update(user.id, { custom });
+    return { ...user, custom };
   }
 
   /**
@@ -107,9 +113,12 @@ export class UsersController {
   @Patch('users/:id')
   @Can(UserPolicy, 'manage')
   async update(@CurrentUser() me: User, @Param('id', { schema: idSchema }) id: string, @Body({ schema: updateUserSchema }) body: UpdateUserDto) {
-    const { password, ...changes } = body;
+    const { password, custom: input, ...changes } = body;
     if (changes.roles) await this.authorizationService.authorize(UserPolicy, 'setRoles', me);
-    const user = await this.usersRepository.update(id, changes);
+    const before = await this.usersRepository.customOf(id);
+    if (!before) throw new NotFoundException();
+    const custom = this.fields.prepare('users', { values: this.fields.valuesOf('users', changes), custom: input, before, scope: 'update' });
+    const user = await this.usersRepository.update(id, { ...changes, ...(input && { custom }) });
     if (!user) throw new NotFoundException();
     if (password) {
       // A reset: the old password and every session using it stop working.

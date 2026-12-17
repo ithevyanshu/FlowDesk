@@ -23,6 +23,13 @@ import SlaForm from './pages/SlaForm'
 import SlaList from './pages/SlaList'
 import TicketSlasList from './pages/TicketSlasList'
 import { ListLayoutsProvider } from './ListTable'
+import { FieldsProvider } from './FieldInputs'
+import FieldForm from './pages/FieldForm'
+import NewSubtask from './pages/NewSubtask'
+import SubtaskDetail from './pages/SubtaskDetail'
+import SubtasksList from './pages/SubtasksList'
+import TableFields from './pages/TableFields'
+import TablesList from './pages/TablesList'
 import CategoriesList from './pages/CategoriesList'
 import CategoryForm from './pages/CategoryForm'
 import GroupForm from './pages/GroupForm'
@@ -56,7 +63,9 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <Shell user={user} setUser={setUser} />
+      <FieldsProvider>
+        <Shell user={user} setUser={setUser} />
+      </FieldsProvider>
     </BrowserRouter>
   )
 }
@@ -88,6 +97,9 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       <Route path="/tickets" element={<TicketList user={user} />} />
       <Route path="/tickets/new" element={<NewTicketRedirect />} />
       <Route path="/tickets/:ref" element={<TicketDetail user={user} />} />
+      {can(user, 'subtasks', 'read') && <Route path="/subtasks" element={<SubtasksList me={user} />} />}
+      {can(user, 'subtasks', 'create') && <Route path="/subtasks/new" element={<NewSubtask />} />}
+      {can(user, 'subtasks', 'read') && <Route path="/subtasks/:ref" element={<SubtaskDetail />} />}
 
       {can(user, 'users', 'read') && <Route path="/users" element={<UsersList me={user} />} />}
       {can(user, 'users', 'create') && <Route path="/users/new" element={<UserForm me={user} />} />}
@@ -110,6 +122,10 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {admin && <Route path="/acl/new" element={<AclForm />} />}
       {admin && <Route path="/acl/:id" element={<AclForm />} />}
       {admin && <Route path="/access" element={<Navigate to="/acl" replace />} />}
+      {admin && <Route path="/tables" element={<TablesList me={user} />} />}
+      {admin && <Route path="/tables/:table" element={<TableFields me={user} />} />}
+      {admin && <Route path="/tables/:table/fields/new" element={<FieldForm />} />}
+      {admin && <Route path="/tables/:table/fields/:key" element={<FieldForm />} />}
 
       {can(user, 'slas', 'read') && <Route path="/slas" element={<SlaList me={user} />} />}
       {can(user, 'slas', 'create') && <Route path="/slas/new" element={<SlaForm me={user} />} />}

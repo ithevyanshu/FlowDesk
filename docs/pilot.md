@@ -53,6 +53,8 @@ The pilot is separate from development: its own containers, database and files. 
 7. **Hand over passwords.** The import shows each temporary password once: **Download passwords**, then give each person theirs in person or by chat, never in a shared channel. Each person chooses their own password at first sign-in. Delete the downloaded file afterwards.
 8. **Help articles** (*Knowledge, Knowledge base*): edit or archive the four starter articles, and add a few answers the team gives often. Requesters see them when they search and while they describe a problem.
 
+Optional: **Tables and fields** (*Administration, Tables and fields*) adds columns the team needs, such as an asset tag on incidents, and makes fields mandatory or hidden, for every record or only in some states. Start with none and add them when the team asks.
+
 If someone forgets their password: *Users*, open the person, **Reset password**. It shows a new temporary password once and signs them out everywhere.
 
 ## What to tell the pilot team

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { api, can, formatDate, isStaff, SLA_LABEL, STATUS_LABEL, TYPE_LABEL, type Page, type TicketListItem, type TicketType, type User } from '../api'
 import { ListTable, type Column } from '../ListTable'
 import { RecordHeader, type RelatedLink } from '../Record'
+import { customColumns, useFields, type TableInfo } from '../fields'
 
 const OPEN = 'new,pending_approval,assigned,in_progress,on_hold'
 /** Staff queues: which slice of the desk to look at. */
@@ -36,6 +37,8 @@ export default function TicketList({ user, type }: { user: User; type?: TicketTy
   const [error, setError] = useState('')
   const status = params.get('status') ?? OPEN
   const page = Number(params.get('page') ?? 1)
+  // Added columns belong to one table: the combined list has none.
+  const added = useFields(type === 'service_request' ? 'requests' : 'incidents').info
 
   useEffect(() => {
     const query = new URLSearchParams(params)
@@ -149,7 +152,7 @@ export default function TicketList({ user, type }: { user: User; type?: TicketTy
       {error && <p className="error">{error}</p>}
       {data && data.items.length === 0 && <p className="empty">No tickets in this view</p>}
       {data && data.items.length > 0 && (
-        <ListTable list={type === 'incident' ? 'incidents' : type === 'service_request' ? 'requests' : 'tickets'} columns={ticketColumns(user)} rows={data.items} rowKey={(t) => t.id} me={user} />
+        <ListTable list={type === 'incident' ? 'incidents' : type === 'service_request' ? 'requests' : 'tickets'} columns={ticketColumns(user, type ? added : undefined)} rows={data.items} rowKey={(t) => t.id} me={user} />
       )}
 
       {data && pages > 1 && (
@@ -182,7 +185,7 @@ function related(user: User, type?: TicketType): RelatedLink[] {
 }
 
 /** Every column a ticket list can show; requester and SLA columns are the desk's. */
-function ticketColumns(user: User): Column<TicketListItem>[] {
+function ticketColumns(user: User, added?: TableInfo): Column<TicketListItem>[] {
   const staff = isStaff(user)
   return [
     { key: 'number', label: 'Number', className: 'num', render: (t) => <Link to={`/tickets/${t.number}`}>{t.number}</Link> },
@@ -226,5 +229,6 @@ function ticketColumns(user: User): Column<TicketListItem>[] {
           { key: 'slaState', label: 'SLA stage', render: (t: TicketListItem) => (t.sla ? SLA_LABEL[t.sla.state] : <span className="muted">None</span>), default: false },
         ]
       : []),
+    ...customColumns<TicketListItem>(added),
   ]
 }

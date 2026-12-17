@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { api, can, formatMinutes, PRIORITY_LABEL, TYPE_LABEL, type SlaDefinition, type User } from '../api'
 import { ListTable, type Column } from '../ListTable'
 import { RecordHeader } from '../Record'
+import { customColumns, useFields } from '../fields'
 import { definitionSchedule } from '../sla'
 
 /** Every SLA definition: the response and resolution targets per priority and ticket type. */
@@ -16,6 +17,7 @@ export default function SlaList({ me }: { me: User }) {
       .catch(() => setError('Could not load the SLA definitions'))
   }, [])
 
+  const added = useFields('slas').info
   const columns: Column<SlaDefinition>[] = [
     { key: 'name', label: 'Name', render: (d) => <Link to={`/slas/${d.id}`}>{d.name}</Link> },
     { key: 'type', label: 'Ticket type', render: (d) => (d.ticketType ? TYPE_LABEL[d.ticketType] : 'Both') },
@@ -31,6 +33,7 @@ export default function SlaList({ me }: { me: User }) {
     },
     { key: 'status', label: 'Status', render: (d) => (d.active ? 'Active' : <span className="muted">Inactive</span>) },
     { key: 'description', label: 'Description', render: (d) => <span className="muted">{d.description}</span>, default: false },
+    ...customColumns<SlaDefinition>(added),
   ]
 
   return (

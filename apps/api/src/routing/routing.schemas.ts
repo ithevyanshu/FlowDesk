@@ -1,12 +1,15 @@
 import { z } from 'zod';
 
 const optionalText = (max: number) => z.string().trim().max(max).nullable().optional();
+/** Values for the columns admins added, by key. */
+const custom = z.record(z.string().max(60), z.unknown()).optional();
 
 export const createGroupSchema = z.object({
   name: z.string().trim().min(2).max(100),
   description: optionalText(500),
   email: z.email().nullable().optional(),
   managerId: z.uuid().nullable().optional(),
+  custom,
 });
 export type CreateGroupDto = z.infer<typeof createGroupSchema>;
 
@@ -17,6 +20,7 @@ export const createCategorySchema = z.object({
   name: z.string().trim().min(2).max(100),
   description: optionalText(500),
   defaultGroupId: z.uuid().nullable().optional(),
+  custom,
 });
 export type CreateCategoryDto = z.infer<typeof createCategorySchema>;
 

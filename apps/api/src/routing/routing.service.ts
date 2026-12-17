@@ -4,6 +4,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../database/db.js';
 import { auditLog, catalogItems, categories, groupMembers, groups, users } from '../database/schema.js';
+import { FieldsService } from '../fields/fields.service.js';
 import { isStaff } from '../users/user.js';
 import type { CreateCategoryDto, CreateGroupDto, UpdateCategoryDto, UpdateGroupDto } from './routing.schemas.js';
 
@@ -17,7 +18,10 @@ const isUniqueViolation = (e: unknown) =>
 
 @Injectable()
 export class RoutingService {
-  constructor(@InjectDrizzle() private readonly db: Db) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Db,
+    private readonly fields: FieldsService,
+  ) {}
 
   // ------------------------------------------------------------ routing rules
 
@@ -59,6 +63,7 @@ export class RoutingService {
           name: groups.name,
           description: groups.description,
           email: groups.email,
+          custom: groups.custom,
           manager: { id: manager.id, name: manager.name },
         })
         .from(groups)
@@ -78,8 +83,9 @@ export class RoutingService {
 
   async createGroup(actorId: string, input: CreateGroupDto) {
     if (input.managerId) await this.requireStaff(input.managerId, 'Manager');
+    const custom = this.fields.prepare('groups', { values: this.fields.valuesOf('groups', input), custom: input.custom, scope: 'create' });
     try {
-      const [group] = await this.db.insert(groups).values(input).returning();
+      const [group] = await this.db.insert(groups).values({ ...input, custom }).returning();
       await this.audit('group', group.id, actorId, 'created', { name: { from: null, to: group.name } });
       return group;
     } catch (e) {
@@ -92,9 +98,15 @@ export class RoutingService {
     const before = await this.db.query.groups.findFirst({ where: eq(groups.id, id) });
     if (!before) throw new NotFoundException('Group not found');
     if (input.managerId) await this.requireStaff(input.managerId, 'Manager');
+    const custom = this.fields.prepare('groups', { values: this.fields.valuesOf('groups', { ...before, ...input }), custom: input.custom, before: before.custom, scope: 'update' });
     try {
-      const [after] = await this.db.update(groups).set(input).where(eq(groups.id, id)).returning();
-      await this.audit('group', id, actorId, 'updated', diff(before, after, Object.keys(input)));
+      const [after] = await this.db
+        .update(groups)
+        .set({ ...input, ...(input.custom && { custom }) })
+        .where(eq(groups.id, id))
+        .returning();
+      const changes = { ...diff(before, after, Object.keys(input).filter((k) => k !== 'custom')), ...this.fields.describeChanges('groups', before.custom, after.custom) };
+      await this.audit('group', id, actorId, 'updated', changes);
       return after;
     } catch (e) {
       if (isUniqueViolation(e)) throw new ConflictException('A group with that name already exists');
@@ -130,6 +142,7 @@ export class RoutingService {
         description: categories.description,
         defaultGroupId: categories.defaultGroupId,
         active: categories.active,
+        custom: categories.custom,
       })
       .from(categories)
       .where(includeInactive ? undefined : eq(categories.active, true))
@@ -138,8 +151,9 @@ export class RoutingService {
 
   async createCategory(actorId: string, input: CreateCategoryDto) {
     if (input.defaultGroupId) await this.requireGroup(input.defaultGroupId);
+    const custom = this.fields.prepare('categories', { values: this.fields.valuesOf('categories', input), custom: input.custom, scope: 'create' });
     try {
-      const [category] = await this.db.insert(categories).values(input).returning();
+      const [category] = await this.db.insert(categories).values({ ...input, custom }).returning();
       await this.audit('category', category.id, actorId, 'created', { name: { from: null, to: category.name } });
       return category;
     } catch (e) {
@@ -152,9 +166,19 @@ export class RoutingService {
     const before = await this.db.query.categories.findFirst({ where: eq(categories.id, id) });
     if (!before) throw new NotFoundException('Category not found');
     if (input.defaultGroupId) await this.requireGroup(input.defaultGroupId);
+    const custom = this.fields.prepare('categories', {
+      values: this.fields.valuesOf('categories', { ...before, ...input }),
+      custom: input.custom,
+      before: before.custom,
+      scope: 'update',
+    });
     try {
-      const [after] = await this.db.update(categories).set(input).where(eq(categories.id, id)).returning();
-      const changes = diff(before, after, Object.keys(input));
+      const [after] = await this.db
+        .update(categories)
+        .set({ ...input, ...(input.custom && { custom }) })
+        .where(eq(categories.id, id))
+        .returning();
+      const changes = { ...diff(before, after, Object.keys(input).filter((k) => k !== 'custom')), ...this.fields.describeChanges('categories', before.custom, after.custom) };
       if (changes.defaultGroupId) {
         // Record group names, not ids, so the trail stays readable.
         const ids = [before.defaultGroupId, after.defaultGroupId].filter((x): x is string => !!x);

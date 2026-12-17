@@ -41,6 +41,8 @@ const item = z.object({
   approverIds: approverIds.optional(),
   formFields: fields.optional(),
   active: z.boolean().optional(),
+  /** Values for the columns admins added, by key. */
+  custom: z.record(z.string().max(60), z.unknown()).optional(),
 });
 
 export const createCatalogItemSchema = item;

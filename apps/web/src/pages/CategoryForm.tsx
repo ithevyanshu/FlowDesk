@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiError, can, type Category, type Group, type User } from '../api'
 import { Notice, RecordHeader } from '../Record'
+import { readCustom, useFields } from '../fields'
+import { CustomInputs } from '../FieldInputs'
 
 /** One category: its name, the group new tickets go to, and whether the ticket form offers it. */
 export default function CategoryForm({ me }: { me: User }) {
@@ -14,6 +16,7 @@ export default function CategoryForm({ me }: { me: User }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const rules = useFields('categories')
 
   useEffect(() => {
     if (can(me, 'groups', 'read')) api<Group[]>('/groups').then(setGroups).catch(() => {})
@@ -31,7 +34,14 @@ export default function CategoryForm({ me }: { me: User }) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const text = (k: string) => String(form.get(k) ?? '').trim() || null
-    const body = { name: text('name'), description: text('description'), defaultGroupId: text('defaultGroupId'), ...(isNew ? {} : { active: form.has('active') }) }
+    // A hidden field has no input: leave it out rather than clear it.
+    const body = {
+      name: text('name'),
+      ...(rules.show('description') && { description: text('description') }),
+      ...(rules.show('group') && { defaultGroupId: text('defaultGroupId') }),
+      ...(isNew ? {} : { active: form.has('active') }),
+      custom: readCustom(form, rules.custom),
+    }
     setBusy(true)
     setError('')
     setNotice('')
@@ -74,21 +84,26 @@ export default function CategoryForm({ me }: { me: User }) {
           Name
           <input name="name" required minLength={2} maxLength={100} defaultValue={category?.name} disabled={!writable} />
         </label>
-        <label>
-          Description
-          <textarea name="description" rows={2} maxLength={500} defaultValue={category?.description ?? ''} disabled={!writable} />
-        </label>
-        <label>
-          New tickets go to
-          <select name="defaultGroupId" defaultValue={category?.defaultGroupId ?? ''} disabled={!writable}>
-            <option value="">Service desk triage (stays New)</option>
-            {groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {rules.show('description') && (
+          <label>
+            Description
+            <textarea name="description" rows={2} maxLength={500} defaultValue={category?.description ?? ''} disabled={!writable} required={rules.required('description')} />
+          </label>
+        )}
+        {rules.show('group') && (
+          <label>
+            New tickets go to
+            <select name="defaultGroupId" defaultValue={category?.defaultGroupId ?? ''} disabled={!writable} required={rules.required('group')}>
+              <option value="">Service desk triage (stays New)</option>
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <CustomInputs fields={rules.custom} values={category?.custom} required={rules.required} disabled={!writable} />
         {category && (
           <label className="check">
             <input type="checkbox" name="active" defaultChecked={category.active} disabled={!writable} />

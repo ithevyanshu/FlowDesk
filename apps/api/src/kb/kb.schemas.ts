@@ -7,6 +7,8 @@ const article = z.object({
   body: z.string().trim().min(20).max(50_000),
   categoryId: z.uuid().nullable().optional(),
   status: z.enum(KB_STATUSES).optional(),
+  /** Values for the columns admins added, by key. */
+  custom: z.record(z.string().max(60), z.unknown()).optional(),
 });
 
 export const createArticleSchema = article;

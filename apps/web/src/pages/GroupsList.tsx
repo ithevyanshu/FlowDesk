@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { api, can, type Category, type Group, type User } from '../api'
 import { ListTable, type Column } from '../ListTable'
 import { RecordHeader } from '../Record'
+import { customColumns, useFields } from '../fields'
 
 /** Assignment groups: a list only. Each row opens the group, where its members are managed. */
 export default function GroupsList({ me }: { me: User }) {
@@ -22,6 +23,7 @@ export default function GroupsList({ me }: { me: User }) {
   const shown = (groups ?? []).filter((g) => !needle || g.name.toLowerCase().includes(needle))
 
   const activeOf = (g: Group) => g.members.filter((m) => m.active)
+  const added = useFields('groups').info
   const columns: Column<Group>[] = [
     {
       key: 'name',
@@ -60,6 +62,7 @@ export default function GroupsList({ me }: { me: User }) {
       },
     },
     { key: 'email', label: 'Team email', render: (g) => g.email ?? <span className="muted">None</span>, default: false },
+    ...customColumns<Group>(added),
   ]
 
   return (

@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { asc, eq, inArray } from 'drizzle-orm';
+import { FieldsService } from '../fields/fields.service.js';
 import type { Db } from '../database/db.js';
 import { auditLog, catalogItemApprovers, catalogItems, categories, groups, users } from '../database/schema.js';
 import type { CreateCatalogItemDto, UpdateCatalogItemDto } from './catalog.schemas.js';
@@ -23,7 +24,10 @@ const publicColumns = {
 
 @Injectable()
 export class CatalogService {
-  constructor(@InjectDrizzle() private readonly db: Db) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Db,
+    private readonly fields: FieldsService,
+  ) {}
 
   /** What requesters can order. */
   listActive() {
@@ -34,7 +38,7 @@ export class CatalogService {
   async listAll() {
     const [items, chains] = await Promise.all([
       this.db
-        .select({ ...publicColumns, fulfilmentGroupId: catalogItems.fulfilmentGroupId, active: catalogItems.active })
+        .select({ ...publicColumns, fulfilmentGroupId: catalogItems.fulfilmentGroupId, active: catalogItems.active, custom: catalogItems.custom })
         .from(catalogItems)
         .orderBy(asc(catalogItems.name)),
       this.db
@@ -67,9 +71,13 @@ export class CatalogService {
   async create(actorId: string, input: CreateCatalogItemDto) {
     const { approverIds = [], ...values } = input;
     await this.check(values, approverIds, !!values.requiresApproval);
+    const custom = this.fields.prepare('catalog', { values: this.fields.valuesOf('catalog', values), custom: input.custom, scope: 'create' });
     try {
       return await this.db.transaction(async (tx) => {
-        const [item] = await tx.insert(catalogItems).values(values).returning();
+        const [item] = await tx
+          .insert(catalogItems)
+          .values({ ...values, custom })
+          .returning();
         await this.setChain(tx, item.id, approverIds);
         await this.audit(tx, item.id, actorId, 'created', { name: { from: null, to: item.name } });
         return item;
@@ -93,6 +101,8 @@ export class CatalogService {
     ).map((r) => r.userId);
     const chain = approverIds ?? chainBefore;
     await this.check(values, approverIds ?? [], values.requiresApproval ?? before.requiresApproval, chain);
+    const custom = this.fields.prepare('catalog', { values: this.fields.valuesOf('catalog', { ...before, ...values }), custom: input.custom, before: before.custom, scope: 'update' });
+    if (input.custom) values.custom = custom;
 
     try {
       return await this.db.transaction(async (tx) => {
@@ -101,6 +111,10 @@ export class CatalogService {
           : [before];
         const changes: Changes = {};
         for (const key of Object.keys(values) as (keyof typeof values)[]) {
+          if (key === 'custom') {
+            Object.assign(changes, this.fields.describeChanges('catalog', before.custom, after.custom));
+            continue;
+          }
           const [from, to] = [before[key], after[key]];
           if (JSON.stringify(from) !== JSON.stringify(to)) changes[key] = { from: from ?? null, to: to ?? null };
         }

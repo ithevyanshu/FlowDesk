@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api, ApiError, AVAILABILITY_LABEL, can, isStaffRoles, ROLE_LABEL, ROLE_NOTE, ROLES, type Group, type User } from '../api'
 import { Notice, RecordHeader } from '../Record'
+import { readCustom, useFields } from '../fields'
+import { CustomInputs } from '../FieldInputs'
 import type { Person } from './UsersList'
 
 /** One person: a new account (/users/new) or an existing one (/users/:id). */
@@ -17,6 +19,7 @@ export default function UserForm({ me }: { me: User }) {
   const [busy, setBusy] = useState(false)
   const writable = can(me, 'users', 'write')
   const self = person?.id === me.id
+  const rules = useFields('users')
 
   useEffect(() => {
     if (!id) return
@@ -34,6 +37,7 @@ export default function UserForm({ me }: { me: User }) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const roles = ROLES.filter((r) => form.has(`role.${r}`))
+    const custom = readCustom(form, rules.custom)
     if (!roles.length) return setError('Pick at least one role.')
     setBusy(true)
     setError('')
@@ -41,13 +45,13 @@ export default function UserForm({ me }: { me: User }) {
     try {
       if (isNew) {
         const created = await api<User>('/users', {
-          body: { name: form.get('name'), email: form.get('email'), password: form.get('password'), roles },
+          body: { name: form.get('name'), email: form.get('email'), password: form.get('password'), roles, custom },
         })
         navigate(`/users/${created.id}`, {
           state: { notice: `Added ${created.name}. Share the temporary password securely; they choose their own at first sign-in.` },
         })
       } else {
-        const updated = await api<User>(`/users/${id}`, { method: 'PATCH', body: { name: form.get('name'), roles } })
+        const updated = await api<User>(`/users/${id}`, { method: 'PATCH', body: { name: form.get('name'), roles, custom } })
         setPerson((p) => (p ? { ...p, ...updated } : p))
         setNotice('Saved.')
       }
@@ -157,6 +161,7 @@ export default function UserForm({ me }: { me: User }) {
             ))}
           </fieldset>
           {self && <p className="muted small">You can’t change your own roles: ask another admin.</p>}
+          <CustomInputs fields={rules.custom} values={person?.custom} required={rules.required} disabled={!writable} />
           <Notice error={error} notice={notice || handed} />
           {writable && (
             <div className="actions">

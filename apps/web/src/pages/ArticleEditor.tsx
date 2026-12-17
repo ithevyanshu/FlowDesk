@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiError, KB_STATUS_LABEL, type Category, type KbArticle, type KbStatus } from '../api'
 import { Markdown } from '../Markdown'
+import { readCustom, useFields } from '../fields'
+import { CustomInputs } from '../FieldInputs'
 
 /** Writes a new article (/kb/new) or edits one (/kb/:slug/edit). Staff only. */
 export default function ArticleEditor() {
@@ -13,6 +15,9 @@ export default function ArticleEditor() {
   const [preview, setPreview] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  // The status picked on the form: field rules can differ for drafts and published articles.
+  const [status, setStatus] = useState<KbStatus | null>(null)
+  const rules = useFields('knowledge', status ?? article?.status ?? 'draft')
 
   useEffect(() => {
     api<Category[]>('/categories').then(setCategories)
@@ -29,8 +34,9 @@ export default function ArticleEditor() {
     const payload = {
       title: String(form.get('title')).trim(),
       body: body.trim(),
-      categoryId: String(form.get('categoryId')) || null,
+      ...(rules.show('category') && { categoryId: String(form.get('categoryId')) || null }),
       status: String(form.get('status')) as KbStatus,
+      custom: readCustom(form, rules.custom),
     }
     setBusy(true)
     setError('')
@@ -56,10 +62,10 @@ export default function ArticleEditor() {
           Title
           <input name="title" required minLength={5} maxLength={150} defaultValue={article?.title} placeholder="Printer shows offline" />
         </label>
-        <label>
+        <label hidden={!rules.show('category')}>
           Category
-          <select name="categoryId" defaultValue={article?.category?.id ?? ''}>
-            <option value="">General</option>
+          <select name="categoryId" defaultValue={article?.category?.id ?? ''} required={rules.required('category') && rules.show('category')}>
+            <option value="">{rules.required('category') ? 'Choose a category' : 'General'}</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -91,7 +97,7 @@ export default function ArticleEditor() {
         </div>
         <label>
           Status
-          <select name="status" defaultValue={article?.status ?? 'draft'}>
+          <select name="status" defaultValue={article?.status ?? 'draft'} onChange={(e) => setStatus(e.target.value as KbStatus)}>
             {(Object.keys(KB_STATUS_LABEL) as KbStatus[]).map((s) => (
               <option key={s} value={s}>
                 {s === 'draft' ? 'Draft: only the desk sees it' : s === 'published' ? 'Published: everyone sees it' : 'Archived: hidden from search'}
@@ -99,6 +105,7 @@ export default function ArticleEditor() {
             ))}
           </select>
         </label>
+        <CustomInputs fields={rules.custom} values={article?.custom} required={rules.required} />
         {error && (
           <p role="alert" className="error">
             {error}

@@ -53,12 +53,21 @@ export class UsersRepository {
     return { user: toUser(row), passwordHash: row.active ? row.passwordHash : null };
   }
 
-  async list(): Promise<(User & { active: boolean })[]> {
+  async list(): Promise<(User & { active: boolean; custom: Record<string, unknown> })[]> {
     const rows = await this.db.select().from(users).orderBy(asc(users.name));
-    return rows.map((row) => ({ ...toUser(row), active: row.active }));
+    return rows.map((row) => ({ ...toUser(row), active: row.active, custom: row.custom }));
   }
 
-  async update(id: string, changes: { name?: string; roles?: Role[]; active?: boolean; availability?: Availability }): Promise<User | null> {
+  /** The values of the columns admins added; null when there is no such user. */
+  async customOf(id: string): Promise<Record<string, unknown> | null> {
+    const [row] = await this.db.select({ custom: users.custom }).from(users).where(eq(users.id, id));
+    return row?.custom ?? null;
+  }
+
+  async update(
+    id: string,
+    changes: { name?: string; roles?: Role[]; active?: boolean; availability?: Availability; custom?: Record<string, unknown> },
+  ): Promise<User | null> {
     // A password-only change has nothing to set here: just look the user up.
     const [row] = Object.values(changes).some((v) => v !== undefined)
       ? await this.db.update(users).set(changes).where(eq(users.id, id)).returning()

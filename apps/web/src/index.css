@@ -149,6 +149,10 @@ table.tickets { width: 100%; border-collapse: separate; border-spacing: 0; backg
 .state.on_hold::before, .state.pending_approval::before { border-color: var(--p2); }
 .state.resolved::before, .state.closed::before { background: var(--teal); border-color: var(--teal); }
 .state.rejected::before { background: var(--p1); border-color: var(--p1); }
+.state.sub-in_progress::before { border-color: var(--accent-ink); }
+.state.sub-on_hold::before { border-color: var(--p2); }
+.state.sub-complete::before { background: var(--teal); border-color: var(--teal); }
+.state.sub-cancelled::before { background: var(--muted); border-color: var(--muted); }
 
 /* forms */
 .narrow { max-width: 680px; }
@@ -822,6 +826,10 @@ p.notice[role='status'] { background: var(--ok-soft); margin: 0; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 640px) { .form-row { grid-template-columns: 1fr; } }
 fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 16px; }
+/* Field rules by state: three equal columns that fit a phone. */
+table.state-rules { table-layout: fixed; }
+.state-rules th, .state-rules td { padding: 8px; vertical-align: middle; }
+.state-rules select { width: 100%; min-width: 0; }
 .form fieldset:not(.plain) { border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin: 0; display: grid; gap: 8px; }
 .form fieldset legend { padding: 0 4px; font-size: 14px; }
 .check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 16px; }
@@ -833,3 +841,4 @@ fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; 
 .related-list { margin-top: 32px; display: grid; gap: 8px; }
 .related-list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .related-list-head h2 { margin: 0; font-size: 16px; }
+.related-list-actions { display: flex; align-items: center; gap: 16px; }

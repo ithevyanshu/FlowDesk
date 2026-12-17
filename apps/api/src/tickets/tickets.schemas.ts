@@ -14,6 +14,8 @@ export const createTicketSchema = z
     formData: z.record(z.string(), z.unknown()).optional(),
     /** Staff only: raise the ticket for another user. */
     requesterId: z.uuid().optional(),
+    /** Values for the columns admins added, by key. */
+    custom: z.record(z.string().max(60), z.unknown()).optional(),
   })
   .refine((t) => t.type === 'service_request' || !t.catalogItemId, {
     message: 'Only service requests use a catalog item',
@@ -65,6 +67,7 @@ export const updateTicketSchema = z
     assignedGroupId: z.uuid(),
     /** null unassigns the person; the group stays. */
     assigneeId: z.uuid().nullable(),
+    custom: z.record(z.string().max(60), z.unknown()),
   })
   .partial()
   .strict();
