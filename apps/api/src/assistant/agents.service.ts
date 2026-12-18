@@ -13,6 +13,8 @@ import { appUrl } from './links.js';
 import { ModelFactory } from './model-factory.js';
 import { decryptSecret, encryptSecret } from './secrets.js';
 import { TopicsService } from '../topics/topics.service.js';
+import { AgentSessionsService } from '../agent-sessions/agent-sessions.service.js';
+import type { AgentSessionToolCall } from '../database/schema.js';
 
 type AgentRow = typeof aiAgents.$inferSelect;
 
@@ -35,6 +37,7 @@ export class AgentsService {
     private readonly ai: AiService,
     private readonly models: ModelFactory,
     private readonly topics: TopicsService,
+    private readonly sessions: AgentSessionsService,
   ) {}
 
   private admin(user: User) {
@@ -135,8 +138,11 @@ export class AgentsService {
       .map(({ chat: _chat, ...a }) => a);
   }
 
-  /** One turn of a conversation: the agent may call its tools, as this person, before it answers. */
-  async chat(user: User, id: string, { messages, via }: ChatDto, request: Request) {
+  /**
+   * One turn of a conversation: the agent may call its tools, as this person, before it answers.
+   * Every turn, answered or not, is added to the person's session record.
+   */
+  async chat(user: User, id: string, { messages, via, sessionId, page }: ChatDto, request: Request) {
     const agent = await this.row(id);
     const va = via === 'virtual-agent' ? await this.settings() : null;
     // AgentDesk's AI answers everyone in the portal, whatever its own chat setting.
@@ -144,6 +150,13 @@ export class AgentsService {
     const allowed = agent.enabled && (asVirtualAgent || agent.chat === 'everyone' || (agent.chat === 'staff' && isStaff(user)));
     if (!allowed) throw new NotFoundException('Agent not found');
     const tools = agent.tools.filter((t): t is ToolName => (TOOL_NAMES as string[]).includes(t));
+    const turn = {
+      agent: { id: agent.id, name: asVirtualAgent ? va!.name : agent.name },
+      surface: asVirtualAgent ? ('portal' as const) : ('desk' as const),
+      page,
+      sessionId,
+      said: messages.at(-1)!.content,
+    };
     try {
       const result = await this.ai.generateText({
         model: this.models.create(agent.provider, agent.model, decryptSecret(agent.apiKeyEncrypted)),
@@ -155,13 +168,28 @@ export class AgentsService {
         timeout: '60s',
         label: 'agent-chat',
       });
+      const calls: AgentSessionToolCall[] = result.toolResults.map((r) => ({
+        tool: r.toolName,
+        label: TOOLS[r.toolName as ToolName]?.label ?? r.toolName,
+        input: r.input,
+        ok: !r.error,
+        ...(r.error && { error: r.error.slice(0, 500) }),
+      }));
+      const raised = result.toolResults
+        .filter((r) => r.toolName === 'create_ticket' && !r.error)
+        .map((r) => (r.output as { number?: unknown } | undefined)?.number)
+        .filter((n): n is string => typeof n === 'string');
+      const session = await this.sessions.record(user, { ...turn, reply: result.text, tools: calls, tickets: raised });
       return {
         reply: result.text,
         actions: result.toolCalls.map((c) => ({ tool: c.toolName, label: TOOLS[c.toolName as ToolName]?.label ?? c.toolName })),
+        sessionId: session,
       };
     } catch (error) {
       this.logger.warn(`Agent ${agent.name} (${agent.provider}/${agent.model}) failed: ${String(error)}`);
-      throw new BadGatewayException(`${agent.name} couldn't answer: ${providerMessage(error)}`);
+      const message = `${agent.name} couldn't answer: ${providerMessage(error)}`;
+      const session = await this.sessions.record(user, { ...turn, reply: message, failed: true }).catch(() => undefined);
+      throw new BadGatewayException({ message, sessionId: session });
     }
   }
 

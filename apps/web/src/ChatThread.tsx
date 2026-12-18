@@ -21,18 +21,39 @@ export interface ChatMessage {
 
 export const CHAT_ICON = { size: 18, strokeWidth: 1.75, 'aria-hidden': true } as const
 
-/** Sends a conversation to an AI agent and returns its answer as a message, with any topic it picked. */
-export async function askAgent(agentId: string, history: ChatMessage[], via?: 'virtual-agent', topics: TopicSummary[] = []): Promise<ChatMessage> {
+/** Holds the id of the session a conversation is recorded under, between turns. */
+export interface AgentSessionRef {
+  current?: string
+}
+
+/**
+ * Sends a conversation to an AI agent and returns its answer as a message, with any topic it picked.
+ * With `session`, the turn is recorded under that session (the first answer starts one).
+ */
+export async function askAgent(
+  agentId: string,
+  history: ChatMessage[],
+  via?: 'virtual-agent',
+  topics: TopicSummary[] = [],
+  session?: AgentSessionRef,
+): Promise<ChatMessage> {
   try {
-    const res = await api<{ reply: string; actions: ChatMessage['actions'] }>(`/agents/${agentId}/chat`, {
-      body: { messages: history.filter((m) => !m.failed && m.content).slice(-40).map(({ role, content }) => ({ role, content })), ...(via && { via }) },
+    const res = await api<{ reply: string; actions: ChatMessage['actions']; sessionId?: string }>(`/agents/${agentId}/chat`, {
+      body: {
+        messages: history.filter((m) => !m.failed && m.content).slice(-40).map(({ role, content }) => ({ role, content })),
+        ...(via && { via }),
+        ...(session?.current && { sessionId: session.current }),
+        page: window.location.pathname.slice(0, 300),
+      },
     })
+    if (session && res.sessionId) session.current = res.sessionId
     // The agent marks a topic that fits with [[topic:<id>]]; it becomes a button.
     const picked = [...res.reply.matchAll(/\[\[topic:([0-9a-f-]{36})\]\]/g)].map((m) => m[1])
     const offers = topics.filter((t) => picked.includes(t.id))
     const content = res.reply.replace(/\s*\[\[topic:[^\]]*\]\]/g, '').trim()
     return { role: 'assistant', content: content || '(No answer)', actions: res.actions, ...(offers.length && { topics: offers }) }
   } catch (e) {
+    if (session && e instanceof ApiError && typeof e.data.sessionId === 'string') session.current = e.data.sessionId
     return { role: 'assistant', content: e instanceof ApiError ? e.message : 'Something went wrong. Try again.', failed: true }
   }
 }

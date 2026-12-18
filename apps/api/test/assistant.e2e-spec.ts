@@ -5,6 +5,7 @@ import { FakeModel } from '@nestjs/ai/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { ModelFactory } from '../src/assistant/model-factory.js';
+import { AgentSessionsService } from '../src/agent-sessions/agent-sessions.service.js';
 import { createApp, createUser, signInAdmin, type TestUser } from './helpers.js';
 
 /** The smallest valid PNG: one transparent pixel. */
@@ -208,6 +209,91 @@ describe('Branding, access tokens, MCP and AI agents (e2e)', () => {
       expect(res.body.message).toContain("Ask IT couldn't answer");
     });
 
+    it('records each session: who, which agent, where, every message, its tools and tickets', async () => {
+      model.reply(
+        { toolCalls: [{ name: 'create_ticket', input: { type: 'incident', title: 'Printer jams on every page' } }] },
+        (call) => `Raised ${String((call.toolResults[0]?.output as { number?: string } | undefined)?.number)}`,
+      );
+      const first = await http()
+        .post(`/api/agents/${agentId}/chat`)
+        .set('Cookie', requester.cookie)
+        .send({ messages: [{ role: 'user', content: 'The printer jams, raise it please' }], page: '/portal' })
+        .expect(200);
+      expect(first.body.sessionId).toEqual(expect.any(String));
+      model.reply('Anything else?');
+      const second = await http()
+        .post(`/api/agents/${agentId}/chat`)
+        .set('Cookie', requester.cookie)
+        .send({
+          messages: [
+            { role: 'user', content: 'The printer jams, raise it please' },
+            { role: 'assistant', content: first.body.reply },
+            { role: 'user', content: 'Thanks' },
+          ],
+          sessionId: first.body.sessionId,
+        })
+        .expect(200);
+      expect(second.body.sessionId).toBe(first.body.sessionId);
+
+      // Only admins read them.
+      await http().get('/api/agent-sessions').set('Cookie', requester.cookie).expect(403);
+      const list = await http().get('/api/agent-sessions').set('Cookie', admin).expect(200);
+      const row = list.body.find((s: { id: string }) => s.id === first.body.sessionId);
+      const number = /INC\d+/.exec(first.body.reply)![0];
+      expect(row).toMatchObject({ userId: requester.id, agentName: 'Ask IT', surface: 'desk', page: '/portal', messageCount: 4, toolCalls: 1, tickets: [number], endedAt: null });
+      const { body: session } = await http().get(`/api/agent-sessions/${first.body.sessionId}`).set('Cookie', admin).expect(200);
+      expect(session.messages.map((m: { role: string; content: string }) => [m.role, m.content])).toEqual([
+        ['user', 'The printer jams, raise it please'],
+        ['assistant', `Raised ${number}`],
+        ['user', 'Thanks'],
+        ['assistant', 'Anything else?'],
+      ]);
+      expect(session.messages[1].tools).toEqual([{ tool: 'create_ticket', label: 'Raise incidents and requests', input: expect.objectContaining({ title: 'Printer jams on every page' }), ok: true }]);
+
+      // Someone else can't add to it or end it: their message starts a session of their own.
+      model.reply('Hi');
+      const mine = await http()
+        .post(`/api/agents/${agentId}/chat`)
+        .set('Cookie', admin)
+        .send({ messages: [{ role: 'user', content: 'hello' }], sessionId: first.body.sessionId })
+        .expect(200);
+      expect(mine.body.sessionId).not.toBe(first.body.sessionId);
+
+      // Ending it closes it; the next message starts a new one.
+      await http().post(`/api/agent-sessions/${first.body.sessionId}/end`).set('Cookie', requester.cookie).expect(204);
+      const { body: ended } = await http().get(`/api/agent-sessions/${first.body.sessionId}`).set('Cookie', admin).expect(200);
+      expect(ended.endedAt).not.toBeNull();
+      model.reply('Back again');
+      const third = await http()
+        .post(`/api/agents/${agentId}/chat`)
+        .set('Cookie', requester.cookie)
+        .send({ messages: [{ role: 'user', content: 'hello again' }], sessionId: first.body.sessionId })
+        .expect(200);
+      expect(third.body.sessionId).not.toBe(first.body.sessionId);
+    });
+
+    it('records answers that failed', async () => {
+      model.reply(new Error('Overloaded'));
+      const failed = await http().post(`/api/agents/${agentId}/chat`).set('Cookie', requester.cookie).send({ messages: [{ role: 'user', content: 'are you there?' }] }).expect(502);
+      expect(failed.body.sessionId).toEqual(expect.any(String));
+      const { body: session } = await http().get(`/api/agent-sessions/${failed.body.sessionId}`).set('Cookie', admin).expect(200);
+      expect(session.messages[1]).toMatchObject({ role: 'assistant', failed: true });
+    });
+
+    it('deletes sessions 90 days after they started, and ends idle ones', async () => {
+      const sessions = app.get(AgentSessionsService);
+      model.reply('Hello');
+      const res = await http().post(`/api/agents/${agentId}/chat`).set('Cookie', requester.cookie).send({ messages: [{ role: 'user', content: 'hi' }] }).expect(200);
+      const day = 24 * 60 * 60 * 1000;
+      await sessions.prune(new Date(Date.now() + 2 * 60 * 60 * 1000));
+      const { body: idle } = await http().get(`/api/agent-sessions/${res.body.sessionId}`).set('Cookie', admin).expect(200);
+      expect(idle.endedAt).toBe(idle.lastActivityAt);
+      await sessions.prune(new Date(Date.now() + 89 * day));
+      await http().get(`/api/agent-sessions/${res.body.sessionId}`).set('Cookie', admin).expect(200);
+      await sessions.prune(new Date(Date.now() + 91 * day));
+      await http().get(`/api/agent-sessions/${res.body.sessionId}`).set('Cookie', admin).expect(404);
+    });
+
     it('power the portal Virtual Agent, which is guided until an admin picks one', async () => {
       // The test database outlives a run: start from the defaults.
       await http().patch('/api/virtual-agent').set('Cookie', admin).send({ enabled: true, name: 'AgentDesk', greeting: '', agentId: null }).expect(200);
@@ -228,6 +314,9 @@ describe('Branding, access tokens, MCP and AI agents (e2e)', () => {
         .expect(200);
       expect(res.body.reply).toBe('Hello from the Virtual Agent');
       expect(model.lastCall?.instructions).toContain('You are Help bot');
+      // Its session is the portal's, under AgentDesk's name.
+      const { body: session } = await http().get(`/api/agent-sessions/${res.body.sessionId}`).set('Cookie', admin).expect(200);
+      expect(session).toMatchObject({ surface: 'portal', agentName: 'Help bot', agentId: staffOnlyId });
 
       // Turned off, it no longer speaks for that agent.
       await http().patch('/api/virtual-agent').set('Cookie', admin).send({ enabled: false }).expect(200);

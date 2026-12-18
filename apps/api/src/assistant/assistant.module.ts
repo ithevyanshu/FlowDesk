@@ -5,6 +5,7 @@ import { Authenticate } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { McpModule } from '@nestjs/mcp';
 import { KbModule } from '../kb/kb.module.js';
+import { AgentSessionsModule } from '../agent-sessions/agent-sessions.module.js';
 import { TopicsModule } from '../topics/topics.module.js';
 import { TicketsModule } from '../tickets/tickets.module.js';
 import { UsersModule } from '../users/users.module.js';
@@ -18,6 +19,7 @@ import { TokensService } from './tokens.service.js';
 @Module({
   imports: [
     TopicsModule,
+    AgentSessionsModule,
     UsersModule,
     TicketsModule,
     KbModule,

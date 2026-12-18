@@ -26,6 +26,10 @@ export const chatSchema = z.object({
     .refine((m) => m.at(-1)?.role === 'user', 'The last message must be yours'),
   /** Speaking as the portal's AgentDesk, under its name. */
   via: z.literal('virtual-agent').optional(),
+  /** The session this message continues (from the last answer); a new one starts without it. */
+  sessionId: z.uuid().optional(),
+  /** The page the chat was opened on, for the session record. */
+  page: z.string().max(300).optional(),
 });
 export type ChatDto = z.infer<typeof chatSchema>;
 

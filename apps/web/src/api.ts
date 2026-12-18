@@ -97,10 +97,13 @@ export interface AclRuleList {
 
 export class ApiError extends Error {
   readonly status: number
+  /** The whole error body, for answers that carry more than a message. */
+  readonly data: Record<string, unknown>
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, data: Record<string, unknown> = {}) {
     super(message)
     this.status = status
+    this.data = data
   }
 }
 
@@ -116,7 +119,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   if (!res.ok) {
     const data = await res.json().catch(() => ({}))
     const message = Array.isArray(data.message) ? data.message.join('; ') : (data.message ?? res.statusText)
-    throw new ApiError(res.status, message)
+    throw new ApiError(res.status, message, data)
   }
   return res.status === 204 ? (undefined as T) : res.json()
 }
@@ -273,6 +276,24 @@ export interface Ticket {
   /** Subtasks still open: resolving waits for them. */
   openSubtasks: string[]
   canAddSubtask: boolean
+  /** Its parent ticket, if it has one this person may see. */
+  parent: LinkedTicket | null
+  /** Its child tickets this person may see. */
+  children: LinkedTicket[]
+  /** Child tickets still open (numbers only): resolving waits for them. */
+  openChildren: string[]
+  /** Whether this person may set or remove its parent and children. */
+  canLink: boolean
+}
+
+/** A parent or child ticket, as the other ticket's page lists it. */
+export interface LinkedTicket {
+  id: string
+  number: string
+  title: string
+  type: TicketType
+  status: TicketStatus
+  priority: Priority
 }
 
 export type SubtaskStatus = 'open' | 'in_progress' | 'on_hold' | 'complete' | 'cancelled'

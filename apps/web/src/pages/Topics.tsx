@@ -10,7 +10,7 @@ const COLUMNS: Column<Topic>[] = [
   { key: 'keywords', label: 'Starts when someone types', render: (t) => (t.keywords.length ? t.keywords.join(', ') : 'Buttons only') },
   { key: 'blocks', label: 'Blocks', render: (t) => t.flow.nodes.length },
   { key: 'enabled', label: 'State', render: (t) => (t.enabled ? 'On' : 'Off') },
-  { key: 'updatedAt', label: 'Updated', render: (t) => formatDate(t.updatedAt) },
+  { key: 'updatedAt', label: 'Updated', render: (t) => formatDate(t.updatedAt), sortValue: (t) => t.updatedAt },
 ]
 
 /** Administration, Topics: guided conversations for AgentDesk and the Agent Panel. Admins only. */

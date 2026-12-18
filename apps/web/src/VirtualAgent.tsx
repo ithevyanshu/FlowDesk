@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import { X } from 'lucide-react'
 import { api, STATUS_LABEL, type KbArticleSummary, type Page, type TicketListItem, type User } from './api'
-import { askAgent, CHAT_ICON, ChatInput, matchTopics, MessageBubble, useScrollToEnd, type ChatMessage } from './ChatThread'
+import { askAgent, CHAT_ICON, ChatInput, matchTopics, MessageBubble, useScrollToEnd, type AgentSessionRef, type ChatMessage } from './ChatThread'
+import { useEndSessionsOnLeave } from './agentSessions'
 import { AgentDeskMark } from './Logo'
 import type { TopicSummary } from './pages/topicTypes'
 import { useTopicRun } from './topicRun'
@@ -47,6 +48,9 @@ export function VirtualAgent({ user }: { user: User }) {
   const location = useLocation()
   const run = useTopicRun('portal', PORTAL_PATHS)
   const end = useScrollToEnd([turns.length, busy, open])
+  // The conversation with its AI is recorded as one session, ended when the page is left.
+  const session = useRef<AgentSessionRef>({})
+  useEndSessionsOnLeave(() => [session.current])
   const firstName = user.name.split(' ')[0] ?? user.name
 
   useEffect(() => {
@@ -131,7 +135,7 @@ export function VirtualAgent({ user }: { user: User }) {
       if (run.active?.waiting) return say(...(await run.answer(text)))
       const matches = matchTopics(text, topics)
       if (matches.length) return say({ role: 'assistant', content: 'I can walk you through this:', topics: matches })
-      if (info?.ai) return say(await askAgent(info.ai.id, [{ role: 'assistant', content: greeting }, ...history], 'virtual-agent', topics))
+      if (info?.ai) return say(await askAgent(info.ai.id, [{ role: 'assistant', content: greeting }, ...history], 'virtual-agent', topics, session.current))
       let articles: KbArticleSummary[] = []
       try {
         articles = (await api<KbArticleSummary[]>(`/kb/articles?${new URLSearchParams({ q: text })}`)).slice(0, 3)

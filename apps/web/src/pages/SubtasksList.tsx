@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api, can, type Page, type SubtaskListItem, type User } from '../api'
+import { useOpenSysId } from '../search'
 import { ListTable } from '../ListTable'
 import { RecordHeader } from '../Record'
 import { ExportButton } from '../ExportButton'
@@ -41,6 +42,8 @@ export default function SubtasksList({ me }: { me: User }) {
     }
   }, [params])
 
+  const openSysId = useOpenSysId()
+  const sort = params.get('sort') ? { key: params.get('sort')!, dir: params.get('dir') === 'desc' ? ('desc' as const) : ('asc' as const) } : null
   const update = (changes: Record<string, string>) => {
     const next = new URLSearchParams(params)
     for (const [k, v] of Object.entries(changes)) next.set(k, v)
@@ -90,16 +93,20 @@ export default function SubtasksList({ me }: { me: User }) {
         <input
           type="search"
           aria-label="Search"
-          placeholder="Search number, title or parent"
+          placeholder="Search number, title, parent or Sys ID"
           defaultValue={params.get('q') ?? ''}
-          onKeyDown={(e) => e.key === 'Enter' && update({ q: e.currentTarget.value })}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return
+            const value = e.currentTarget.value
+            void openSysId(value).then((opened) => !opened && update({ q: value }))
+          }}
         />
       </div>
 
       {error && <p className="error">{error}</p>}
       {!data && !error && <p className="muted">Loading…</p>}
       {data && data.items.length === 0 && <p className="empty">No subtasks in this view</p>}
-      {data && data.items.length > 0 && <ListTable list="subtasks" columns={subtaskColumns(info)} rows={data.items} rowKey={(s) => s.id} me={me} />}
+      {data && data.items.length > 0 && <ListTable list="subtasks" columns={subtaskColumns(info)} rows={data.items} rowKey={(s) => s.id} me={me} sort={sort} onSortChange={(next) => update({ sort: next.key, dir: next.dir })} />}
       {data && pages > 1 && (
         <div className="pager">
           <button className="secondary" disabled={page <= 1} onClick={() => update({ page: String(page - 1) })}>

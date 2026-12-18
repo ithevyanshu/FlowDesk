@@ -27,9 +27,9 @@ export function subtaskColumns(info: TableInfo | undefined, withParent = true): 
     { key: 'status', label: 'Status', render: (s) => <span className={`state sub-${s.status}`}>{SUBTASK_STATUS_LABEL[s.status]}</span> },
     { key: 'group', label: 'Assignment group', render: (s) => s.groupName },
     { key: 'assignee', label: 'Assigned to', render: (s) => s.assigneeName ?? <span className="muted">Group queue</span> },
-    { key: 'opened', label: 'Opened', className: 'when', render: (s) => formatDate(s.createdAt), default: withParent },
-    { key: 'closed', label: 'Closed', className: 'when', render: (s) => (s.closedAt ? formatDate(s.closedAt) : <span className="muted">Open</span>), default: !withParent },
-    { key: 'updated', label: 'Updated', className: 'when', render: (s) => formatDate(s.updatedAt), default: false },
+    { key: 'opened', label: 'Opened', className: 'when', render: (s) => formatDate(s.createdAt), sortValue: (s) => s.createdAt, default: withParent },
+    { key: 'closed', label: 'Closed', className: 'when', render: (s) => (s.closedAt ? formatDate(s.closedAt) : <span className="muted">Open</span>), sortValue: (s) => s.closedAt, default: !withParent },
+    { key: 'updated', label: 'Updated', className: 'when', render: (s) => formatDate(s.updatedAt), sortValue: (s) => s.updatedAt, default: false },
     ...customColumns<SubtaskListItem>(info),
   ]
 }

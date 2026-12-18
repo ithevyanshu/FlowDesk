@@ -5,7 +5,8 @@ import { AgentDeskMark } from './Logo'
 import { ResizeHandle } from './ResizeHandle'
 import { api, type User } from './api'
 import { setAgentPanel, useAgentPanel } from './agentPanelState'
-import { askAgent, CHAT_ICON, ChatInput, matchTopics, MessageBubble, useScrollToEnd, type ChatMessage } from './ChatThread'
+import { askAgent, CHAT_ICON, ChatInput, matchTopics, MessageBubble, useScrollToEnd, type AgentSessionRef, type ChatMessage } from './ChatThread'
+import { endAgentSession, useEndSessionsOnLeave } from './agentSessions'
 import type { TopicSummary } from './pages/topicTypes'
 import { useTopicRun } from './topicRun'
 
@@ -48,6 +49,10 @@ export function AgentPanel({ user }: { user: User }) {
   const [busy, setBusy] = useState(false)
   const admin = user.roles.includes('admin')
   const run = useTopicRun('desk', DESK_PATHS)
+  // Each agent's conversation is recorded as a session of its own.
+  const sessions = useRef<Record<string, AgentSessionRef>>({})
+  const sessionFor = (key: string) => (sessions.current[key] ??= {})
+  useEndSessionsOnLeave(() => Object.values(sessions.current))
 
   useEffect(() => {
     if (!open || agents) return
@@ -123,13 +128,14 @@ export function AgentPanel({ user }: { user: User }) {
       if (run.active?.waiting) return say(...(await run.answer(text)))
       const matches = matchTopics(text, topics)
       if (matches.length) return say({ role: 'assistant', content: 'I can walk you through this:', topics: matches })
-      if (agent) return say(await askAgent(agent.id, history, undefined, topics))
+      if (agent) return say(await askAgent(agent.id, history, undefined, topics, sessionFor(thread)))
       say({ role: 'assistant', content: 'I can only run topics here: pick one below.', topics })
     })
   }
 
   function reset() {
     run.stop()
+    endAgentSession(sessionFor(thread))
     setThreads((t) => ({ ...t, [thread]: [] }))
   }
 

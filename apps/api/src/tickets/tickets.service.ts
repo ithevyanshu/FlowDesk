@@ -20,6 +20,7 @@ import {
   lt,
   or,
   sql,
+  type AnyColumn,
   type SQL,
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -32,6 +33,7 @@ import {
   groups,
   subtasks,
   ticketComments,
+  ticketLinks,
   tickets,
   ticketSlas,
   users,
@@ -97,6 +99,45 @@ const checkRequires = (from: TicketRow['status'], to: TicketRow['status']) =>
 /** Escapes LIKE wildcards so a search for "100%" matches literally. */
 const likeContains = (text: string) =>
   `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+/** Columns a ticket list sorts by, by the keys the web app's columns use. */
+const TICKET_SORTS = {
+  number: tickets.number,
+  title: tickets.title,
+  type: tickets.type,
+  category: categories.name,
+  priority: tickets.priority,
+  status: tickets.status,
+  requester: requester.name,
+  group: groups.name,
+  assignee: assignee.name,
+  opened: tickets.createdAt,
+  updated: tickets.updatedAt,
+  sla: ticketSlas.dueAt,
+  slaState: ticketSlas.dueAt,
+  sys_id: tickets.id,
+} as const;
+
+/**
+ * The ORDER BY for a list: the chosen column (empty values last), then newest first so pages
+ * stay stable. An added column (u_...) sorts by its value as text.
+ */
+export function sortOrder(
+  sorts: Record<string, AnyColumn | SQL>,
+  custom: AnyColumn,
+  query: { sort?: string; dir?: 'asc' | 'desc' },
+): SQL | undefined {
+  if (!query.sort) return undefined;
+  const column =
+    sorts[query.sort] ??
+    (/^u_[a-z0-9_]+$/.test(query.sort)
+      ? sql`(${custom} ->> ${query.sort})`
+      : undefined);
+  if (!column) return undefined;
+  return query.dir === 'desc'
+    ? sql`${column} desc nulls last`
+    : sql`${column} asc nulls last`;
+}
 
 /** How a write is made: `quiet` skips the emails (imports). */
 export interface WriteOptions {
@@ -391,7 +432,13 @@ export class TicketsService {
         .leftJoin(groups, eq(groups.id, tickets.assignedGroupId))
         .leftJoin(categories, eq(categories.id, tickets.categoryId))
         .where(where)
-        .orderBy(desc(tickets.createdAt), desc(tickets.number))
+        .orderBy(
+          ...[
+            sortOrder(TICKET_SORTS, tickets.custom, query),
+            desc(tickets.createdAt),
+            desc(tickets.number),
+          ].filter((o) => !!o),
+        )
         .limit(query.pageSize)
         .offset((query.page - 1) * query.pageSize),
       this.db.select({ total: count() }).from(tickets).where(where),
@@ -512,6 +559,12 @@ export class TicketsService {
       editable: { ...editable, custom: canCustom },
       // Resolving waits for these: numbers only, so they say nothing to people who can't see subtasks.
       openSubtasks: await this.openSubtasks(ticket.id),
+      ...(await this.links(user, ticket.id)),
+      // Linking a parent or child takes changing one of the two tickets: the desk's job.
+      canLink:
+        isStaff(user) &&
+        EDITABLE.includes(ticket.status) &&
+        (await this.access.canTicket(user, 'write', facts)),
       canAddSubtask:
         EDITABLE.includes(ticket.status) &&
         this.access.can(user, 'subtasks', 'create') &&
@@ -559,6 +612,11 @@ export class TicketsService {
       if (open.length)
         throw new ConflictException(
           `Finish or cancel its subtasks first: ${open.join(', ')}`,
+        );
+      const children = await this.openChildren(ticket.id);
+      if (children.length)
+        throw new ConflictException(
+          `Resolve its child tickets first: ${children.join(', ')}`,
         );
     }
     // The new status's field rules apply on the way in, e.g. a field that must be filled to resolve.
@@ -895,6 +953,53 @@ export class TicketsService {
     return rows.map((r) => r.number);
   }
 
+  /**
+   * A ticket's parent and children, as far as this person may see them, and the numbers of its
+   * children still open (numbers only, like open subtasks: resolving waits for them).
+   */
+  private async links(user: User, ticketId: string) {
+    const readable = (await this.access.ticketReadFilter(user)) ?? sql`false`;
+    const summary = {
+      id: tickets.id,
+      number: tickets.number,
+      title: tickets.title,
+      type: tickets.type,
+      status: tickets.status,
+      priority: tickets.priority,
+    };
+    const [[parent], children, openChildren] = await Promise.all([
+      this.db
+        .select(summary)
+        .from(ticketLinks)
+        .innerJoin(tickets, eq(tickets.id, ticketLinks.parentId))
+        .where(and(eq(ticketLinks.childId, ticketId), readable)),
+      this.db
+        .select(summary)
+        .from(ticketLinks)
+        .innerJoin(tickets, eq(tickets.id, ticketLinks.childId))
+        .where(and(eq(ticketLinks.parentId, ticketId), readable))
+        .orderBy(asc(tickets.number)),
+      this.openChildren(ticketId),
+    ]);
+    return { parent: parent ?? null, children, openChildren };
+  }
+
+  /** Numbers of the ticket's child tickets that are still open (not resolved, closed or rejected). */
+  async openChildren(ticketId: string) {
+    const rows = await this.db
+      .select({ number: tickets.number })
+      .from(ticketLinks)
+      .innerJoin(tickets, eq(tickets.id, ticketLinks.childId))
+      .where(
+        and(
+          eq(ticketLinks.parentId, ticketId),
+          inArray(tickets.status, [...ACTIVE_STATUSES]),
+        ),
+      )
+      .orderBy(asc(tickets.number));
+    return rows.map((r) => r.number);
+  }
+
   /** Built-in field values by the names field rules use. */
   private values(
     t: Pick<
@@ -955,7 +1060,7 @@ export class TicketsService {
     return { ...ticket, approverIds };
   }
 
-  private audit(
+  audit(
     tx: Pick<Db, 'insert'>,
     ticketId: string,
     actorId: string | null,

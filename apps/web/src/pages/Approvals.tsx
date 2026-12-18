@@ -20,8 +20,8 @@ const columns = (paths: ReturnType<typeof usePaths>): Column<ApprovalInboxItem>[
     ),
   },
   { key: 'requester', label: 'Requested by', render: (a) => a.requester.name },
-  { key: 'step', label: 'Your step', className: 'when', render: (a) => `${a.step} of ${a.steps}` },
-  { key: 'waiting', label: 'Waiting since', className: 'when', render: (a) => formatDate(a.waitingSince) },
+  { key: 'step', label: 'Your step', className: 'when', render: (a) => `${a.step} of ${a.steps}`, sortValue: (a) => a.step },
+  { key: 'waiting', label: 'Waiting since', className: 'when', render: (a) => formatDate(a.waitingSince), sortValue: (a) => a.waitingSince },
 ]
 
 export default function Approvals({ me }: { me: User }) {

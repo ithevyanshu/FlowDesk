@@ -882,3 +882,74 @@ export const cloneBackups = pgTable(
   },
   (t) => [index('clone_backups_org_created_idx').on(t.orgId, t.createdAt)],
 );
+
+/**
+ * Parent and child tickets: a ticket has at most one parent (one row per child) and any number
+ * of children. A parent can't be resolved while a child is still open.
+ */
+export const ticketLinks = pgTable(
+  'ticket_links',
+  {
+    childId: uuid('child_id')
+      .primaryKey()
+      .references(() => tickets.id, { onDelete: 'cascade' }),
+    parentId: uuid('parent_id')
+      .notNull()
+      .references(() => tickets.id, { onDelete: 'cascade' }),
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('ticket_links_parent_idx').on(t.parentId)],
+);
+
+/** One tool an agent called on the way to an answer. */
+export interface AgentSessionToolCall {
+  tool: string;
+  label: string;
+  input: unknown;
+  /** False when the tool was refused or failed. */
+  ok: boolean;
+  error?: string;
+}
+
+/** One message of an agent session, as it was said. */
+export interface AgentSessionMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  at: string;
+  tools?: AgentSessionToolCall[];
+  /** The agent couldn't answer (provider error). */
+  failed?: boolean;
+}
+
+/**
+ * A conversation with an AI agent, from the desk's Agent Panel or the portal's AgentDesk:
+ * who, which agent, where, when, every message and tool call, and the tickets it raised.
+ * Deleted automatically 90 days after it started.
+ */
+export const agentSessions = pgTable(
+  'agent_sessions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Kept when the person is deleted. */
+    userName: text('user_name').notNull(),
+    agentId: uuid('agent_id').references(() => aiAgents.id, { onDelete: 'set null' }),
+    /** The agent's name then (AgentDesk's name in the portal). */
+    agentName: text('agent_name').notNull(),
+    /** 'desk': the Agent Panel. 'portal': AgentDesk. */
+    surface: text('surface').$type<'desk' | 'portal'>().notNull(),
+    /** The page it was opened on, such as /tickets/INC0001001. */
+    page: text('page').notNull().default(''),
+    messages: jsonb('messages').$type<AgentSessionMessage[]>().notNull().default([]),
+    /** Numbers of the tickets it raised. */
+    tickets: text('tickets').array().notNull().default([]),
+    toolCalls: integer('tool_calls').notNull().default(0),
+    startedAt: at('started_at').notNull().defaultNow(),
+    lastActivityAt: at('last_activity_at').notNull().defaultNow(),
+    /** Set when the person starts a new conversation, or after an hour without a message. */
+    endedAt: at('ended_at'),
+  },
+  (t) => [index('agent_sessions_org_started_idx').on(t.orgId, t.startedAt), index('agent_sessions_started_idx').on(t.startedAt)],
+);

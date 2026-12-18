@@ -55,6 +55,9 @@ import VirtualAgentSettings from './pages/VirtualAgentSettings'
 import Topics from './pages/Topics'
 import TopicDesigner from './pages/TopicDesigner'
 import PublicSite from './site/Site'
+import SearchResults from './pages/SearchResults'
+import AgentSessions from './pages/AgentSessions'
+import AgentSessionDetail from './pages/AgentSessionDetail'
 import { isPublicDoc } from './site/paths'
 
 export default function App() {
@@ -158,6 +161,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       <Route path="/tickets" element={<TicketList user={user} />} />
       <Route path="/tickets/new" element={<NewTicketRedirect />} />
       <Route path="/tickets/:ref" element={<TicketDetail user={user} />} />
+      <Route path="/search" element={<SearchResults />} />
       {can(user, 'subtasks', 'read') && <Route path="/subtasks" element={<SubtasksList me={user} />} />}
       {can(user, 'subtasks', 'create') && <Route path="/subtasks/new" element={<NewSubtask />} />}
       {can(user, 'subtasks', 'read') && <Route path="/subtasks/:ref" element={<SubtaskDetail />} />}
@@ -206,6 +210,8 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {admin && <Route path="/topics/:id" element={<TopicDesigner />} />}
       {admin && <Route path="/agents/new" element={<AgentForm />} />}
       {admin && <Route path="/agents/:id" element={<AgentForm />} />}
+      {admin && <Route path="/agent-sessions" element={<AgentSessions me={user} />} />}
+      {admin && <Route path="/agent-sessions/:id" element={<AgentSessionDetail />} />}
         </>
       )}
       <Route

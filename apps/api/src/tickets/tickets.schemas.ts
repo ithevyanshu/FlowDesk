@@ -45,6 +45,9 @@ export const listTicketsSchema = z.object({
   to: z.coerce.date().optional(),
   /** Open tickets with a running clock past its warning (at_risk) or its target (breached). */
   sla: z.enum(SLA_FLAGS).optional(),
+  /** The column to sort by (TICKET_SORTS, or an added column's u_ key); newest first without one. */
+  sort: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,59}$/).optional(),
+  dir: z.enum(['asc', 'desc']).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
@@ -72,3 +75,7 @@ export const updateTicketSchema = z
   .partial()
   .strict();
 export type UpdateTicketDto = z.infer<typeof updateTicketSchema>;
+
+/** The other ticket of a parent-child link: its number or id. */
+export const linkSchema = z.object({ ticket: ticketRefSchema }).strict();
+export type LinkDto = z.infer<typeof linkSchema>;

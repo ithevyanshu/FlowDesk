@@ -9,11 +9,12 @@ import { CommentsService } from './comments.service.js';
 import { TicketPolicy } from './ticket.policy.js';
 import { TicketsController } from './tickets.controller.js';
 import { TicketsService } from './tickets.service.js';
+import { TicketLinksService } from './ticket-links.service.js';
 
 @Module({
   imports: [RoutingModule, CatalogModule, SlaModule],
   controllers: [TicketsController, CommentsController, ApprovalsController],
-  providers: [TicketsService, CommentsService, ApprovalsService, TicketPolicy],
+  providers: [TicketsService, TicketLinksService, CommentsService, ApprovalsService, TicketPolicy],
   exports: [TicketsService, CommentsService],
 })
 export class TicketsModule {}

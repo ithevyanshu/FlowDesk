@@ -41,9 +41,9 @@ export function ticketSlaColumns(withTicket: boolean): Column<ClockRow>[] {
     { key: 'target', label: 'Target', render: (s) => targetText(s.targetMinutes, s.businessHours) },
     { key: 'state', label: 'Stage', render: (s) => <span className={`sla-due ${s.state}`}>{SLA_LABEL[s.state]}</span> },
     { key: 'left', label: 'Time left', render: (s) => slaDetail(s) },
-    { key: 'started', label: 'Started', render: (s) => formatDate(s.startedAt), className: 'when', default: false },
-    { key: 'due', label: 'Due', render: (s) => dueText(s), className: 'when' },
-    { key: 'breached', label: 'Breached', render: (s) => (s.breachedAt ? formatDate(s.breachedAt) : <span className="muted">No</span>), className: 'when', default: false },
+    { key: 'started', label: 'Started', render: (s) => formatDate(s.startedAt), sortValue: (s) => s.startedAt, className: 'when', default: false },
+    { key: 'due', label: 'Due', render: (s) => dueText(s), sortValue: (s) => s.dueAt, className: 'when' },
+    { key: 'breached', label: 'Breached', render: (s) => (s.breachedAt ? formatDate(s.breachedAt) : <span className="muted">No</span>), sortValue: (s) => s.breachedAt, className: 'when', default: false },
   ]
 }
 

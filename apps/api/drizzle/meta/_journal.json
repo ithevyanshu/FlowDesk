@@ -141,6 +141,13 @@
       "when": 1797527098475,
       "tag": "0019_clone_backups",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797535949894,
+      "tag": "0020_ticket_links_agent_sessions",
+      "breakpoints": true
     }
   ]
 }

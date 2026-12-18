@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
+import { useOpenSysId } from '../search'
 import { api, AVAILABILITY_LABEL, can, ROLE_LABEL, ROLES, type Group, type Role, type User } from '../api'
 import { ListTable, type Column } from '../ListTable'
 import { Avatar } from '../TopBar'
@@ -14,7 +15,10 @@ export default function UsersList({ me }: { me: User }) {
   const [people, setPeople] = useState<Person[] | null>(null)
   const [groups, setGroups] = useState<Group[]>([])
   const [error, setError] = useState('')
-  const [q, setQ] = useState('')
+  // The global search's "more" link brings its words along.
+  const [params] = useSearchParams()
+  const [q, setQ] = useState(params.get('q') ?? '')
+  const openSysId = useOpenSysId()
   const [role, setRole] = useState<'' | Role>('')
   const [show, setShow] = useState<'active' | 'inactive' | 'all'>('active')
 
@@ -102,7 +106,7 @@ export default function UsersList({ me }: { me: User }) {
         ]}
       />
       <div className="filters">
-        <input type="search" aria-label="Search by name or email" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input type="search" aria-label="Search by name or email" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void openSysId(q)} />
         <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value as '' | Role)}>
           <option value="">All roles</option>
           {ROLES.map((r) => (

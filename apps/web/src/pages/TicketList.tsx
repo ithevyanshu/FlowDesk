@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, can, formatDate, isStaff, SLA_LABEL, STATUS_LABEL, TYPE_LABEL, type Page, type TicketListItem, type TicketType, type User } from '../api'
 import { ListTable, type Column } from '../ListTable'
+import { useOpenSysId } from '../search'
 import { RecordHeader, type RelatedLink } from '../Record'
 import { customColumns, useFields, type TableInfo } from '../fields'
 import { ExportButton } from '../ExportButton'
@@ -48,6 +49,8 @@ export default function TicketList({ user, type }: { user: User; type?: TicketTy
   const page = Number(params.get('page') ?? 1)
   // Added columns belong to one table: the combined list has none.
   const added = useFields(type === 'service_request' ? 'requests' : 'incidents').info
+  const openSysId = useOpenSysId()
+  const sort = params.get('sort') ? { key: params.get('sort')!, dir: params.get('dir') === 'desc' ? ('desc' as const) : ('asc' as const) } : null
 
   useEffect(() => {
     const query = new URLSearchParams(params)
@@ -157,16 +160,21 @@ export default function TicketList({ user, type }: { user: User; type?: TicketTy
         <input
           type="search"
           aria-label="Search"
-          placeholder="Search number or title"
+          placeholder="Search number, title or Sys ID"
           defaultValue={params.get('q') ?? ''}
-          onKeyDown={(e) => e.key === 'Enter' && update({ q: e.currentTarget.value })}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return
+            const value = e.currentTarget.value
+            // A pasted Sys ID opens its record; anything else searches the list.
+            void openSysId(value).then((opened) => !opened && update({ q: value }))
+          }}
         />
       </div>
 
       {error && <p className="error">{error}</p>}
       {data && data.items.length === 0 && <p className="empty">No tickets in this view</p>}
       {data && data.items.length > 0 && (
-        <ListTable list={type === 'incident' ? 'incidents' : type === 'service_request' ? 'requests' : 'tickets'} columns={ticketColumns(user, type ? added : undefined)} rows={data.items} rowKey={(t) => t.id} me={user} />
+        <ListTable list={type === 'incident' ? 'incidents' : type === 'service_request' ? 'requests' : 'tickets'} columns={ticketColumns(user, type ? added : undefined)} rows={data.items} rowKey={(t) => t.id} me={user} sort={sort} onSortChange={(next) => update({ sort: next.key, dir: next.dir })} />
       )}
 
       {data && pages > 1 && (

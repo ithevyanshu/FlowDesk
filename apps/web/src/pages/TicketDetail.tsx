@@ -28,6 +28,7 @@ import {
   type NoteKind,
   type Page,
   type Priority,
+  type LinkedTicket,
   type SubtaskListItem,
   type Ticket,
   type TicketStatus,
@@ -203,6 +204,8 @@ export default function TicketDetail({ user }: { user: User }) {
         </section>
       )}
 
+      {(ticket.parent || ticket.children.length > 0 || ticket.canLink) && <TicketLinks ticket={ticket} onChanged={reload} />}
+
       {ticket.slas.length > 0 && (
         <section className="related-list" aria-labelledby="ticket-slas-title">
           <div className="related-list-head">
@@ -212,6 +215,98 @@ export default function TicketDetail({ user }: { user: User }) {
           <ListTable list="ticket-slas-related" columns={ticketSlaColumns(false)} rows={ticket.slas} rowKey={(s) => s.id} me={user} />
           {ticket.slas.some((s) => s.businessHours) && <p className="muted small">Working hours: Monday to Friday, 9:00 to 18:00 IST.</p>}
         </section>
+      )}
+    </section>
+  )
+}
+
+/**
+ * Parent and child tickets: the other side of each link, with a way to set or remove it.
+ * A parent can't be resolved while a child is still open.
+ */
+function TicketLinks({ ticket, onChanged }: { ticket: Ticket; onChanged: () => void }) {
+  const [adding, setAdding] = useState<'parent' | 'child' | null>(null)
+  const [ref, setRef] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function run(work: () => Promise<unknown>) {
+    setBusy(true)
+    setError('')
+    try {
+      await work()
+      setAdding(null)
+      setRef('')
+      onChanged()
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not change the link. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const path = `/tickets/${ticket.number}`
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const other = ref.trim().toUpperCase()
+    if (!other) return
+    void run(() =>
+      adding === 'parent' ? api(`${path}/parent`, { method: 'PUT', body: { ticket: other } }) : api(`${path}/children`, { body: { ticket: other } }),
+    )
+  }
+  const row = (t: LinkedTicket, remove?: () => void) => (
+    <li key={t.id}>
+      <Link to={`/tickets/${t.number}`}>{t.number}</Link>
+      <span className="link-title">{t.title}</span>
+      <span className={`state ${t.status}`}>{STATUS_LABEL[t.status]}</span>
+      {ticket.canLink && remove && (
+        <button type="button" className="link" disabled={busy} onClick={remove} aria-label={`Remove the link to ${t.number}`}>
+          Remove
+        </button>
+      )}
+    </li>
+  )
+
+  return (
+    <section className="related-list ticket-links" aria-labelledby="links-title">
+      <div className="related-list-head">
+        <h2 id="links-title">Parent and child tickets</h2>
+        {ticket.canLink && !adding && (
+          <span className="related-list-actions">
+            <button type="button" className="secondary small" onClick={() => setAdding('parent')}>
+              {ticket.parent ? 'Change parent' : 'Set parent'}
+            </button>
+            <button type="button" className="secondary small" onClick={() => setAdding('child')}>
+              Add child
+            </button>
+          </span>
+        )}
+      </div>
+      {adding && (
+        <form className="link-form" onSubmit={submit}>
+          <label>
+            {adding === 'parent' ? 'Parent ticket number' : 'Child ticket number'}
+            <input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="INC0001001" autoFocus required pattern="[A-Za-z]{3}[0-9]{7,}" title="A ticket number, such as INC0001001" />
+          </label>
+          <button type="submit" disabled={busy}>
+            {adding === 'parent' ? 'Set parent' : 'Add child'}
+          </button>
+          <button type="button" className="secondary" onClick={() => (setAdding(null), setError(''))}>
+            Cancel
+          </button>
+        </form>
+      )}
+      {error && <p className="error">{error}</p>}
+      <h3 className="link-heading">Parent</h3>
+      {ticket.parent ? (
+        <ul className="link-list">{row(ticket.parent, () => void run(() => api(`${path}/parent`, { method: 'DELETE' })))}</ul>
+      ) : (
+        <p className="muted small">None.</p>
+      )}
+      <h3 className="link-heading">Children</h3>
+      {ticket.children.length ? (
+        <ul className="link-list">{ticket.children.map((c) => row(c, () => void run(() => api(`${path}/children/${c.number}`, { method: 'DELETE' }))))}</ul>
+      ) : (
+        <p className="muted small">None. A parent can’t be resolved while one of its children is still open.</p>
       )}
     </section>
   )
@@ -238,7 +333,7 @@ export function Actions({ ticket, onChanged }: { ticket: Ticket; onChanged: () =
 
   if (!ticket.allowedTransitions.length) return null
   // Resolving waits for the subtasks; the API says so too.
-  const blocked = (to: TicketStatus) => to === 'resolved' && ticket.openSubtasks.length > 0
+  const blocked = (to: TicketStatus) => to === 'resolved' && (ticket.openSubtasks.length > 0 || ticket.openChildren.length > 0)
 
   async function run(to: TicketStatus, note?: string) {
     setBusy(true)
@@ -272,10 +367,13 @@ export function Actions({ ticket, onChanged }: { ticket: Ticket; onChanged: () =
             {actionLabel(ticket.status, t.to)}
           </button>
         ))}
-      {!pending && ticket.allowedTransitions.some((t) => blocked(t.to)) && (
+      {!pending && ticket.allowedTransitions.some((t) => blocked(t.to)) && ticket.openSubtasks.length > 0 && (
         <p className="muted small action-note">
           Resolve once its subtasks are complete or cancelled: {ticket.openSubtasks.join(', ')}.
         </p>
+      )}
+      {!pending && ticket.allowedTransitions.some((t) => blocked(t.to)) && ticket.openChildren.length > 0 && (
+        <p className="muted small action-note">Resolve once its child tickets are resolved: {ticket.openChildren.join(', ')}.</p>
       )}
       {pending && (
         <form className="noteform" onSubmit={submitNote}>
@@ -433,6 +531,10 @@ function describe(a: Activity): string {
   if (a.action === 'subtask_closed')
     return `${c.status?.to === 'complete' ? 'completed' : 'cancelled'} subtask ${String(c.subtask?.to)}`
   if (a.action === 'subtask_reopened') return `reopened subtask ${String(c.subtask?.to)}`
+  if (a.action === 'parent_set') return c.parent?.from ? `moved it from parent ${String(c.parent.from)} to ${String(c.parent?.to)}` : `made ${String(c.parent?.to)} its parent`
+  if (a.action === 'parent_removed') return `took it off parent ${String(c.parent?.from)}`
+  if (a.action === 'child_added') return `added child ticket ${String(c.child?.to)}`
+  if (a.action === 'child_removed') return `removed child ticket ${String(c.child?.from)}`
   if (a.action === 'auto_approved') return 'approved the request automatically: the item has no approver'
   if (a.action === 'approved' || a.action === 'rejected')
     return `${a.action} step ${String(c.step?.to)}${c.comment ? `: “${String(c.comment.to)}”` : ''}`

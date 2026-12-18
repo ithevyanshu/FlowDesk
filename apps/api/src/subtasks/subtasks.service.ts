@@ -10,7 +10,7 @@ import { inOrg, orgId } from '../tenancy/tenant.js';
 import { AccessService } from '../access/access.service.js';
 import { FieldsService } from '../fields/fields.service.js';
 import { RoutingService } from '../routing/routing.service.js';
-import { TicketsService } from '../tickets/tickets.service.js';
+import { sortOrder, TicketsService } from '../tickets/tickets.service.js';
 import { EDITABLE } from '../tickets/workflow.js';
 import { isStaff, type User } from '../users/user.js';
 import { SubtaskPolicy } from './subtask.policy.js';
@@ -25,6 +25,21 @@ const SUBTASK_NUMBER = /^TASK\d{7,}$/i;
 
 const assignee = alias(users, 'assignee');
 const createdBy = alias(users, 'created_by');
+/** Columns a subtask list sorts by, by the keys the web app's columns use. */
+const SUBTASK_SORTS = {
+  number: subtasks.number,
+  title: subtasks.title,
+  status: subtasks.status,
+  priority: subtasks.priority,
+  parent: tickets.number,
+  parentTitle: tickets.title,
+  group: groups.name,
+  assignee: assignee.name,
+  opened: subtasks.createdAt,
+  updated: subtasks.updatedAt,
+  closed: subtasks.closedAt,
+  sys_id: subtasks.id,
+} as const;
 const likeContains = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 /**
@@ -131,7 +146,9 @@ export class SubtasksService {
         .innerJoin(groups, eq(groups.id, subtasks.assignedGroupId))
         .leftJoin(assignee, eq(assignee.id, subtasks.assigneeId))
         .where(where)
-        .orderBy(query.parent ? asc(subtasks.createdAt) : desc(subtasks.createdAt), desc(subtasks.number))
+        .orderBy(
+          ...[sortOrder(SUBTASK_SORTS, subtasks.custom, query), query.parent ? asc(subtasks.createdAt) : desc(subtasks.createdAt), desc(subtasks.number)].filter((o) => !!o),
+        )
         .limit(query.pageSize)
         .offset((query.page - 1) * query.pageSize),
       this.db.select({ total: count() }).from(subtasks).innerJoin(tickets, eq(tickets.id, subtasks.parentId)).where(where),

@@ -1,12 +1,14 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import type { User } from '../users/user.js';
 import {
   createTicketSchema,
   listTicketsSchema,
+  linkSchema,
   ticketRefSchema,
   transitionSchema,
+  type LinkDto,
   updateTicketSchema,
   type CreateTicketDto,
   type ListTicketsQuery,
@@ -14,13 +16,17 @@ import {
   type UpdateTicketDto,
 } from './tickets.schemas.js';
 import { TicketsService } from './tickets.service.js';
+import { TicketLinksService } from './ticket-links.service.js';
 import { RateLimit } from '../rate-limits/rate-limit.decorator.js';
 
 /** Every signed-in user may call these; TicketsService checks TicketPolicy per ticket. */
 @Controller('tickets')
 @Can.Anyone()
 export class TicketsController {
-  constructor(private readonly ticketsService: TicketsService) {}
+  constructor(
+    private readonly ticketsService: TicketsService,
+    private readonly links: TicketLinksService,
+  ) {}
 
   @Post()
   @RateLimit('records')
@@ -55,6 +61,34 @@ export class TicketsController {
     @Body({ schema: transitionSchema }) body: TransitionDto,
   ) {
     return this.ticketsService.transition(user, ref, body);
+  }
+
+  /** Makes another ticket this one's parent (replacing any it had). */
+  @Put(':ref/parent')
+  setParent(@CurrentUser() user: User, @Param('ref', { schema: ticketRefSchema }) ref: string, @Body({ schema: linkSchema }) body: LinkDto) {
+    return this.links.setParent(user, ref, body.ticket);
+  }
+
+  @Delete(':ref/parent')
+  removeParent(@CurrentUser() user: User, @Param('ref', { schema: ticketRefSchema }) ref: string) {
+    return this.links.removeParent(user, ref);
+  }
+
+  /** Adds a child: the other ticket's parent becomes this one. Returns this ticket. */
+  @Post(':ref/children')
+  @HttpCode(200)
+  async addChild(@CurrentUser() user: User, @Param('ref', { schema: ticketRefSchema }) ref: string, @Body({ schema: linkSchema }) body: LinkDto) {
+    await this.links.setParent(user, body.ticket, ref);
+    return this.ticketsService.findOne(user, ref);
+  }
+
+  @Delete(':ref/children/:child')
+  removeChild(
+    @CurrentUser() user: User,
+    @Param('ref', { schema: ticketRefSchema }) ref: string,
+    @Param('child', { schema: ticketRefSchema }) child: string,
+  ) {
+    return this.links.removeChild(user, ref, child);
   }
 
   @Get(':ref/activity')

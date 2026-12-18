@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Columns3 } from 'lucide-react'
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Columns3, Copy, ListTree, X } from 'lucide-react'
 import { api, ApiError, type User } from './api'
+import { copyText, groupRows, nextSort, numberOf, sortRows, sysIdOf } from './listSort'
 
 /** One column a list can show. The list decides what each shows; a list editor decides which show. */
 export interface Column<T> {
@@ -10,6 +11,16 @@ export interface Column<T> {
   /** Shown until a list editor chooses otherwise. Default true. */
   default?: boolean
   className?: string
+  /** What the column sorts by on screen; without it, the text it shows. */
+  sortValue?: (row: T) => string | number | null | undefined
+  /** False: the column's name can't be clicked to sort. Default true. */
+  sortable?: boolean
+}
+
+/** A list's order: a column and a direction. */
+export interface SortState {
+  key: string
+  dir: 'asc' | 'desc'
 }
 
 type Layouts = Record<string, string[]>
@@ -52,6 +63,8 @@ export function ListTable<T>({
   me,
   rowClassName,
   caption,
+  sort: serverSort,
+  onSortChange,
 }: {
   /** Names the layout: one per list, e.g. 'incidents'. */
   list: string
@@ -61,54 +74,231 @@ export function ListTable<T>({
   me: User
   rowClassName?: (row: T) => string | undefined
   caption?: string
+  /**
+   * Paged lists sort on the server: pass the order the page was loaded in, and take the next one
+   * from onSortChange. Without them, the list sorts its rows on screen.
+   */
+  sort?: SortState | null
+  onSortChange?: (sort: SortState) => void
 }) {
   const context = useContext(LayoutsContext)
   const chosen = context?.layouts[list]
+  const [localSort, setLocalSort] = useState<SortState | null>(null)
+  const sort = onSortChange ? (serverSort ?? null) : localSort
+  const [menu, setMenu] = useState<{ x: number; y: number; sysId?: string; number?: string; column?: Column<T> } | null>(null)
+  // Grouping is each person's own choice for a list, kept in this browser.
+  const groupStore = `list-group:${list}`
+  const [groupBy, setGroupByState] = useState<string | null>(() => localStorage.getItem(groupStore))
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  const setGroupBy = (key: string | null) => {
+    setMenu(null)
+    setCollapsed(new Set())
+    setGroupByState(key)
+    if (key) localStorage.setItem(groupStore, key)
+    else localStorage.removeItem(groupStore)
+  }
+  const [copied, setCopied] = useState('')
+  // Every record has a Sys ID: a column of its own, hidden until someone shows it.
+  const withSysId = rows.some((r) => sysIdOf(r))
+  const allColumns = useMemo<Column<T>[]>(
+    () =>
+      withSysId && !columns.some((c) => c.key === 'sys_id')
+        ? [...columns, { key: 'sys_id', label: 'Sys ID', default: false, className: 'sys-id', render: (r: T) => sysIdOf(r) ?? '' }]
+        : columns,
+    [columns, withSysId],
+  )
   const shown = useMemo(() => {
-    const byKey = new Map(columns.map((c) => [c.key, c]))
+    const byKey = new Map(allColumns.map((c) => [c.key, c]))
     // A name the app no longer has is skipped; if nothing is left, the defaults show.
     const picked = chosen?.map((k) => byKey.get(k)).filter((c): c is Column<T> => !!c) ?? []
-    return picked.length ? picked : columns.filter((c) => c.default !== false)
-  }, [columns, chosen])
+    return picked.length ? picked : allColumns.filter((c) => c.default !== false)
+  }, [allColumns, chosen])
   const editor = me.roles.includes('list_editor')
+  const ordered = useMemo(() => {
+    if (onSortChange || !localSort) return rows
+    const column = allColumns.find((c) => c.key === localSort.key)
+    return column ? sortRows(rows, column, localSort.dir) : rows
+  }, [rows, allColumns, localSort, onSortChange])
+  const groupColumn = groupBy ? allColumns.find((c) => c.key === groupBy) : undefined
+  const groups = useMemo(() => (groupColumn ? groupRows(ordered, groupColumn) : null), [ordered, groupColumn])
+  const toggleGroup = (value: string) =>
+    setCollapsed((s) => {
+      const next = new Set(s)
+      if (next.has(value)) next.delete(value)
+      else next.add(value)
+      return next
+    })
+  const clickSort = (key: string) => {
+    const next = nextSort(sort, key)
+    if (onSortChange) onSortChange(next)
+    else setLocalSort(next)
+  }
+
+  // The row menu closes on a click elsewhere, Escape, scrolling or resizing.
+  useEffect(() => {
+    if (!menu) return
+    const close = () => setMenu(null)
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    const onDown = (e: MouseEvent) => !(e.target as Element).closest?.('.row-menu') && close()
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+    }
+  }, [menu])
+  useEffect(() => {
+    if (!copied) return
+    const t = setTimeout(() => setCopied(''), 2000)
+    return () => clearTimeout(t)
+  }, [copied])
+
+  const copy = async (text: string, what: string) => {
+    setMenu(null)
+    setCopied((await copyText(text)) ? `Copied ${what}: ${text}` : `Could not copy the ${what}`)
+  }
+
+  const openMenu = (e: { clientX: number; clientY: number }, what: { sysId?: string; number?: string; column?: Column<T> }) =>
+    setMenu({ x: Math.min(e.clientX, window.innerWidth - 220), y: Math.min(e.clientY, window.innerHeight - 120), ...what })
+
+  const renderRow = (row: T) => (
+    <tr
+      key={rowKey(row)}
+      className={rowClassName?.(row)}
+      onContextMenu={(e) => {
+        // Holding Shift keeps the browser's own menu, for links and text.
+        if (e.shiftKey) return
+        const sysId = sysIdOf(row)
+        const number = numberOf(row)
+        if (!sysId && !number) return
+        e.preventDefault()
+        openMenu(e, { sysId, number })
+      }}
+    >
+      {shown.map((c) => (
+        <td key={c.key} className={c.className}>
+          {c.render(row)}
+        </td>
+      ))}
+    </tr>
+  )
 
   return (
     <div className="list-table">
       {editor && context && (
         <ColumnPicker
           list={list}
-          columns={columns}
+          columns={allColumns}
           shown={shown.map((c) => c.key)}
           customised={!!chosen}
           onSave={(keys) => context.save(list, keys)}
           onReset={() => context.reset(list)}
         />
       )}
+      {groups && (
+        <p className="group-bar">
+          <ListTree size={16} strokeWidth={1.5} aria-hidden="true" />
+          <span>
+            Grouped by <strong>{groupColumn!.label}</strong>: {groups.length} {groups.length === 1 ? 'group' : 'groups'}
+            {onSortChange ? ' on this page' : ''}
+          </span>
+          <button type="button" className="link" onClick={() => setGroupBy(null)}>
+            Remove grouping
+          </button>
+        </p>
+      )}
       <div className="table-scroll">
         <table className="tickets">
           {caption && <caption className="sr-only">{caption}</caption>}
           <thead>
             <tr>
-              {shown.map((c) => (
-                <th key={c.key} scope="col">
-                  {c.label}
-                </th>
-              ))}
+              {shown.map((c) => {
+                const on = sort?.key === c.key ? sort.dir : null
+                return (
+                  <th
+                    key={c.key}
+                    scope="col"
+                    aria-sort={on ? (on === 'asc' ? 'ascending' : 'descending') : undefined}
+                    onContextMenu={(e) => {
+                      // A column's name, right-clicked, offers to group the list by it.
+                      if (e.shiftKey) return
+                      e.preventDefault()
+                      openMenu(e, { column: c })
+                    }}
+                  >
+                    {c.sortable === false ? (
+                      c.label
+                    ) : (
+                      <button type="button" className="sort-btn" onClick={() => clickSort(c.key)} title={`Sort by ${c.label}`}>
+                        {c.label}
+                        {on === 'asc' && <ArrowUp size={14} strokeWidth={1.75} aria-hidden="true" />}
+                        {on === 'desc' && <ArrowDown size={14} strokeWidth={1.75} aria-hidden="true" />}
+                      </button>
+                    )}
+                  </th>
+                )
+              })}
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={rowKey(row)} className={rowClassName?.(row)}>
-                {shown.map((c) => (
-                  <td key={c.key} className={c.className}>
-                    {c.render(row)}
-                  </td>
-                ))}
-              </tr>
-            ))}
+            {groups
+              ? groups.map((g) => {
+                  const shut = collapsed.has(g.value)
+                  return (
+                    <Fragment key={`g:${g.value}`}>
+                      <tr className="group-row">
+                        <th scope="rowgroup" colSpan={shown.length}>
+                          <button type="button" className="group-toggle" aria-expanded={!shut} onClick={() => toggleGroup(g.value)}>
+                            {shut ? <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" /> : <ChevronDown size={16} strokeWidth={1.75} aria-hidden="true" />}
+                            <span className="muted">{groupColumn!.label}:</span> {g.value || '(empty)'}
+                            <span className="group-count">{g.rows.length}</span>
+                          </button>
+                        </th>
+                      </tr>
+                      {!shut && g.rows.map(renderRow)}
+                    </Fragment>
+                  )
+                })
+              : ordered.map(renderRow)}
           </tbody>
         </table>
       </div>
+      {menu && (
+        <div className="row-menu dash-menu" role="menu" style={{ top: menu.y, left: menu.x }} aria-label={menu.column ? `Column ${menu.column.label}` : 'Row'}>
+          {menu.sysId && (
+            <button type="button" role="menuitem" className="dash-menu-item" autoFocus onClick={() => void copy(menu.sysId!, 'Sys ID')}>
+              <Copy size={16} strokeWidth={1.5} aria-hidden="true" />
+              Copy Sys ID
+            </button>
+          )}
+          {menu.number && (
+            <button type="button" role="menuitem" className="dash-menu-item" autoFocus={!menu.sysId} onClick={() => void copy(menu.number!, 'number')}>
+              <Copy size={16} strokeWidth={1.5} aria-hidden="true" />
+              Copy number
+            </button>
+          )}
+          {menu.column && menu.column.key !== groupBy && (
+            <button type="button" role="menuitem" className="dash-menu-item" autoFocus={!menu.sysId && !menu.number} onClick={() => setGroupBy(menu.column!.key)}>
+              <ListTree size={16} strokeWidth={1.5} aria-hidden="true" />
+              Group by {menu.column.label}
+            </button>
+          )}
+          {menu.column && groupBy && (
+            <button type="button" role="menuitem" className="dash-menu-item" autoFocus={menu.column.key === groupBy} onClick={() => setGroupBy(null)}>
+              <X size={16} strokeWidth={1.5} aria-hidden="true" />
+              Remove grouping
+            </button>
+          )}
+        </div>
+      )}
+      <p className="sr-only" role="status" aria-live="polite">
+        {copied}
+      </p>
+      {copied && <p className="copied-note" aria-hidden="true">{copied}</p>}
     </div>
   )
 }

@@ -29,6 +29,7 @@ import {
   ticketComments,
   ticketSlas,
   tickets,
+  ticketLinks,
   topics,
   userIdentities,
   users,
@@ -162,6 +163,11 @@ export const CLONE_TABLES: CloneTable[] = [
     table: approvals,
     where: (db, org) => inArray(approvals.ticketId, ofTickets(db, org)),
   },
+  {
+    name: 'ticket_links',
+    table: ticketLinks,
+    where: (db, org) => inArray(ticketLinks.childId, ofTickets(db, org)),
+  },
   { name: 'subtasks', table: subtasks, where: inOrg(subtasks.orgId) },
   {
     name: 'ticket_slas',
@@ -184,7 +190,8 @@ export const CLONE_TABLES: CloneTable[] = [
 
 /**
  * Never carried: sign-in sessions and tokens (sign in again, make new tokens), API tokens, MFA
- * failure counters, config sets and their links (each instance keeps its own), import history.
+ * failure counters, config sets and their links (each instance keeps its own), import history,
+ * AI agent session transcripts.
  */
 export const NOT_CLONED = [
   'sessions',
@@ -201,4 +208,6 @@ export const NOT_CLONED = [
   'data_imports',
   'instance',
   'clone_backups',
+  // Transcripts of AI agent sessions: kept 90 days where they were held, never copied.
+  'agent_sessions',
 ];

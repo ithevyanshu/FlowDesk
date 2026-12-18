@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
+import { useOpenSysId } from '../search'
 import { api, can, type Category, type Group, type User } from '../api'
 import { ListTable, type Column } from '../ListTable'
 import { RecordHeader } from '../Record'
@@ -11,7 +12,10 @@ export default function GroupsList({ me }: { me: User }) {
   const [groups, setGroups] = useState<Group[] | null>(null)
   const [categories, setCategories] = useState<Category[]>([])
   const [error, setError] = useState('')
-  const [q, setQ] = useState('')
+  // The global search's "more" link brings its words along.
+  const [params] = useSearchParams()
+  const [q, setQ] = useState(params.get('q') ?? '')
+  const openSysId = useOpenSysId()
 
   useEffect(() => {
     api<Group[]>('/groups')
@@ -87,7 +91,7 @@ export default function GroupsList({ me }: { me: User }) {
         ]}
       />
       <div className="filters">
-        <input type="search" aria-label="Search groups" placeholder="Search groups" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input type="search" aria-label="Search groups" placeholder="Search groups" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void openSysId(q)} />
       </div>
       {error && <p className="error">{error}</p>}
       {groups === null && !error ? (
