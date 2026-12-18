@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, count, eq, ne, sql } from 'drizzle-orm';
 import type { Db } from '../database/db.js';
 import { users } from '../database/schema.js';
 import { currentOrg, inOrg, orgId } from '../tenancy/tenant.js';
@@ -61,6 +61,15 @@ export class UsersRepository {
     const [row] = await this.db.select().from(users).where(eq(users.email, normalizeEmail(email)));
     if (!row) return null;
     return { user: toUser(row), passwordHash: row.active ? row.passwordHash : null };
+  }
+
+  /** How many active admins the workspace has besides this person. */
+  async otherActiveAdmins(userId: string) {
+    const [row] = await this.db
+      .select({ n: count() })
+      .from(users)
+      .where(and(inOrg(users.orgId), eq(users.active, true), ne(users.id, userId), sql`'admin' = any(${users.roles})`));
+    return row?.n ?? 0;
   }
 
   async list(): Promise<(User & { active: boolean; custom: Record<string, unknown> })[]> {

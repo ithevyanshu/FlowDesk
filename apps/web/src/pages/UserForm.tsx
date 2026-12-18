@@ -52,6 +52,8 @@ export default function UserForm({ me }: { me: User }) {
         })
       } else {
         const updated = await api<User>(`/users/${id}`, { method: 'PATCH', body: { name: form.get('name'), roles, custom } })
+        // Your own roles decide what the app shows you: start again with the new ones.
+        if (self && [...roles].sort().join() !== [...(person?.roles ?? [])].sort().join()) return window.location.reload()
         setPerson((p) => (p ? { ...p, ...updated } : p))
         setNotice('Saved.')
       }
@@ -151,7 +153,7 @@ export default function UserForm({ me }: { me: User }) {
                   type="checkbox"
                   name={`role.${r}`}
                   defaultChecked={person ? person.roles.includes(r) : r === 'requester'}
-                  disabled={!writable || self}
+                  disabled={!writable}
                 />
                 <span>
                   {ROLE_LABEL[r]}
@@ -160,7 +162,9 @@ export default function UserForm({ me }: { me: User }) {
               </label>
             ))}
           </fieldset>
-          {self && <p className="muted small">You can’t change your own roles: ask another admin.</p>}
+          {self && writable && (
+            <p className="muted small">These are your own roles. FlowDesk reloads after you save them, so menus and permissions match.</p>
+          )}
           <CustomInputs fields={rules.custom} values={person?.custom} required={rules.required} disabled={!writable} />
           <Notice error={error} notice={notice || handed} />
           {writable && (

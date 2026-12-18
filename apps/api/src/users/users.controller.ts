@@ -115,6 +115,10 @@ export class UsersController {
   async update(@CurrentUser() me: User, @Param('id', { schema: idSchema }) id: string, @Body({ schema: updateUserSchema }) body: UpdateUserDto) {
     const { password, custom: input, ...changes } = body;
     if (changes.roles) await this.authorizationService.authorize(UserPolicy, 'setRoles', me);
+    // Admins may change their own roles, but the workspace keeps at least one admin.
+    if (changes.roles && id === me.id && me.roles.includes('admin') && !changes.roles.includes('admin') && !(await this.usersRepository.otherActiveAdmins(me.id))) {
+      throw new BadRequestException('You’re the only admin here. Make someone else an admin first, then remove it from yourself.');
+    }
     const before = await this.usersRepository.customOf(id);
     if (!before) throw new NotFoundException();
     const custom = this.fields.prepare('users', { values: this.fields.valuesOf('users', changes), custom: input, before, scope: 'update' });
