@@ -15,6 +15,7 @@ import { SubtasksModule } from './subtasks/subtasks.module.js';
 import { ConfigRecorderModule } from './config-sets/recorder.module.js';
 import { ConfigSetsModule } from './config-sets/config-sets.module.js';
 import { CloneModule } from './cloning/clone.module.js';
+import { SystemLogsModule } from './system-logs/system-logs.module.js';
 import { DataTransferModule } from './data-transfer/data-transfer.module.js';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { AppController } from './app.controller.js';
@@ -97,6 +98,7 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     ConfigRecorderModule,
     ConfigSetsModule,
     CloneModule,
+    SystemLogsModule,
     KbModule,
     SearchModule,
     AgentSessionsModule,

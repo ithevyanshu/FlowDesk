@@ -393,6 +393,19 @@ People's emails are unique per server, so a move can only land on a server its p
 
 The API is `GET /api/clones/export?mode=test|move&maskText=true|false`, `POST /api/clones/restore` (multipart: `file`, `name`, `trust`, and `adminName`, `adminEmail`, `adminPassword` for a test copy), `GET /api/clones/status`, `POST /api/clones/refresh` (multipart: `file`, `confirm`, `trust`, `keepAdmins`, `keepAgentKeys`, `keepBranding`), `GET /api/clones/backups` and `POST /api/clones/backups/:id/undo` (`{ confirm }`).
 
+## System logs
+
+The server keeps what it logs in the `system_logs` table, as well as printing it.
+- **What's kept.** Warnings and errors from every part of the app: failed requests (with their stack), jobs, mail, AI agents, Redis and the rest. Set `SYSTEM_LOG_LEVEL` to `log` or `debug` to keep more. Nest's start-up lines (modules loaded, routes mapped) are never kept.
+- **How it's written.** `SystemLogger` (`src/system-logs/`) replaces Nest's console logger in `main.ts`. Entries queue in memory and are written in batches every 2 seconds. If the database can't take them, they're dropped with a line on the console, and a later entry says how many were lost, so logging never breaks a request.
+- **Which workspace.** Each entry names the workspace it happened in when the server knows it (a signed-in request, or a job for one workspace).
+- **How long.** Entries are deleted after `SYSTEM_LOG_DAYS` (30) days, checked hourly.
+- **Who sees them.** **Administration → System logs** (`/system-logs`) lists them newest first, filtered by level and by text in the message or source, with a stack under each error.
+  - Admins see their own workspace's entries.
+  - Admins whose emails are in `SYSTEM_LOG_ADMINS` see everything, server-wide entries included, with a Workspace column.
+- **API.** `GET /api/system-logs?level=warn&q=smtp&before=<id>&limit=100`, newest first. `next` is the `before` for the next page.
+- **Not in clones.** Clones never carry them: the logs belong to the server.
+
 ## Plans and rate limits
 
 Every workspace has a usage **plan** (`organisations.plan`: free, standard, business or enterprise; migration `0016_plans` puts existing workspaces on standard) and optional **overrides** for a custom deal (`organisations.rate_limits`, such as `{"aiMessagesPerDay": 5000}`). The limits for each plan are in `src/rate-limits/plans.ts`, the only place that knows plans. A subscription only has to set those two columns, then call `PlanLimitsService.forget(orgId)` (or wait up to a minute for the cache).

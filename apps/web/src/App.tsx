@@ -40,6 +40,7 @@ import DataImport from './pages/DataImport'
 import ConfigSets from './pages/ConfigSets'
 import ConfigSetDetail from './pages/ConfigSetDetail'
 import Cloning from './pages/Cloning'
+import SystemLogs from './pages/SystemLogs'
 import UsersList from './pages/UsersList'
 import Organisation from './pages/Organisation'
 import Branding from './pages/Branding'
@@ -192,6 +193,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {admin && <Route path="/config-sets" element={<ConfigSets />} />}
       {admin && <Route path="/config-sets/:id" element={<ConfigSetDetail />} />}
       {admin && <Route path="/cloning" element={<Cloning />} />}
+      {admin && <Route path="/system-logs" element={<SystemLogs />} />}
       {admin && <Route path="/tables" element={<TablesList me={user} />} />}
       {admin && <Route path="/tables/:table" element={<TableFields me={user} />} />}
       {admin && <Route path="/tables/:table/fields/new" element={<FieldForm />} />}

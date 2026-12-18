@@ -1187,3 +1187,14 @@ tr.config-waiting td { background: var(--warn-soft); }
 .clone-report { margin-top: 20px; padding: 16px; border-radius: 8px; background: var(--ok-soft); }
 .clone-report p { margin: 0 0 6px; }
 @media (max-width: 720px) { .clone-admin { grid-template-columns: minmax(0, 1fr); } }
+
+/* System logs */
+.log-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 0 0 16px; }
+.log-filters label { display: grid; gap: 4px; }
+.log-filters input { min-width: 260px; }
+.log-table .log-message { overflow-wrap: anywhere; }
+.log-table details summary { cursor: pointer; }
+.log-table pre { margin: 8px 0 0; white-space: pre-wrap; font-size: 13px; color: var(--text-2); }
+.log-level { font-weight: 600; }
+.log-error .log-level, .log-fatal .log-level { color: var(--error); }
+tr.log-warn td { background: var(--warn-soft); }

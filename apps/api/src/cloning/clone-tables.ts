@@ -208,6 +208,7 @@ export const NOT_CLONED = [
   'data_imports',
   'instance',
   'clone_backups',
+  'system_logs',
   // Transcripts of AI agent sessions: kept 90 days where they were held, never copied.
   'agent_sessions',
 ];

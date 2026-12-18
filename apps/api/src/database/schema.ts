@@ -953,3 +953,26 @@ export const agentSessions = pgTable(
   },
   (t) => [index('agent_sessions_org_started_idx').on(t.orgId, t.startedAt), index('agent_sessions_started_idx').on(t.startedAt)],
 );
+
+export const SYSTEM_LOG_LEVELS = ['fatal', 'error', 'warn', 'log', 'debug', 'verbose'] as const;
+export type SystemLogLevel = (typeof SYSTEM_LOG_LEVELS)[number];
+
+/**
+ * What the server itself logged: warnings and errors by default (SYSTEM_LOG_LEVEL), from
+ * every part of the app, including requests that failed. Kept SYSTEM_LOG_DAYS (30) days.
+ * The instance's, not a workspace's: a row names the workspace it happened in when known.
+ */
+export const systemLogs = pgTable(
+  'system_logs',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    at: at('at').notNull().defaultNow(),
+    level: text('level').$type<SystemLogLevel>().notNull(),
+    /** Where in the app: the logger's name, such as SlaJobs or ExceptionsHandler. */
+    context: text('context').notNull().default(''),
+    message: text('message').notNull(),
+    stack: text('stack'),
+    orgId: uuid('org_id').references(() => organisations.id, { onDelete: 'cascade' }),
+  },
+  (t) => [index('system_logs_at_idx').on(t.at), index('system_logs_org_at_idx').on(t.orgId, t.at)],
+);

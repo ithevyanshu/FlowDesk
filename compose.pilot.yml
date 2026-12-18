@@ -58,6 +58,9 @@ services:
       SIGNUP: ${SIGNUP:-open}
       SECRETS_KEY: ${SECRETS_KEY:-}
       TRANSFER_KEY: ${TRANSFER_KEY:-}
+      SYSTEM_LOG_LEVEL: ${SYSTEM_LOG_LEVEL:-warn}
+      SYSTEM_LOG_DAYS: ${SYSTEM_LOG_DAYS:-30}
+      SYSTEM_LOG_ADMINS: ${SYSTEM_LOG_ADMINS:-}
       # Plain HTTP on the office network: see "Security" in docs/pilot.md.
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       TRUST_PROXY: "1"
