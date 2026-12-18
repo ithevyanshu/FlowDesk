@@ -1,0 +1,6 @@
+# Files the containers read with Linux tools keep Unix line endings on every checkout, Windows
+# included: a shell script with CRLF endings stops the pilot's API from starting.
+*.sh text eol=lf
+docker/** text eol=lf
+*.Dockerfile text eol=lf
+Dockerfile text eol=lf
