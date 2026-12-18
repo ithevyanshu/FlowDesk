@@ -50,11 +50,11 @@ function Results({ q }: { q: string }) {
     <section className="search-page">
       <RecordHeader title="Search" meta={results ? `${count} ${count === 1 ? 'result' : 'results'} for “${results.query}”` : undefined} />
       <form className="filters" role="search" onSubmit={(e) => void submit(e)}>
-        <input type="search" aria-label="Search tickets, subtasks, articles and people" placeholder="Number, Sys ID, title or name" value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
+        <input type="search" aria-label="Search tickets, subtasks, problems, changes, assets, articles and people" placeholder="Number, Sys ID, title or name" value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
         <button type="submit">Search</button>
       </form>
       {error && <p className="error">{error}</p>}
-      {!q.trim() && <p className="muted">Search tickets, subtasks, articles and people by number, Sys ID, title or name.</p>}
+      {!q.trim() && <p className="muted">Search tickets, subtasks, problems, changes, assets, articles and people by number, Sys ID, title or name.</p>}
       {q.trim() && !results && !error && <p className="muted">Searching…</p>}
       {results && !results.exact && results.groups.length === 0 && <p className="empty">Nothing you can see matches “{results.query}”.</p>}
       {results?.exact && (

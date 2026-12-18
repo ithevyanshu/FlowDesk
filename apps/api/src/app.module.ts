@@ -12,6 +12,9 @@ import { AccessModule } from './access/access.module.js';
 import { ListsModule } from './lists/lists.module.js';
 import { FieldsModule } from './fields/fields.module.js';
 import { SubtasksModule } from './subtasks/subtasks.module.js';
+import { AssetsModule } from './assets/assets.module.js';
+import { ChangesModule } from './changes/changes.module.js';
+import { ProblemsModule } from './problems/problems.module.js';
 import { ConfigRecorderModule } from './config-sets/recorder.module.js';
 import { ConfigSetsModule } from './config-sets/config-sets.module.js';
 import { CloneModule } from './cloning/clone.module.js';
@@ -26,6 +29,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import type { Db } from './database/db.js';
 import * as schema from './database/schema.js';
+import { InboundMailModule } from './inbound-mail/inbound-mail.module.js';
 import { KbModule } from './kb/kb.module.js';
 import { SearchModule } from './search/search.module.js';
 import { AgentSessionsModule } from './agent-sessions/agent-sessions.module.js';
@@ -38,6 +42,8 @@ import { RoutingModule } from './routing/routing.module.js';
 import { OrganisationsModule } from './organisations/organisations.module.js';
 import { SettingsModule } from './settings/settings.module.js';
 import { TenantMiddleware } from './tenancy/tenant.middleware.js';
+import { StatusModule } from './status/status.module.js';
+import { TimeModule } from './time/time.module.js';
 import { TicketsModule } from './tickets/tickets.module.js';
 import { UsersModule } from './users/users.module.js';
 
@@ -94,6 +100,12 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     RoutingModule,
     TicketsModule,
     SubtasksModule,
+    ProblemsModule,
+    ChangesModule,
+    AssetsModule,
+    TimeModule,
+    StatusModule,
+    InboundMailModule,
     DataTransferModule,
     ConfigRecorderModule,
     ConfigSetsModule,

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, ApiError, formatDate, STATUS_LABEL, TYPE_LABEL, type Activity, type ApprovalChain, type Comment, type Ticket } from '../../api'
-import { Actions, Approval, Composer, Fact, Feed, Journey, LOCKED } from '../TicketDetail'
+import { Actions, Approval, Composer, Fact, Feed, Journey, LOCKED, Merges } from '../TicketDetail'
 
 /**
  * A ticket as the person who raised it sees it, in the portal: where it is, the conversation
@@ -63,8 +63,10 @@ export default function PortalTicket() {
               <strong>On hold:</strong> {ticket.onHoldReason}
             </p>
           )}
-          {chain.steps.length > 0 && <Approval ticket={ticket} chain={chain} onDecided={reload} />}
-          {ticket.resolutionNote && (
+          {chain.steps.length > 0 && <Approval path={`/tickets/${ticket.number}`} active={ticket.status === 'pending_approval'} chain={chain} onDecided={reload} />}
+          <Merges ticket={ticket} />
+          {ticket.affectsMe && <p className="callout">{ticket.requester.name} raised this ticket, and it affects you too. You can follow it and reply here.</p>}
+          {ticket.resolutionNote && !ticket.mergedInto && (
             <p className="callout ok">
               <strong>Resolution:</strong> {ticket.resolutionNote}
             </p>

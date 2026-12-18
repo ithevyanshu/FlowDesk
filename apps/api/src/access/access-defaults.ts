@@ -59,6 +59,18 @@ export const DEFAULT_RULES: RuleSpec[] = [
   { table: 'subtasks', operation: 'create', roles: STAFF, description: 'The desk splits incidents and requests into subtasks.' },
   { table: 'subtasks', operation: 'write', roles: STAFF, description: 'The desk works every subtask.' },
 
+  { table: 'problems', operation: 'read', roles: STAFF, description: 'The desk sees every problem.' },
+  { table: 'problems', operation: 'create', roles: STAFF, description: 'The desk raises problems behind incidents.' },
+  { table: 'problems', operation: 'write', roles: STAFF, description: 'The desk works problems and links incidents to them.' },
+
+  { table: 'changes', operation: 'read', roles: STAFF, description: 'The desk sees every change and the change calendar.' },
+  { table: 'changes', operation: 'create', roles: STAFF, description: 'The desk raises changes.' },
+  { table: 'changes', operation: 'write', roles: STAFF, description: 'The desk plans and carries out changes. Their boards approve them.' },
+
+  { table: 'assets', operation: 'read', roles: STAFF, description: 'The desk sees every asset and what depends on it.' },
+  { table: 'assets', operation: 'create', roles: STAFF, description: 'The desk adds assets.' },
+  { table: 'assets', operation: 'write', roles: STAFF, description: 'The desk keeps assets and their relationships up to date.' },
+
   { table: 'users', operation: 'read', roles: ['admin'], description: 'Admins see everyone.', locked: true },
   { table: 'users', operation: 'create', roles: ['admin'], description: 'Admins add people.', locked: true },
   { table: 'users', operation: 'write', roles: ['admin'], description: 'Admins change people, reset passwords and deactivate accounts.', locked: true },
@@ -86,6 +98,13 @@ export const DEFAULT_RULES: RuleSpec[] = [
   { table: 'slas', operation: 'read', roles: STAFF, description: 'The desk sees SLA definitions and every ticket’s SLA clocks.' },
   { table: 'slas', operation: 'create', roles: ['admin'], description: 'Admins add SLA definitions.' },
   { table: 'slas', operation: 'write', roles: ['admin'], description: 'Admins change SLA definitions.' },
+
+  { table: 'services', operation: 'read', roles: ['requester', 'approver', ...STAFF], description: 'Everyone sees the status page.' },
+  { table: 'services', operation: 'create', roles: ['admin'], description: 'Admins add services to the status page.' },
+  { table: 'services', operation: 'write', roles: ['admin'], description: 'Admins change services.' },
+  { table: 'status_notices', operation: 'read', roles: ['requester', 'approver', ...STAFF], description: 'Everyone reads status notices.' },
+  { table: 'status_notices', operation: 'create', roles: STAFF, description: 'The desk posts status notices.' },
+  { table: 'status_notices', operation: 'write', roles: STAFF, description: 'The desk updates and resolves status notices.' },
 ];
 
 /** The rules a new workspace starts with: the same access each role always had. */

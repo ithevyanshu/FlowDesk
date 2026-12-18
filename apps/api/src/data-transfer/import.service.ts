@@ -16,6 +16,11 @@ import {
   dataImports,
   groups,
   kbArticles,
+  problems,
+  assetClasses,
+  assets,
+  changes,
+  changeTemplates,
   tickets,
   users,
   type ImportCounts,
@@ -23,6 +28,21 @@ import {
 import { FieldsService } from '../fields/fields.service.js';
 import { KbService } from '../kb/kb.service.js';
 import { createArticleSchema, updateArticleSchema } from '../kb/kb.schemas.js';
+import {
+  createProblemSchema,
+  updateProblemSchema,
+} from '../problems/problems.schemas.js';
+import {
+  createChangeSchema,
+  updateChangeSchema,
+} from '../changes/changes.schemas.js';
+import {
+  createAssetSchema,
+  updateAssetSchema,
+} from '../assets/assets.schemas.js';
+import { AssetsService } from '../assets/assets.service.js';
+import { ChangesService } from '../changes/changes.service.js';
+import { ProblemsService } from '../problems/problems.service.js';
 import { RoutingService } from '../routing/routing.service.js';
 import {
   createCategorySchema,
@@ -43,6 +63,9 @@ import { parseSheet, ParseError, type ImportFormat } from './parse.js';
 export const IMPORT_TABLES = [
   'incidents',
   'requests',
+  'problems',
+  'changes',
+  'assets',
   'groups',
   'categories',
   'knowledge',
@@ -105,6 +128,9 @@ class RowError extends Error {}
 const KEY_TARGET: Record<ImportTable, string> = {
   incidents: 'number',
   requests: 'number',
+  problems: 'number',
+  changes: 'number',
+  assets: 'tag',
   groups: 'name',
   categories: 'name',
   knowledge: 'slug',
@@ -145,6 +171,36 @@ const asText = (v: unknown) =>
       : String(v as string | number | boolean);
 const same = (a: unknown, b: unknown) => asText(a) === asText(b);
 
+/** A date and time from a file, as ISO text. Without a zone, it's taken in the server's. */
+function parseMoment(text: string | undefined, label: string) {
+  if (!text) return undefined;
+  const at = new Date(text);
+  if (Number.isNaN(at.getTime()))
+    throw new RowError(
+      `${label}: “${text}” isn’t a date and time, such as 2026-01-31 22:00`,
+    );
+  return at.toISOString();
+}
+
+/** The values a file gives that differ from the record's, for an update. Missing cells change nothing. */
+function changed(
+  row: { custom: Record<string, unknown> },
+  values: Record<string, unknown>,
+  custom: Record<string, unknown>,
+) {
+  const before = row as Record<string, unknown>;
+  return {
+    ...Object.fromEntries(
+      Object.entries(values).filter(
+        ([k, value]) => value !== undefined && !same(before[k], value),
+      ),
+    ),
+    ...(Object.entries(custom).some(
+      ([k, value]) => !same(row.custom[k], value),
+    ) && { custom }),
+  };
+}
+
 /**
  * Brings CSV and XML files into a table. Every row is written through the same service the screens
  * use, so access rules, required fields, routing and SLAs apply as usual; tickets send no emails
@@ -161,6 +217,9 @@ export class ImportService {
     private readonly ticketsService: TicketsService,
     private readonly routing: RoutingService,
     private readonly kb: KbService,
+    private readonly problemsService: ProblemsService,
+    private readonly changesService: ChangesService,
+    private readonly assetsService: AssetsService,
   ) {}
 
   /** What each table's columns can fill: its own fields, then the columns admins added. */
@@ -178,6 +237,99 @@ export class ImportService {
     const own: Record<ImportTable, ImportTarget[]> = {
       incidents: this.ticketTargets(false),
       requests: this.ticketTargets(true),
+      problems: [
+        { key: 'sys_id', label: 'Sys ID', matchOnly: true },
+        { key: 'number', label: 'Number', matchOnly: true },
+        {
+          key: 'title',
+          label: 'Title',
+          required: true,
+          aliases: ['short_description', 'subject', 'summary'],
+        },
+        { key: 'description', label: 'Description', aliases: ['details'] },
+        { key: 'priority', label: 'Priority' },
+        {
+          key: 'root_cause',
+          label: 'Root cause',
+          aliases: ['cause', 'cause_notes'],
+        },
+        { key: 'workaround', label: 'Workaround', aliases: ['work_around'] },
+        {
+          key: 'assignment_group',
+          label: 'Assignment group',
+          aliases: ['group'],
+        },
+        { key: 'assigned_to', label: 'Assigned to', aliases: ['assignee'] },
+      ],
+      changes: [
+        { key: 'sys_id', label: 'Sys ID', matchOnly: true },
+        { key: 'number', label: 'Number', matchOnly: true },
+        {
+          key: 'title',
+          label: 'Title',
+          required: true,
+          aliases: ['short_description', 'subject', 'summary'],
+        },
+        { key: 'type', label: 'Type' },
+        {
+          key: 'template',
+          label: 'Template',
+          aliases: ['standard_change_template'],
+        },
+        { key: 'description', label: 'Description', aliases: ['details'] },
+        { key: 'risk', label: 'Risk' },
+        { key: 'impact', label: 'Impact' },
+        {
+          key: 'services',
+          label: 'Affected services',
+          aliases: ['service', 'business_service'],
+        },
+        {
+          key: 'planned_start',
+          label: 'Planned start',
+          aliases: ['start_date', 'start'],
+        },
+        {
+          key: 'planned_end',
+          label: 'Planned end',
+          aliases: ['end_date', 'end'],
+        },
+        { key: 'implementation_plan', label: 'Implementation plan' },
+        { key: 'backout_plan', label: 'Backout plan' },
+        { key: 'test_plan', label: 'Test plan' },
+        { key: 'override_reason', label: 'Override reason' },
+        {
+          key: 'assignment_group',
+          label: 'Assignment group',
+          aliases: ['group'],
+        },
+        { key: 'assigned_to', label: 'Assigned to', aliases: ['assignee'] },
+      ],
+      assets: [
+        { key: 'sys_id', label: 'Sys ID', matchOnly: true },
+        {
+          key: 'tag',
+          label: 'Asset tag',
+          aliases: ['asset', 'asset_number', 'number'],
+        },
+        {
+          key: 'name',
+          label: 'Name',
+          required: true,
+          aliases: ['display_name', 'title'],
+        },
+        { key: 'class', label: 'Class', aliases: ['type', 'ci_class'] },
+        { key: 'status', label: 'Status', aliases: ['install_status'] },
+        {
+          key: 'serial',
+          label: 'Serial number',
+          aliases: ['serial_no', 'sn'],
+        },
+        { key: 'owner', label: 'Owner', aliases: ['assigned_to', 'user'] },
+        { key: 'support_group', label: 'Support group', aliases: ['group'] },
+        { key: 'location', label: 'Location' },
+        { key: 'description', label: 'Description', aliases: ['notes'] },
+      ],
       groups: [
         { key: 'sys_id', label: 'Sys ID', matchOnly: true },
         { key: 'name', label: 'Name', required: true },
@@ -295,6 +447,13 @@ export class ImportService {
       throw e;
     }
     const targets = this.targets(table);
+    if (table === 'assets')
+      targets.push(
+        ...(await this.assetsService.classFields()).map((f) => ({
+          key: `class_${f.key}`,
+          label: f.label,
+        })),
+      );
     const mapping = req.mapping
       ? this.checkMapping(req.mapping, sheet.headers, targets)
       : this.suggest(sheet.headers, targets);
@@ -498,6 +657,12 @@ export class ImportService {
       case 'incidents':
       case 'requests':
         return this.planTicket(user, table, v, req, lookups);
+      case 'problems':
+        return this.planProblem(user, v, req, lookups);
+      case 'changes':
+        return this.planChange(user, v, req, lookups);
+      case 'assets':
+        return this.planAsset(user, v, req, lookups);
       case 'groups':
         return this.planGroup(user, v, req, lookups);
       case 'categories':
@@ -638,6 +803,266 @@ export class ImportService {
         return created.number;
       },
     };
+  }
+
+  private async planProblem(
+    user: User,
+    v: Record<string, string>,
+    req: ImportRequest,
+    l: Lookups,
+  ): Promise<Plan> {
+    const custom = this.custom('problems', v);
+    const values = {
+      title: v.title,
+      description: v.description,
+      priority: v.priority ? parsePriority(v.priority) : undefined,
+      rootCause: v.root_cause,
+      workaround: v.workaround,
+      assignedGroupId: v.assignment_group
+        ? await l.group(v.assignment_group)
+        : undefined,
+      assigneeId: v.assigned_to ? await l.staff(v.assigned_to) : undefined,
+    };
+    const key = this.recordKey(req, v);
+    if (key) {
+      const [row] = await this.db
+        .select()
+        .from(problems)
+        .where(
+          and(
+            inOrg(problems.orgId),
+            req.match === 'sys_id'
+              ? eq(problems.id, key)
+              : eq(problems.number, key),
+          ),
+        );
+      if (!row)
+        throw new RowError(
+          req.match === 'sys_id'
+            ? 'No problem has this Sys ID here'
+            : `No ${key} here`,
+        );
+      if (!this.access.can(user, 'problems', 'write'))
+        throw new RowError('You can’t change problems');
+      const dto = check(updateProblemSchema, changed(row, values, custom));
+      if (!Object.keys(dto).length)
+        return { action: 'unchanged', ref: row.number, claims: row.number };
+      return {
+        action: 'update',
+        ref: row.number,
+        claims: row.number,
+        write: async () =>
+          (await this.problemsService.update(user, row.id, dto)).number,
+      };
+    }
+    if (!this.access.can(user, 'problems', 'create'))
+      throw new RowError('You can’t create problems');
+    const { rootCause, workaround, ...fresh } = values;
+    const dto = check(createProblemSchema, { ...fresh, custom });
+    const later = check(updateProblemSchema, {
+      ...(rootCause && { rootCause }),
+      ...(workaround && { workaround }),
+    });
+    return {
+      action: 'create',
+      ref: v.number ? `${dto.title} (was ${v.number})` : dto.title,
+      write: async () => {
+        const created = await this.problemsService.create(user, dto);
+        if (Object.keys(later).length)
+          await this.problemsService.update(user, created.id, later);
+        return created.number;
+      },
+    };
+  }
+
+  private async planChange(
+    user: User,
+    v: Record<string, string>,
+    req: ImportRequest,
+    l: Lookups,
+  ): Promise<Plan> {
+    const custom = this.custom('changes', v);
+    const values = {
+      title: v.title,
+      type: v.type?.toLowerCase(),
+      description: v.description,
+      risk: v.risk?.toLowerCase(),
+      impact: v.impact?.toLowerCase(),
+      services: v.services
+        ?.split(/[;,\n]/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+      plannedStart: parseMoment(v.planned_start, 'Planned start'),
+      plannedEnd: parseMoment(v.planned_end, 'Planned end'),
+      implementationPlan: v.implementation_plan,
+      backoutPlan: v.backout_plan,
+      testPlan: v.test_plan,
+      overrideReason: v.override_reason,
+      assignedGroupId: v.assignment_group
+        ? await l.group(v.assignment_group)
+        : undefined,
+      assigneeId: v.assigned_to ? await l.staff(v.assigned_to) : undefined,
+    };
+    const key = this.recordKey(req, v);
+    if (key) {
+      const [row] = await this.db
+        .select()
+        .from(changes)
+        .where(
+          and(
+            inOrg(changes.orgId),
+            req.match === 'sys_id'
+              ? eq(changes.id, key)
+              : eq(changes.number, key),
+          ),
+        );
+      if (!row)
+        throw new RowError(
+          req.match === 'sys_id'
+            ? 'No change has this Sys ID here'
+            : `No ${key} here`,
+        );
+      if (!this.access.can(user, 'changes', 'write'))
+        throw new RowError('You can’t change changes');
+      const asText = {
+        ...row,
+        plannedStart: row.plannedStart?.toISOString(),
+        plannedEnd: row.plannedEnd?.toISOString(),
+      };
+      const dto = check(updateChangeSchema, changed(asText, values, custom));
+      if (!Object.keys(dto).length)
+        return { action: 'unchanged', ref: row.number, claims: row.number };
+      return {
+        action: 'update',
+        ref: row.number,
+        claims: row.number,
+        write: async () =>
+          (await this.changesService.update(user, row.id, dto)).number,
+      };
+    }
+    if (!this.access.can(user, 'changes', 'create'))
+      throw new RowError('You can’t create changes');
+    let templateId: string | undefined;
+    if (v.template && (values.type ?? 'standard') === 'standard') {
+      const [template] = await this.db
+        .select({ id: changeTemplates.id, approved: changeTemplates.approved })
+        .from(changeTemplates)
+        .where(
+          and(
+            inOrg(changeTemplates.orgId),
+            sql`lower(${changeTemplates.name}) = lower(${v.template})`,
+          ),
+        );
+      if (!template?.approved)
+        throw new RowError(`No approved template called ${v.template}`);
+      templateId = template.id;
+      values.type = 'standard';
+    } else if (values.type === 'standard')
+      throw new RowError('A standard change needs its template’s name');
+    const dto = check(createChangeSchema, { ...values, templateId, custom });
+    return {
+      action: 'create',
+      ref: v.number ? `${dto.title} (was ${v.number})` : dto.title,
+      write: async () => (await this.changesService.create(user, dto)).number,
+    };
+  }
+
+  private async planAsset(
+    user: User,
+    v: Record<string, string>,
+    req: ImportRequest,
+    l: Lookups,
+  ): Promise<Plan> {
+    const attributes = Object.fromEntries(
+      Object.entries(v)
+        .filter(([k]) => k.startsWith('class_'))
+        .map(([k, value]) => [k.slice('class_'.length), value]),
+    );
+    const custom = this.custom('assets', v);
+    const values = {
+      tag: v.tag,
+      name: v.name,
+      classId: v.class ? await l.assetClass(v.class) : undefined,
+      status: v.status?.toLowerCase().replace(/[ -]+/g, '_'),
+      serial: v.serial,
+      ownerId: v.owner ? await l.person(v.owner) : undefined,
+      supportGroupId: v.support_group
+        ? await l.group(v.support_group)
+        : undefined,
+      location: v.location,
+      description: v.description,
+    };
+    const match =
+      req.match === 'sys_id' && v.sys_id
+        ? eq(assets.id, v.sys_id)
+        : req.match === 'key' && v.tag
+          ? sql`lower(${assets.tag}) = lower(${v.tag})`
+          : null;
+    const [row] = match
+      ? await this.db
+          .select()
+          .from(assets)
+          .where(and(inOrg(assets.orgId), match))
+      : [];
+    if (row) {
+      if (!this.access.can(user, 'assets', 'write'))
+        throw new RowError('You can’t change assets');
+      const different = Object.fromEntries(
+        Object.entries(attributes).filter(
+          ([k, value]) => !same(row.attributes[k], value),
+        ),
+      );
+      // The tag that matched may be written in other capitals: it stays as it is.
+      const { tag, ...rest } = values;
+      const dto = check(updateAssetSchema, {
+        ...changed(row, rest, custom),
+        ...(tag && tag.toLowerCase() !== row.tag.toLowerCase() && { tag }),
+        ...(Object.keys(different).length && { attributes: different }),
+      });
+      const claims = `id:${row.id}`;
+      if (!Object.keys(dto).length)
+        return { action: 'unchanged', ref: row.tag, claims };
+      return {
+        action: 'update',
+        ref: row.tag,
+        claims,
+        write: async () =>
+          (await this.assetsService.update(user, row.id, dto)).tag,
+      };
+    }
+    if (req.match === 'sys_id' && v.sys_id)
+      throw new RowError('No asset has this Sys ID here');
+    if (!this.access.can(user, 'assets', 'create'))
+      throw new RowError('You can’t create assets');
+    if (!values.classId) throw new RowError('Class is required');
+    if (v.tag && req.match !== 'key') {
+      const [taken] = await this.db
+        .select({ id: assets.id })
+        .from(assets)
+        .where(
+          and(
+            inOrg(assets.orgId),
+            sql`lower(${assets.tag}) = lower(${v.tag})`,
+          ),
+        );
+      if (taken)
+        throw new RowError(
+          `An asset with the tag ${v.tag} already exists: match rows by tag to update it`,
+        );
+    }
+    const dto = check(createAssetSchema, { ...values, attributes, custom });
+    return {
+      action: 'create',
+      ref: dto.tag ?? dto.name,
+      claims: dto.tag && `tag:${dto.tag.toLowerCase()}`,
+      write: async () => (await this.assetsService.create(user, dto)).tag,
+    };
+  }
+
+  /** What a numbered record's row is matched by: its Sys ID or number, as the import asks. */
+  private recordKey(req: ImportRequest, v: Record<string, string>) {
+    if (req.match === 'sys_id') return v.sys_id;
+    return req.match === 'key' ? v.number?.toUpperCase() : undefined;
   }
 
   private async planGroup(
@@ -919,6 +1344,27 @@ class Lookups {
         );
       return row?.id;
     });
+  }
+
+  async assetClass(name: string) {
+    const id = await this.once(
+      `asset_class:${name.toLowerCase()}`,
+      async () => {
+        const [row] = await this.db
+          .select({ id: assetClasses.id })
+          .from(assetClasses)
+          .where(
+            and(
+              inOrg(assetClasses.orgId),
+              eq(assetClasses.active, true),
+              sql`lower(${assetClasses.name}) = lower(${name})`,
+            ),
+          );
+        return row?.id;
+      },
+    );
+    if (!id) throw new RowError(`No asset class called ${name}`);
+    return id;
   }
 
   async group(name: string) {

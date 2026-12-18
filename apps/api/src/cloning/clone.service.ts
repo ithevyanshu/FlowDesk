@@ -284,7 +284,35 @@ export class CloneService {
           title: `Subtask ${String(s.number)}`,
           description: '',
         });
+      for (const p of tables.problems)
+        Object.assign(p, {
+          title: `Problem ${String(p.number)}`,
+          description: '',
+          rootCause: '',
+          workaround: '',
+        });
+      for (const c of tables.changes)
+        Object.assign(c, {
+          title: `Change ${String(c.number)}`,
+          description: '',
+          implementationPlan: '',
+          backoutPlan: '',
+          testPlan: '',
+          overrideReason: null,
+          closeNote: null,
+        });
+      for (const a of tables.assets)
+        Object.assign(a, {
+          name: `Asset ${String(a.tag)}`,
+          serial: '',
+          location: '',
+          description: '',
+          attributes: {},
+        });
       for (const c of tables.ticket_comments) c.body = '(masked)';
+      for (const t of tables.time_entries) t.note = '';
+      for (const n of tables.status_notices) n.title = 'Notice';
+      for (const u of tables.notice_updates) u.body = '(masked)';
       // A file's content can't be masked: leave them out.
       tables.attachments = [];
     }

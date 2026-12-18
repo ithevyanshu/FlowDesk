@@ -8,6 +8,7 @@ import {
   MessagesSquare,
   ScrollText,
   Logs,
+  MailOpen,
   Workflow,
   Palette,
   CheckSquare,
@@ -22,10 +23,18 @@ import {
   PlusCircle,
   ShoppingBag,
   AlertTriangle,
+  SearchAlert,
+  HardDrive,
+  Shapes,
+  CalendarDays,
+  CalendarCog,
+  GitPullRequestArrow,
   LayoutGrid,
   ShieldCheck,
   Timer,
   Hourglass,
+  ClockArrowUp,
+  Activity,
   CopyPlus,
   PackageCheck,
   Tags,
@@ -71,7 +80,13 @@ export function modulesFor(user: User): ModuleGroup[] {
       incidents && { path: '/incidents', label: 'Incidents', icon: AlertTriangle },
       requests && { path: '/requests', label: 'Service requests', icon: ShoppingBag },
       can(user, 'subtasks', 'read') && { path: '/subtasks', label: 'Subtasks', icon: ListTree },
+      can(user, 'problems', 'read') && { path: '/problems', label: 'Problems', icon: SearchAlert },
+      can(user, 'changes', 'read') && { path: '/changes', label: 'Changes', icon: GitPullRequestArrow },
+      can(user, 'changes', 'read') && { path: '/changes/calendar', label: 'Change calendar', icon: CalendarDays },
+      can(user, 'assets', 'read') && { path: '/assets', label: 'Assets', icon: HardDrive },
       { path: '/board', label: 'Task board', icon: SquareKanban },
+      { path: '/time', label: 'Time report', icon: ClockArrowUp },
+      can(user, 'services', 'read') && { path: '/status', label: 'Service status', icon: Activity },
       { path: '/portal', label: 'Self-service portal', icon: LayoutGrid },
     ])
     add('My work', [
@@ -79,11 +94,14 @@ export function modulesFor(user: User): ModuleGroup[] {
       { path: '/tickets?group=mine', label: "My groups' queue", icon: UsersRound },
       { path: '/tickets?group=mine&assignee=none', label: 'Unassigned in my groups', icon: FolderKanban },
       { path: '/tickets?status=', label: 'All tickets', icon: ListChecks },
-      user.roles.includes('approver') && { path: '/approvals', label: 'Waiting for my approval', icon: CheckSquare },
+      (user.roles.includes('approver') || can(user, 'changes', 'read')) && { path: '/approvals', label: 'Waiting for my approval', icon: CheckSquare },
     ])
     add('Create', [
       can(user, 'incidents', 'create') && { path: '/incidents/new', label: 'New incident', icon: PlusCircle },
       can(user, 'requests', 'create') && { path: '/requests/new', label: 'New request', icon: FilePlus },
+      can(user, 'problems', 'create') && { path: '/problems/new', label: 'New problem', icon: SearchAlert },
+      can(user, 'changes', 'create') && { path: '/changes/new', label: 'New change', icon: GitPullRequestArrow },
+      can(user, 'assets', 'create') && { path: '/assets/new', label: 'New asset', icon: HardDrive },
       can(user, 'knowledge', 'create') && { path: '/kb/new', label: 'New article', icon: FilePlus },
     ])
     add('Knowledge', [can(user, 'knowledge', 'read') && { path: '/kb', label: 'Knowledge base', icon: BookOpen }])
@@ -95,6 +113,9 @@ export function modulesFor(user: User): ModuleGroup[] {
   add('Service setup', [
     (staff || can(user, 'categories', 'write')) && { path: '/categories', label: 'Categories and routing', icon: Tags },
     can(user, 'catalog', 'write') && { path: '/catalog', label: 'Service catalog', icon: ShoppingBag },
+    admin && can(user, 'changes', 'read') && { path: '/changes/setup', label: 'Change setup', icon: CalendarCog },
+    can(user, 'services', 'write') && { path: '/status/services', label: 'Services on the status page', icon: Activity },
+    admin && can(user, 'assets', 'read') && { path: '/asset-classes', label: 'Asset classes', icon: Shapes },
     can(user, 'slas', 'read') && { path: '/slas', label: 'SLA definitions', icon: Timer },
     can(user, 'slas', 'read') && { path: '/ticket-slas', label: 'Ticket SLAs', icon: Hourglass },
   ])
@@ -106,6 +127,7 @@ export function modulesFor(user: User): ModuleGroup[] {
   ])
   add('Platform', [
     admin && { path: '/organisation', label: 'Workspace', icon: Building2 },
+    admin && { path: '/support-mailbox', label: 'Support mailbox', icon: MailOpen },
     admin && { path: '/branding', label: 'Branding', icon: Palette },
     admin && { path: '/acl', label: 'Access control', icon: ShieldCheck },
     admin && { path: '/tables', label: 'Tables and fields', icon: Table2 },
@@ -128,6 +150,12 @@ function describe(path: string, pathname: string, user: User): Entry | null {
   if (ticket) return { path: pathname, label: ticket[1].toUpperCase(), meta: 'Ticket' }
   const subtask = pathname.match(/^\/subtasks\/(TASK\d+)$/i)
   if (subtask) return { path: pathname, label: subtask[1].toUpperCase(), meta: 'Subtask' }
+  const problem = pathname.match(/^\/problems\/(PRB\d+)$/i)
+  if (problem) return { path: pathname, label: problem[1].toUpperCase(), meta: 'Problem' }
+  const change = pathname.match(/^\/changes\/(CHG\d+)$/i)
+  if (change) return { path: pathname, label: change[1].toUpperCase(), meta: 'Change' }
+  const asset = pathname.match(/^\/assets\/([^/]+)$/i)
+  if (asset) return { path: pathname, label: decodeURIComponent(asset[1]), meta: 'Asset' }
   const article = pathname.match(/^\/kb\/([^/]+)$/)
   if (article) {
     const words = decodeURIComponent(article[1]).replace(/-/g, ' ')

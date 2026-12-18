@@ -1,0 +1,128 @@
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { api } from '../api'
+import { ExportButton } from '../ExportButton'
+import { RecordHeader } from '../Record'
+import { dayKey, duration } from '../time'
+
+const VIEWS = [
+  { by: 'group', tab: 'By group', heading: 'Assignment group', none: 'No group' },
+  { by: 'agent', tab: 'By agent', heading: 'Agent', none: '' },
+  { by: 'category', tab: 'By category', heading: 'Category', none: 'No category' },
+  { by: 'ticket', tab: 'By ticket', heading: 'Ticket', none: '' },
+] as const
+
+interface Report {
+  rows: { id: string | null; label: string | null; title: string | null; minutes: number; billable: number; entries: number; tickets: number }[]
+  total: { minutes: number; billable: number; entries: number }
+  /** Managers and admins see everyone's time; agents their own and their groups'. */
+  everyone: boolean
+}
+
+/** Where the desk's time went between two days. */
+export default function TimeReportPage() {
+  const [params, setParams] = useSearchParams()
+  const [today] = useState(() => new Date())
+  const view = VIEWS.find((v) => v.by === params.get('by')) ?? VIEWS[0]
+  const from = params.get('from') ?? dayKey(new Date(today.getFullYear(), today.getMonth(), 1))
+  const to = params.get('to') ?? dayKey(today)
+  const query = new URLSearchParams({ by: view.by, from, to }).toString()
+  const [loaded, setLoaded] = useState<{ query: string; report: Report } | null>(null)
+  const [error, setError] = useState('')
+  const backwards = !!from && !!to && from > to
+
+  useEffect(() => {
+    if (backwards) return
+    let current = true
+    const q = new URLSearchParams(query)
+    for (const [k, v] of [...q]) if (!v) q.delete(k)
+    api<Report>(`/time/report?${q}`)
+      .then((report) => current && (setError(''), setLoaded({ query, report })))
+      .catch(() => current && setError('Could not load the report. Try again.'))
+    return () => {
+      current = false
+    }
+  }, [query, backwards])
+
+  const report = loaded?.query === query && !backwards ? loaded.report : null
+  const set = (patch: Record<string, string>) => setParams({ by: view.by, from, to, ...patch }, { replace: true })
+  const most = report?.rows[0]?.minutes ?? 0
+
+  return (
+    <section>
+      <RecordHeader
+        title="Time report"
+        meta={report && !report.everyone ? 'Your own time, and that of groups you manage' : undefined}
+        actions={
+          <>
+            <ExportButton table="time" query={new URLSearchParams(query)} />
+          </>
+        }
+      />
+      <div className="tabs" role="tablist" aria-label="Totals">
+        {VIEWS.map((v) => (
+          <button key={v.by} type="button" role="tab" aria-selected={v === view} className={v === view ? 'tab active' : 'tab'} onClick={() => set({ by: v.by })}>
+            {v.tab}
+          </button>
+        ))}
+      </div>
+      <div className="filters time-range">
+        <label>
+          From
+          <input type="date" value={from} onChange={(e) => set({ from: e.target.value })} />
+        </label>
+        <label>
+          To
+          <input type="date" value={to} onChange={(e) => set({ to: e.target.value })} />
+        </label>
+      </div>
+      {backwards && <p className="error">The first day is after the last one.</p>}
+      {error && <p className="error">{error}</p>}
+      {report && !report.rows.length && <p className="muted">No time logged between these days. Log it on a ticket or subtask.</p>}
+      {report && report.rows.length > 0 && (
+        <div className="table-scroll">
+          <table className="time-report">
+            <thead>
+              <tr>
+                <th scope="col">{view.heading}</th>
+                <th scope="col">Time</th>
+                <th scope="col">Billable</th>
+                {view.by !== 'ticket' && <th scope="col">Tickets</th>}
+                <th scope="col">Entries</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.rows.map((r) => (
+                <tr key={r.id ?? 'none'}>
+                  <th scope="row">
+                    {view.by === 'ticket' && r.label ? (
+                      <>
+                        <Link to={`/tickets/${r.label}`}>{r.label}</Link> {r.title}
+                      </>
+                    ) : (
+                      (r.label ?? view.none)
+                    )}
+                    <span className="share" style={{ width: `${(100 * r.minutes) / most}%` }} aria-hidden="true" />
+                  </th>
+                  <td>{duration(r.minutes)}</td>
+                  <td>{r.billable ? duration(r.billable) : ''}</td>
+                  {view.by !== 'ticket' && <td>{r.tickets}</td>}
+                  <td>{r.entries}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">Total</th>
+                <td>{duration(report.total.minutes)}</td>
+                <td>{duration(report.total.billable)}</td>
+                {view.by !== 'ticket' && <td />}
+                <td>{report.total.entries}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}

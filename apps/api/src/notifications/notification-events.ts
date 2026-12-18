@@ -1,5 +1,7 @@
+import type { ServiceStatus } from '../database/schema.js';
+
 /** The ticket events people are emailed about. Ids only: the email reads current names when it's sent. */
-export type NotificationEvent =
+export type TicketEvent =
   | { type: 'created'; ticketId: string }
   /** Handed to a person, or to a group's queue (assigneeId null). Actor null: routed by the system. */
   | { type: 'assigned'; ticketId: string; actorId: string | null; groupId: string | null; assigneeId: string | null }
@@ -7,6 +9,28 @@ export type NotificationEvent =
   /** A public reply, or the comment of a reopen. */
   | { type: 'reply'; ticketId: string; actorId: string; commentId: string }
   | { type: 'status'; ticketId: string; actorId: string | null; to: 'approved' | 'resolved' | 'closed' | 'rejected'; note: string | null }
+  /** A duplicate was merged into this ticket: its requester is told where it went. */
+  | { type: 'merged'; ticketId: string; actorId: string; duplicateId: string }
   | { type: 'sla'; ticketId: string; level: 'warning' | 'breach'; clock: 'response' | 'resolution'; dueAt: string };
+
+export type ChangeEvent =
+  | { type: 'change_approval_needed'; changeId: string; approverId: string }
+  | { type: 'change_assigned'; changeId: string; actorId: string | null; groupId: string | null; assigneeId: string | null }
+  /** Its board approved it, or someone on it rejected it. */
+  | { type: 'change_decided'; changeId: string; actorId: string; approved: boolean; note: string | null };
+
+/** A notice changed how some services are doing: their subscribers hear of it. */
+export interface StatusEvent {
+  type: 'service_status';
+  noticeId: string;
+  updateId: string;
+  actorId: string;
+  changed: { serviceId: string; status: ServiceStatus }[];
+}
+
+export type NotificationEvent = TicketEvent | ChangeEvent | StatusEvent;
+
+/** The record an event is about: its emails go out in order. */
+export const subjectOf = (event: NotificationEvent) => ('ticketId' in event ? event.ticketId : 'changeId' in event ? event.changeId : event.noticeId);
 
 export const NOTIFICATION_TOPIC = 'ticket.notification';

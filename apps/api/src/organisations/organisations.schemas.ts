@@ -36,6 +36,8 @@ export const updateOrganisationSchema = z
       .optional(),
     /** "FlowDesk × Acme", or Acme's brand alone. */
     showFlowdesk: z.boolean().optional(),
+    /** Tickets can't be resolved until time is logged on them. */
+    requireTime: z.boolean().optional(),
   })
   .strict();
 export type UpdateOrganisationDto = z.infer<typeof updateOrganisationSchema>;

@@ -34,11 +34,16 @@ import {
   catalogItems,
   categories,
   groups,
+  organisations,
+  problems,
   subtasks,
+  ticketAffected,
   ticketComments,
   ticketLinks,
+  ticketMerges,
   tickets,
   ticketSlas,
+  timeEntries,
   users,
   type TicketStatus,
   type TicketType,
@@ -394,7 +399,11 @@ export class TicketsService {
         inArray(tickets.status, [...ACTIVE_STATUSES]),
         slaFlagged(this.db, query.sla),
       );
-    if (query.requester)
+    if (query.requester === 'involved')
+      filters.push(
+        sql`(${tickets.requesterId} = ${user.id} or exists (select 1 from ${ticketAffected} a where a.ticket_id = ${tickets.id} and a.user_id = ${user.id}))`,
+      );
+    else if (query.requester)
       filters.push(
         eq(
           tickets.requesterId,
@@ -533,25 +542,20 @@ export class TicketsService {
             : eq(tickets.id, idOrNumber),
         ),
       );
-    const approverIds = row
-      ? (
-          await this.db
-            .select({ id: approvals.approverId })
-            .from(approvals)
-            .where(eq(approvals.ticketId, row.ticket.id))
-        ).map((a) => a.id)
-      : [];
+    const involved = row
+      ? await this.involved(row.ticket.id)
+      : { approverIds: [], affectedIds: [] };
     if (
       !row ||
       !(await this.authorizationService.can(TicketPolicy, 'view', user, {
         ...row.ticket,
-        approverIds,
+        ...involved,
       }))
     ) {
       throw new NotFoundException('Ticket not found');
     }
     const { ticket, ...related } = row;
-    const facts = { ...ticket, approverIds };
+    const facts = { ...ticket, ...involved };
     const editable = Object.fromEntries(
       await Promise.all(
         TICKET_FIELDS.map(
@@ -576,6 +580,7 @@ export class TicketsService {
       assignedGroupId: _g,
       categoryId: _cat,
       catalogItemId: _ci,
+      problemId,
       ...fields
     } = ticket;
     const canCustom = await this.authorizationService.can(
@@ -599,7 +604,17 @@ export class TicketsService {
       editable: { ...editable, custom: canCustom },
       // Resolving waits for these: numbers only, so they say nothing to people who can't see subtasks.
       openSubtasks: await this.openSubtasks(ticket.id),
+      // ...and for time to be logged, where the workspace asks for it: the desk's business only.
+      needsTime: isStaff(user) && (await this.needsTime(ticket.id)),
       ...(await this.links(user, ticket.id)),
+      ...(await this.merges(user, ticket.id)),
+      ...(await this.affected(user, ticket.id)),
+      canMerge:
+        isStaff(user) &&
+        !['closed', 'rejected'].includes(ticket.status) &&
+        (await this.access.canTicket(user, 'write', facts)),
+      // The problem behind an incident and its workaround, for people who may see problems.
+      problem: await this.problem(user, problemId),
       // Linking a parent or child takes changing one of the two tickets: the desk's job.
       canLink:
         isStaff(user) &&
@@ -647,18 +662,7 @@ export class TicketsService {
         `A ticket cannot move from ${ticket.status} to ${to}`,
       );
     }
-    if (to === 'resolved') {
-      const open = await this.openSubtasks(ticket.id);
-      if (open.length)
-        throw new ConflictException(
-          `Finish or cancel its subtasks first: ${open.join(', ')}`,
-        );
-      const children = await this.openChildren(ticket.id);
-      if (children.length)
-        throw new ConflictException(
-          `Resolve its child tickets first: ${children.join(', ')}`,
-        );
-    }
+    if (to === 'resolved') await this.checkReadyToResolve(ticket);
     // The new status's field rules apply on the way in, e.g. a field that must be filled to resolve.
     this.fields.prepare(tableFor(ticket.type), {
       values: this.values(ticket),
@@ -738,6 +742,86 @@ export class TicketsService {
       });
     });
     return this.findOne(user, ticket.id);
+  }
+
+  /**
+   * Resolves an open ticket straight from where it stands, because something else settled it (its
+   * problem was resolved). Subtasks, child tickets and field rules hold it up as usual.
+   */
+  async resolveWith(
+    user: User,
+    id: string,
+    { note, because }: { note: string; because: string },
+  ) {
+    const ticket = await this.row(id);
+    await this.authorizationService.authorize(
+      TicketPolicy,
+      'transition',
+      user,
+      ticket,
+    );
+    if (!isStaff(user)) throw new ForbiddenException();
+    if (!EDITABLE.includes(ticket.status))
+      throw new BadRequestException(`It is ${ticket.status.replace('_', ' ')}`);
+    await this.checkReadyToResolve(ticket);
+    const now = new Date();
+    const set: Partial<TicketRow> = {
+      status: 'resolved',
+      resolutionNote: note,
+      resolvedAt: now,
+      onHoldReason: null,
+      firstRespondedAt: ticket.firstRespondedAt ?? now,
+    };
+    await this.db.transaction(async (tx) => {
+      const updated = await tx
+        .update(tickets)
+        .set(set)
+        .where(
+          and(eq(tickets.id, ticket.id), eq(tickets.status, ticket.status)),
+        )
+        .returning({ id: tickets.id });
+      if (!updated.length)
+        throw new ConflictException(
+          'The ticket changed meanwhile; reload and try again',
+        );
+      await this.notifications.notify(tx, {
+        type: 'status',
+        ticketId: ticket.id,
+        actorId: user.id,
+        to: 'resolved',
+        note,
+      });
+      await this.moveClocks(tx, ticket, 'resolved', set, now);
+      await this.audit(tx, ticket.id, user.id, 'status_changed', {
+        status: { from: ticket.status, to: 'resolved' },
+        resolution: { from: null, to: note },
+        because: { from: null, to: because },
+      });
+    });
+  }
+
+  /** A ticket is resolved once its subtasks and children are done and its required fields filled. */
+  private async checkReadyToResolve(ticket: TicketRow) {
+    const open = await this.openSubtasks(ticket.id);
+    if (open.length)
+      throw new ConflictException(
+        `Finish or cancel its subtasks first: ${open.join(', ')}`,
+      );
+    const children = await this.openChildren(ticket.id);
+    if (children.length)
+      throw new ConflictException(
+        `Resolve its child tickets first: ${children.join(', ')}`,
+      );
+    if (await this.needsTime(ticket.id))
+      throw new ConflictException(
+        'Log the time you spent first: this workspace asks for it before a ticket is resolved',
+      );
+    this.fields.prepare(tableFor(ticket.type), {
+      values: this.values(ticket),
+      before: ticket.custom,
+      state: 'resolved',
+      scope: 'update',
+    });
   }
 
   /** Staff edit priority, category and assignment. Assigning a New ticket moves it to Assigned. */
@@ -978,6 +1062,42 @@ export class TicketsService {
       await this.slaService.stopAll(tx, ticket.id, now);
   }
 
+  private async problem(user: User, problemId: string | null) {
+    if (!problemId || !this.access.can(user, 'problems', 'read')) return null;
+    const [problem] = await this.db
+      .select({
+        id: problems.id,
+        number: problems.number,
+        title: problems.title,
+        status: problems.status,
+        workaround: problems.workaround,
+      })
+      .from(problems)
+      .where(and(eq(problems.id, problemId), inOrg(problems.orgId)));
+    return problem ?? null;
+  }
+
+  /** Whether resolving waits for time to be logged: the workspace's setting, and nobody has yet. */
+  private async needsTime(ticketId: string) {
+    const org = await this.db.query.organisations.findFirst({
+      where: eq(organisations.id, orgId()),
+      columns: { requireTime: true },
+    });
+    if (!org?.requireTime) return false;
+    const [logged] = await this.db
+      .select({ id: timeEntries.id })
+      .from(timeEntries)
+      .leftJoin(subtasks, eq(subtasks.id, timeEntries.subtaskId))
+      .where(
+        or(
+          eq(timeEntries.ticketId, ticketId),
+          eq(subtasks.parentId, ticketId),
+        ),
+      )
+      .limit(1);
+    return !logged;
+  }
+
   /** Numbers of the ticket's subtasks that are still open. */
   private async openSubtasks(ticketId: string) {
     const rows = await this.db
@@ -1065,7 +1185,7 @@ export class TicketsService {
   /** The ticket's audit trail, oldest first. */
   async activity(user: User, ref: string) {
     const { id } = await this.findOne(user, ref);
-    return this.db
+    const entries = await this.db
       .select({
         id: auditLog.id,
         action: auditLog.action,
@@ -1083,6 +1203,17 @@ export class TicketsService {
         ),
       )
       .orderBy(asc(auditLog.createdAt), asc(auditLog.id));
+    // Problems, changes and assets are the desk's own: whoever can't read them isn't told of them here either.
+    const problems = this.access.can(user, 'problems', 'read');
+    const planned = this.access.can(user, 'changes', 'read');
+    const owned = this.access.can(user, 'assets', 'read');
+    if (problems && planned && owned) return entries;
+    return entries
+      .filter((e) => (problems || !e.action.startsWith('problem_')) && (planned || !e.action.startsWith('change_')) && (owned || !e.action.startsWith('asset_')))
+      .map((e) => {
+        const { because: _, ...changes } = (e.changes ?? {}) as Changes;
+        return { ...e, changes: e.changes && changes };
+      });
   }
 
   /** The ticket row with its approval chain: what the access rules' conditions look at. */
@@ -1091,13 +1222,63 @@ export class TicketsService {
       where: and(eq(tickets.id, id), inOrg(tickets.orgId)),
     });
     if (!ticket) throw new NotFoundException('Ticket not found');
-    const approverIds = (
-      await this.db
+    return { ...ticket, ...(await this.involved(id)) };
+  }
+
+  /** People an access rule's condition may let in: its approvers, and whoever else it affects. */
+  private async involved(ticketId: string) {
+    const [approvers, affected] = await Promise.all([
+      this.db
         .select({ id: approvals.approverId })
         .from(approvals)
-        .where(eq(approvals.ticketId, id))
-    ).map((a) => a.id);
-    return { ...ticket, approverIds };
+        .where(eq(approvals.ticketId, ticketId)),
+      this.db
+        .select({ id: ticketAffected.userId })
+        .from(ticketAffected)
+        .where(eq(ticketAffected.ticketId, ticketId)),
+    ]);
+    return {
+      approverIds: approvers.map((a) => a.id),
+      affectedIds: affected.map((a) => a.id),
+    };
+  }
+
+  /** The ticket this one is a duplicate of, and its own duplicates, as far as this person may see them. */
+  private async merges(user: User, ticketId: string) {
+    const readable = (await this.access.ticketReadFilter(user)) ?? sql`false`;
+    const brief = {
+      id: tickets.id,
+      number: tickets.number,
+      title: tickets.title,
+    };
+    const [[mergedInto], merged] = await Promise.all([
+      this.db
+        .select(brief)
+        .from(ticketMerges)
+        .innerJoin(tickets, eq(tickets.id, ticketMerges.survivorId))
+        .where(and(eq(ticketMerges.duplicateId, ticketId), readable)),
+      this.db
+        .select(brief)
+        .from(ticketMerges)
+        .innerJoin(tickets, eq(tickets.id, ticketMerges.duplicateId))
+        .where(and(eq(ticketMerges.survivorId, ticketId), readable))
+        .orderBy(asc(tickets.number)),
+    ]);
+    return { mergedInto: mergedInto ?? null, merged };
+  }
+
+  /** Who else it affects: the desk sees everyone, anyone else only whether they're one of them. */
+  private async affected(user: User, ticketId: string) {
+    const people = await this.db
+      .select({ id: users.id, name: users.name, email: users.email })
+      .from(ticketAffected)
+      .innerJoin(users, eq(users.id, ticketAffected.userId))
+      .where(eq(ticketAffected.ticketId, ticketId))
+      .orderBy(asc(users.name));
+    return {
+      affected: isStaff(user) ? people : [],
+      affectsMe: people.some((p) => p.id === user.id),
+    };
   }
 
   audit(

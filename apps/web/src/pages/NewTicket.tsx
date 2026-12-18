@@ -12,6 +12,7 @@ import {
   type Ticket,
   type User,
 } from '../api'
+import { ServiceNotices } from '../ServiceNotices'
 import { useArticles } from '../useArticles'
 import { usePaths } from '../paths'
 import { RecordHeader } from '../Record'
@@ -90,6 +91,8 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
           { to: '/kb', label: 'Knowledge base' },
         ]}
       />
+
+      {kind === 'incident' && <ServiceNotices />}
 
       <form className="form" onSubmit={submit} key={kind}>
         {isStaff(user) && (

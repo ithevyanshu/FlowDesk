@@ -1,15 +1,16 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuthorizationService } from '@nestjs/authorization';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, eq, gt, notExists, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, notExists, lt, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../database/db.js';
-import { approvals, auditLog, catalogItems, groups, tickets, users } from '../database/schema.js';
+import { approvals, auditLog, catalogItems, changes, groups, tickets, users } from '../database/schema.js';
 import { RoutingService } from '../routing/routing.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { SlaService } from '../sla/sla.service.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import type { User } from '../users/user.js';
+import { ApprovalSteps } from './approval-steps.js';
 import type { DecisionDto } from './approvals.schemas.js';
 import { TicketPolicy } from './ticket.policy.js';
 import { TicketsService } from './tickets.service.js';
@@ -27,10 +28,35 @@ export class ApprovalsService {
     private readonly routingService: RoutingService,
     private readonly slaService: SlaService,
     private readonly notifications: NotificationsService,
+    private readonly approvalSteps: ApprovalSteps,
   ) {}
 
-  /** Requests waiting for the caller's decision now (their step is next). */
-  inbox(user: User) {
+  /** Requests and changes waiting for the caller's decision now, the longest wait first. */
+  async inbox(user: User) {
+    const [requests, waiting] = await Promise.all([this.requestInbox(user), this.changeInbox(user)]);
+    return [...requests.map((r) => ({ ...r, change: null })), ...waiting.map((c) => ({ ...c, ticket: null, catalogItem: null }))];
+  }
+
+  /** Changes whose board the caller is on: the whole board decides at once. */
+  private changeInbox(user: User) {
+    return this.db
+      .select({
+        id: approvals.id,
+        step: approvals.step,
+        steps: sql<number>`1`,
+        waitingSince: sql<string>`${approvals.createdAt}`,
+        change: { id: changes.id, number: changes.number, title: changes.title, type: changes.type, plannedStart: changes.plannedStart },
+        requester: { id: requester.id, name: requester.name },
+      })
+      .from(approvals)
+      .innerJoin(changes, eq(changes.id, approvals.changeId))
+      .innerJoin(requester, eq(requester.id, changes.createdById))
+      .where(and(inOrg(changes.orgId), isNotNull(approvals.changeId), eq(approvals.approverId, user.id), eq(approvals.state, 'pending'), eq(changes.status, 'authorize')))
+      .orderBy(asc(approvals.createdAt));
+  }
+
+  /** Requests whose next step is the caller's. */
+  private requestInbox(user: User) {
     return this.db
       .select({
         id: approvals.id,
@@ -67,19 +93,21 @@ export class ApprovalsService {
   /** The ticket's chain, and whether the caller decides next. */
   async chain(user: User, ref: string) {
     const ticket = await this.ticketFor(user, ref);
-    const steps = await this.steps(ticket.id);
+    const steps = await this.approvalSteps.list({ ticketId: ticket.id });
     const current = steps.find((s) => s.state === 'pending');
     const canDecide =
       !!current && (await this.authorizationService.can(TicketPolicy, 'decideApproval', user, ticket, { approverId: current.approver.id }));
     return { steps, canDecide };
   }
 
-  async decide(user: User, ref: string, { decision, comment }: DecisionDto) {
+  /** `approvalId` limits it to that step: an email's link must not decide a later step of the same person. */
+  async decide(user: User, ref: string, { decision, comment }: DecisionDto, approvalId?: string) {
     const ticket = await this.ticketFor(user, ref);
     if (ticket.status !== 'pending_approval') throw new ConflictException('This request is not waiting for approval');
-    const steps = await this.steps(ticket.id);
+    const steps = await this.approvalSteps.list({ ticketId: ticket.id });
     const current = steps.find((s) => s.state === 'pending');
     if (!current) throw new ConflictException('This request is not waiting for approval');
+    if (approvalId && current.id !== approvalId) throw new ConflictException('This approval has already been decided');
     if (!(await this.authorizationService.can(TicketPolicy, 'decideApproval', user, ticket, { approverId: current.approver.id }))) {
       throw new ForbiddenException(
         steps.some((s) => s.approver.id === user.id && s.state === 'pending')
@@ -95,12 +123,7 @@ export class ApprovalsService {
     const group = groupId ? await this.db.query.groups.findFirst({ where: and(eq(groups.id, groupId), inOrg(groups.orgId)) }) : undefined;
 
     await this.db.transaction(async (tx) => {
-      const decided = await tx
-        .update(approvals)
-        .set({ state: decision === 'approve' ? 'approved' : 'rejected', comment: comment || null, decidedAt: now })
-        .where(and(eq(approvals.id, current.id), eq(approvals.state, 'pending')))
-        .returning({ id: approvals.id });
-      if (!decided.length) throw new ConflictException('This step was decided meanwhile; reload and try again');
+      await this.approvalSteps.record(tx, current.id, { decision, comment }, now);
       await this.audit(tx, ticket.id, user.id, decision === 'approve' ? 'approved' : 'rejected', {
         step: { from: null, to: `${current.step} of ${steps.length}` },
         ...(comment && { comment: { from: null, to: comment } }),
@@ -108,10 +131,7 @@ export class ApprovalsService {
 
       if (decision === 'reject') {
         // Later steps never run.
-        await tx
-          .update(approvals)
-          .set({ state: 'skipped' })
-          .where(and(eq(approvals.ticketId, ticket.id), gt(approvals.step, current.step), eq(approvals.state, 'pending')));
+        await this.approvalSteps.skipPending(tx, { ticketId: ticket.id }, current.step + 1);
         await this.setStatus(tx, ticket.id, { status: 'rejected', closedAt: now });
         await this.audit(tx, ticket.id, user.id, 'status_changed', { status: { from: 'pending_approval', to: 'rejected' } });
         await this.notifications.notify(tx, { type: 'status', ticketId: ticket.id, actorId: user.id, to: 'rejected', note: comment || null });
@@ -135,22 +155,6 @@ export class ApprovalsService {
       }
     });
     return this.chain(user, ticket.id);
-  }
-
-  private steps(ticketId: string) {
-    return this.db
-      .select({
-        id: approvals.id,
-        step: approvals.step,
-        state: approvals.state,
-        comment: approvals.comment,
-        decidedAt: approvals.decidedAt,
-        approver: { id: users.id, name: users.name },
-      })
-      .from(approvals)
-      .innerJoin(users, eq(users.id, approvals.approverId))
-      .where(eq(approvals.ticketId, ticketId))
-      .orderBy(asc(approvals.step));
   }
 
   private async setStatus(tx: Pick<Db, 'update'>, ticketId: string, set: Partial<typeof tickets.$inferInsert>) {

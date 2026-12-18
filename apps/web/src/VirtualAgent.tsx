@@ -4,6 +4,7 @@ import { X } from 'lucide-react'
 import { api, STATUS_LABEL, type KbArticleSummary, type Page, type TicketListItem, type User } from './api'
 import { askAgent, CHAT_ICON, ChatInput, matchTopics, MessageBubble, useScrollToEnd, type AgentSessionRef, type ChatMessage } from './ChatThread'
 import { useEndSessionsOnLeave } from './agentSessions'
+import { ServiceNotices } from './ServiceNotices'
 import { AgentDeskMark } from './Logo'
 import type { TopicSummary } from './pages/topicTypes'
 import { useTopicRun } from './topicRun'
@@ -180,6 +181,7 @@ export function VirtualAgent({ user }: { user: User }) {
           </header>
           <div className="chat-log" aria-live="polite">
             <MessageBubble message={{ role: 'assistant', content: greeting }} />
+            <ServiceNotices compact />
             {turns.map((t, i) => (
               <MessageBubble key={i} message={t} live={i === turns.length - 1 && !busy} onTopic={startTopic} onChoice={send} />
             ))}

@@ -37,6 +37,7 @@ export function PortalBar({ user, onSignedOut, onChanged }: { user: User; onSign
     ...(can(user, 'incidents', 'create') ? [{ to: '/portal/report', label: 'Report an incident' }] : []),
     ...(can(user, 'requests', 'create') ? [{ to: '/portal/request', label: 'Request something' }] : []),
     { to: '/portal/tickets', label: 'My tickets' },
+    ...(can(user, 'services', 'read') ? [{ to: '/portal/status', label: 'Service status' }] : []),
     ...(can(user, 'knowledge', 'read') ? [{ to: '/portal/kb', label: 'Help articles' }] : []),
     ...(user.roles.includes('approver') ? [{ to: '/portal/approvals', label: 'Approvals' }] : []),
   ]

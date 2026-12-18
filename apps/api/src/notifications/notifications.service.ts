@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Outbox } from '@nestjs/outbox';
-import { NOTIFICATION_TOPIC, type NotificationEvent } from './notification-events.js';
+import { NOTIFICATION_TOPIC, subjectOf, type NotificationEvent } from './notification-events.js';
 
 /**
  * Records a notification in the caller's transaction, through the outbox: it
@@ -13,10 +13,10 @@ export class NotificationsService {
   /** `tx` must be the open transaction of the change the event describes. */
   async notify(tx: unknown, ...events: NotificationEvent[]) {
     if (!events.length) return;
-    // Keyed by ticket: one ticket's emails are handed on in the order its changes committed.
+    // Keyed by record: one ticket's emails are handed on in the order its changes committed.
     await this.outbox.add(
       tx,
-      events.map((payload) => ({ topic: NOTIFICATION_TOPIC, key: payload.ticketId, payload })),
+      events.map((payload) => ({ topic: NOTIFICATION_TOPIC, key: subjectOf(payload), payload })),
     );
   }
 }

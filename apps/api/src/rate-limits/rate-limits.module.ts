@@ -30,6 +30,7 @@ class PlanLimitsModule {}
  * - sign-in, sign-up and password changes: SIGNIN_LIMIT a minute per person and address (one
  *   person's typos never lock out a colleague), and SIGNIN_IP_LIMIT a minute per address, so one
  *   machine can't try a password against every account;
+ * - links in emails that need no sign-in (approvals): LINK_LIMIT a minute per address;
  * - every signed-in request, and AI messages, topic steps and new records, by the workspace's
  *   plan (src/rate-limits/plans.ts).
  * Over a limit the API answers 429 with Retry-After. Import it right after AuthenticationModule:
@@ -72,6 +73,13 @@ class PlanLimitsModule {}
               ttl: MINUTE,
               limit: () => Number(process.env.SIGNIN_IP_LIMIT ?? 60),
               skipIf: signin,
+              getTracker: (req) => `ip:${(req as Req).ip}`,
+            },
+            {
+              name: 'links',
+              ttl: MINUTE,
+              limit: () => Number(process.env.LINK_LIMIT ?? 30),
+              skipIf: (context) => !groupsOf(context).includes('links'),
               getTracker: (req) => `ip:${(req as Req).ip}`,
             },
             byPlan('api', 'apiPerMinute', MINUTE, null),

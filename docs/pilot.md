@@ -2,7 +2,7 @@
 
 One team runs its real tickets in FlowDesk for a week. The plan's bar for success: **the pilot team runs real tickets for a week**, and a requester raises and tracks a ticket unaided.
 
-The pilot runs on this PC with Docker and is reached over the office network at `http://<this PC's address>` (today `http://192.168.1.10`). Emails go to Mailpit on this PC instead of real inboxes.
+The pilot runs on this PC with Docker and is reached over the office network at `http://<this PC's address>` (today `http://192.168.1.10`). Emails go to Mailpit on this PC instead of real inboxes, until you set a mail server (see *Sending real email*).
 
 ## Before the week starts
 
@@ -41,6 +41,27 @@ docker compose -f compose.pilot.yml --env-file .env.pilot stop
 Stops it and keeps the data. `up -d` starts it again.
 
 The pilot is separate from development: its own containers, database and files. The development stack (`docker-compose.yml`, `pnpm dev:api`, `pnpm dev:web`) can run beside it.
+
+## Sending real email
+
+While `SMTP_URL` is empty, every email stays in Mailpit at `http://localhost:8026` on this PC. To send real email:
+
+1. In `.env.pilot`, set `SMTP_URL`, `SMTP_STARTTLS=required` and `MAIL_FROM`. `.env.pilot.example` shows the format.
+2. Give accounts real addresses first: emails to `example.com` or `itsm.local` fail or bounce.
+3. Restart the API:
+
+```powershell
+docker compose -f compose.pilot.yml --env-file .env.pilot up -d api
+```
+
+4. Raise a ticket from an account with a real address, and check that the confirmation arrives.
+
+To go back to Mailpit, empty `SMTP_URL` and `SMTP_STARTTLS`, then restart the API the same way. Links in emails open `APP_URL`, so they only work where that address does.
+
+## Approving and raising tickets by email
+
+- **Approve and Reject buttons** in approval emails need `SECRETS_KEY` set in `.env.pilot`. They open `APP_URL`, so from a phone they work only on the office network.
+- **Tickets by email** need a real mailbox that accepts a password over IMAP, set up on the *Workspace* page; Mailpit can't be one. They also need `SECRETS_KEY`, and real outgoing email for people to get answers. If the mail server is on the office network, set `MAILBOX_PRIVATE_HOSTS=on` in `.env.pilot` and restart the API; with `SIGNUP=open`, that lets anyone who makes a workspace try addresses on the network, so close sign-up first. `INBOUND_MAIL=off` stops reading every mailbox. See *Tickets by email* in `docs/guide.md`.
 
 ## Set it up for the team (admin, about 30 minutes)
 
@@ -113,7 +134,7 @@ Look at these with the team:
 | Colleagues can't open the address | Check step 4 of *Before the week starts*, and that this PC's address is still `192.168.1.10` (`ipconfig`). |
 | Signing in works but every click goes back to sign-in | The address in the browser must match `APP_URL`, and `COOKIE_SECURE` must be `false` for plain HTTP. |
 | *Too many attempts* | Wait a minute. |
-| Nothing in Mailpit | `docker compose -f compose.pilot.yml --env-file .env.pilot logs api` and look for `SMTP`. |
+| Nothing in Mailpit (or, with `SMTP_URL` set, in real inboxes) | `docker compose -f compose.pilot.yml --env-file .env.pilot logs api` and look for `SMTP`. |
 | `api` isn't `healthy` | The same `logs api` command; the start runs migrations first and prints what failed. |
 
 **Starting over** deletes every ticket, account and file, so take a backup first:

@@ -5,11 +5,11 @@ import { RecordHeader } from '../Record'
 import { ExportButton } from '../ExportButton'
 import { customColumns, readCustom, useFields } from '../fields'
 import { CustomInputs } from '../FieldInputs'
+import { fromDraftFields, QuestionsEditor, toDraftFields, type DraftField } from '../QuestionsEditor'
 import {
   api,
   ApiError,
   PRIORITY_LABEL,
-  type CatalogField,
   type CatalogItemAdmin,
   type Category,
   type User,
@@ -29,8 +29,8 @@ interface Draft {
   defaultPriority: Priority
   requiresApproval: boolean
   approverIds: string[]
-  /** isNew: the key still follows the label (existing keys never change: answers are stored by key). */
-  formFields: (CatalogField & { optionsText?: string; isNew?: boolean })[]
+  /** Existing keys never change: answers are stored by key. */
+  formFields: DraftField[]
   active: boolean
 }
 
@@ -46,24 +46,6 @@ const BLANK: Draft = {
   active: true,
 }
 
-const FIELD_TYPES: { value: CatalogField['type']; label: string }[] = [
-  { value: 'text', label: 'Short text' },
-  { value: 'textarea', label: 'Long text' },
-  { value: 'number', label: 'Number' },
-  { value: 'select', label: 'List' },
-  { value: 'date', label: 'Date' },
-  { value: 'checkbox', label: 'Yes / no' },
-]
-
-/** A field key from its label: "Cost centre" -> "cost_centre". */
-const keyFrom = (label: string) =>
-  label
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .replace(/^(\d)/, 'f_$1')
-    .slice(0, 40) || 'field'
-
 const toDraft = (item: CatalogItemAdmin): Draft => ({
   id: item.id,
   name: item.name,
@@ -73,7 +55,7 @@ const toDraft = (item: CatalogItemAdmin): Draft => ({
   defaultPriority: item.defaultPriority,
   requiresApproval: item.requiresApproval,
   approverIds: item.approvers.map((a) => a.id),
-  formFields: item.formFields.map((f) => ({ ...f, optionsText: f.options?.join(', ') })),
+  formFields: toDraftFields(item.formFields),
   active: item.active,
 })
 
@@ -131,8 +113,6 @@ export default function Catalog({ me }: { me: User }) {
   const approvers = people.filter((p) => p.active && p.roles.includes('approver'))
   const name = (id: string) => people.find((p) => p.id === id)?.name ?? 'Unknown'
   const set = (patch: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...patch } : d))
-  const setField = (i: number, patch: Partial<Draft['formFields'][number]>) =>
-    setDraft((d) => (d ? { ...d, formFields: d.formFields.map((f, j) => (j === i ? { ...f, ...patch } : f)) } : d))
 
   function move<T>(list: T[], from: number, to: number) {
     const next = [...list]
@@ -158,16 +138,7 @@ export default function Catalog({ me }: { me: User }) {
       defaultPriority: draft.defaultPriority,
       requiresApproval: draft.requiresApproval,
       approverIds: draft.requiresApproval ? draft.approverIds : [],
-      formFields: draft.formFields.map(({ optionsText, isNew: _n, ...f }) => ({
-        ...f,
-        options:
-          f.type === 'select'
-            ? (optionsText ?? '')
-                .split(',')
-                .map((o) => o.trim())
-                .filter(Boolean)
-            : undefined,
-      })),
+      formFields: fromDraftFields(draft.formFields),
       active: draft.active,
     }
     try {
@@ -352,52 +323,11 @@ export default function Catalog({ me }: { me: User }) {
 
           <fieldset>
             <legend>Questions on the request form</legend>
-            {draft.formFields.length === 0 && <p className="hint">No questions: requesters only give a title and description.</p>}
-            {draft.formFields.map((f, i) => (
-              <div key={i} className="field-edit">
-                <label>
-                  Question
-                  <input
-                    required
-                    maxLength={100}
-                    value={f.label}
-                    onChange={(e) => setField(i, { label: e.target.value, ...(f.isNew && { key: keyFrom(e.target.value) }) })}
-                  />
-                </label>
-                <label>
-                  Answer type
-                  <select value={f.type} onChange={(e) => setField(i, { type: e.target.value as CatalogField['type'] })}>
-                    {FIELD_TYPES.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {f.type === 'select' && (
-                  <label>
-                    Choices, separated by commas
-                    <input required value={f.optionsText ?? ''} onChange={(e) => setField(i, { optionsText: e.target.value })} />
-                  </label>
-                )}
-                <label className="check">
-                  <input type="checkbox" checked={!!f.required} onChange={(e) => setField(i, { required: e.target.checked })} />
-                  Required
-                </label>
-                <button type="button" className="link" onClick={() => set({ formFields: draft.formFields.filter((_, j) => j !== i) })}>
-                  Remove question
-                </button>
-              </div>
-            ))}
-            {draft.formFields.length < 20 && (
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => set({ formFields: [...draft.formFields, { key: 'field', label: '', type: 'text', isNew: true }] })}
-              >
-                Add a question
-              </button>
-            )}
+            <QuestionsEditor
+              fields={draft.formFields}
+              onChange={(formFields) => set({ formFields })}
+              empty="No questions: requesters only give a title and description."
+            />
           </fieldset>
 
           <label className="check">

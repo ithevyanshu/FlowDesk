@@ -2,6 +2,10 @@ import { Module } from '@nestjs/common';
 import { AccessModule } from '../access/access.module.js';
 import { FieldsModule } from '../fields/fields.module.js';
 import { KbModule } from '../kb/kb.module.js';
+import { TimeModule } from '../time/time.module.js';
+import { AssetsModule } from '../assets/assets.module.js';
+import { ChangesModule } from '../changes/changes.module.js';
+import { ProblemsModule } from '../problems/problems.module.js';
 import { RoutingModule } from '../routing/routing.module.js';
 import { SubtasksModule } from '../subtasks/subtasks.module.js';
 import { TicketsModule } from '../tickets/tickets.module.js';
@@ -16,6 +20,10 @@ import { ImportService } from './import.service.js';
     FieldsModule,
     TicketsModule,
     SubtasksModule,
+    ProblemsModule,
+    ChangesModule,
+    AssetsModule,
+    TimeModule,
     RoutingModule,
     KbModule,
   ],

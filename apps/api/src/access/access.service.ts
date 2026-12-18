@@ -8,6 +8,7 @@ import {
   approvals,
   auditLog,
   groupMembers,
+  ticketAffected,
   tickets,
   type AccessTable,
   type AclCondition,
@@ -31,6 +32,8 @@ export interface TicketFacts {
   assignedGroupId: string | null;
   /** Everyone in the ticket's approval chain, at any step. */
   approverIds?: readonly string[];
+  /** People it affects besides its requester: they may read what they could if they'd raised it. */
+  affectedIds?: readonly string[];
 }
 
 export const tableFor = (type: TicketType): 'incidents' | 'requests' => (type === 'incident' ? 'incidents' : 'requests');
@@ -89,7 +92,9 @@ export class AccessService implements OnModuleInit {
   /** May this person do this to this ticket? */
   async canTicket(user: User | null | undefined, operation: AclOperation, ticket: TicketFacts) {
     if (!user) return false;
-    return this.holds(user, this.matching(user, tableFor(ticket.type), operation), ticket);
+    const rules = this.matching(user, tableFor(ticket.type), operation);
+    if (operation === 'read' && ticket.affectedIds?.includes(user.id) && rules.some((r) => r.condition === 'requested_by_me')) return true;
+    return this.holds(user, rules, ticket);
   }
 
   /**
@@ -146,7 +151,19 @@ export class AccessService implements OnModuleInit {
       }
       const any: SQL[] = [];
       for (const condition of conditions) {
-        if (condition === 'requested_by_me') any.push(or(eq(tickets.requesterId, user.id), eq(tickets.createdById, user.id))!);
+        if (condition === 'requested_by_me')
+          any.push(
+            or(
+              eq(tickets.requesterId, user.id),
+              eq(tickets.createdById, user.id),
+              exists(
+                this.db
+                  .select({ one: sql`1` })
+                  .from(ticketAffected)
+                  .where(and(eq(ticketAffected.ticketId, tickets.id), eq(ticketAffected.userId, user.id))),
+              ),
+            )!,
+          );
         if (condition === 'assigned_to_me') any.push(eq(tickets.assigneeId, user.id));
         if (condition === 'awaiting_my_approval')
           any.push(

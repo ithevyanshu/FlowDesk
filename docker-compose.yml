@@ -21,5 +21,14 @@ services:
   mailpit:
     image: axllent/mailpit:latest
     ports: ["1025:1025", "8025:8025"]
+  # A mailbox for trying tickets by email, which Mailpit can't do (it has POP3, not IMAP):
+  #   docker compose --profile mailbox up -d
+  # IMAP on 3143, SMTP on 3025; any address is made at its first email, or at sign-in with any password.
+  greenmail:
+    image: greenmail/standalone:2.1.9
+    profiles: [mailbox]
+    environment:
+      GREENMAIL_OPTS: "-Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.auth.disabled"
+    ports: ["127.0.0.1:3025:3025", "127.0.0.1:3143:3143"]
 volumes:
   pgdata:

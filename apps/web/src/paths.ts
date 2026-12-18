@@ -13,6 +13,7 @@ export function usePaths() {
     kb: portal ? '/portal/kb' : '/kb',
     article: (slug: string) => (portal ? `/portal/kb/${slug}` : `/kb/${slug}`),
     ticket: (number: string) => (portal ? `/portal/tickets/${number}` : `/tickets/${number}`),
+    status: portal ? '/portal/status' : '/status',
     myTickets: portal ? '/portal/tickets' : '/tickets?requester=me',
     report: portal ? '/portal/report' : '/incidents/new',
     request: portal ? '/portal/request' : '/requests/new',

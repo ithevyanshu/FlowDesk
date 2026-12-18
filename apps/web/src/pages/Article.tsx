@@ -61,6 +61,11 @@ export default function Article() {
       <p className="article-meta">
         {article.status !== 'published' && <span className={`kb-status ${article.status}`}>{KB_STATUS_LABEL[article.status]}</span>}
         {article.category?.name ?? 'General'}, updated {formatDate(article.updatedAt)}
+        {!paths.portal && article.problem && (
+          <>
+            , from problem <Link to={`/problems/${article.problem.number}`}>{article.problem.number}</Link>
+          </>
+        )}
       </p>
       <Markdown source={article.body} />
       <aside className="kb-next">

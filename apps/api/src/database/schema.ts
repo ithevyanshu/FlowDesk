@@ -3,6 +3,7 @@
 import {
   bigserial,
   boolean,
+  check,
   date,
   index,
   integer,
@@ -42,7 +43,7 @@ export type Availability = (typeof AVAILABILITY)[number];
 export const availabilityEnum = pgEnum('availability', AVAILABILITY);
 
 /** The tables an admin grants per role, and how far: none, read, or read and write. */
-export const ACCESS_TABLES = ['incidents', 'requests', 'subtasks', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas'] as const;
+export const ACCESS_TABLES = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas', 'services', 'status_notices'] as const;
 export type AccessTable = (typeof ACCESS_TABLES)[number];
 /** Nothing in FlowDesk is deleted: people are deactivated and articles archived, which are writes. */
 export const ACL_OPERATIONS = ['read', 'create', 'write'] as const;
@@ -84,6 +85,30 @@ export const KB_STATUSES = ['draft', 'published', 'archived'] as const;
 export const SUBTASK_STATUSES = ['open', 'in_progress', 'on_hold', 'complete', 'cancelled'] as const;
 export type SubtaskStatus = (typeof SUBTASK_STATUSES)[number];
 export const subtaskStatusEnum = pgEnum('subtask_status', SUBTASK_STATUSES);
+/** A problem's life: the cause behind one or more incidents, worked until it's fixed for good. */
+export const PROBLEM_STATUSES = ['new', 'investigating', 'known_error', 'resolved', 'closed'] as const;
+export type ProblemStatus = (typeof PROBLEM_STATUSES)[number];
+export const problemStatusEnum = pgEnum('problem_status', PROBLEM_STATUSES);
+/** A change's path: standard changes follow an approved template, the rest need a board's approval. */
+export const CHANGE_TYPES = ['standard', 'normal', 'emergency'] as const;
+export type ChangeType = (typeof CHANGE_TYPES)[number];
+export const changeTypeEnum = pgEnum('change_type', CHANGE_TYPES);
+export const CHANGE_STATUSES = ['new', 'assess', 'authorize', 'scheduled', 'implement', 'review', 'closed', 'cancelled'] as const;
+export type ChangeStatus = (typeof CHANGE_STATUSES)[number];
+export const changeStatusEnum = pgEnum('change_status', CHANGE_STATUSES);
+export const CHANGE_LEVELS = ['low', 'medium', 'high'] as const;
+export type ChangeLevel = (typeof CHANGE_LEVELS)[number];
+export const changeLevelEnum = pgEnum('change_level', CHANGE_LEVELS);
+export const CHANGE_OUTCOMES = ['successful', 'with_issues', 'backed_out'] as const;
+export type ChangeOutcome = (typeof CHANGE_OUTCOMES)[number];
+export const changeOutcomeEnum = pgEnum('change_outcome', CHANGE_OUTCOMES);
+export const ASSET_STATUSES = ['in_use', 'in_stock', 'retired'] as const;
+export type AssetStatus = (typeof ASSET_STATUSES)[number];
+export const assetStatusEnum = pgEnum('asset_status', ASSET_STATUSES);
+/** How one asset relates to another, read from the first: "web-1 runs on rack-3". */
+export const ASSET_RELATIONS = ['depends_on', 'runs_on', 'connects_to'] as const;
+export type AssetRelation = (typeof ASSET_RELATIONS)[number];
+export const assetRelationEnum = pgEnum('asset_relation', ASSET_RELATIONS);
 /** The kinds of column an admin can add to a table. */
 export const CUSTOM_FIELD_TYPES = ['text', 'textarea', 'number', 'date', 'checkbox', 'choice'] as const;
 export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
@@ -115,9 +140,12 @@ export const organisations = pgTable('organisations', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
   kind: orgKindEnum('kind').notNull().default('company'),
-  /** The last ticket and subtask numbers used: each workspace counts from 1001. */
+  /** The last numbers used, per kind of record: each workspace counts from 1001. */
   ticketCounter: integer('ticket_counter').notNull().default(1000),
   subtaskCounter: integer('subtask_counter').notNull().default(1000),
+  problemCounter: integer('problem_counter').notNull().default(1000),
+  changeCounter: integer('change_counter').notNull().default(1000),
+  assetCounter: integer('asset_counter').notNull().default(1000),
   /** The workspace's own logo, on the attachments disk; null shows FlowDesk's. */
   logoKey: text('logo_key'),
   /** The name shown beside the logo in the header; null uses the workspace name. */
@@ -130,6 +158,8 @@ export const organisations = pgTable('organisations', {
   plan: orgPlanEnum('plan').notNull().default('standard'),
   /** Single limits for this workspace over its plan's (a custom deal), e.g. { "aiMessagesPerDay": 5000 }. */
   rateLimits: jsonb('rate_limits').$type<LimitOverrides>().notNull().default({}),
+  /** A ticket can't be resolved until someone has logged time on it or on one of its subtasks. */
+  requireTime: boolean('require_time').notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -343,6 +373,8 @@ export const tickets = pgTable(
     formData: jsonb('form_data').$type<Record<string, unknown>>(),
     assignedGroupId: uuid('assigned_group_id').references(() => groups.id),
     assigneeId: uuid('assignee_id').references(() => users.id),
+    /** The problem behind this incident, if one is known: many incidents, one problem. */
+    problemId: uuid('problem_id').references((): AnyPgColumn => problems.id, { onDelete: 'set null' }),
     onHoldReason: text('on_hold_reason'),
     resolutionNote: text('resolution_note'),
     rejectionReason: text('rejection_reason'),
@@ -360,9 +392,257 @@ export const tickets = pgTable(
     index().on(t.requesterId),
     index().on(t.assignedGroupId, t.status),
     index().on(t.assigneeId, t.status),
+    index().on(t.problemId),
     index().on(t.createdAt),
   ],
 );
+
+/**
+ * The cause behind one or more incidents. Known error means the cause is understood and there is a
+ * workaround, kept as a knowledge article too; incidents point at their problem (tickets.problem_id).
+ */
+export const problems = pgTable(
+  'problems',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    /** PRB0001001: counted per workspace (organisations.problem_counter). */
+    number: text('number').notNull(),
+    status: problemStatusEnum('status').notNull().default('new'),
+    priority: priorityEnum('priority').notNull(),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    rootCause: text('root_cause').notNull().default(''),
+    workaround: text('workaround').notNull().default(''),
+    assignedGroupId: uuid('assigned_group_id').references(() => groups.id),
+    assigneeId: uuid('assignee_id').references(() => users.id),
+    createdById: uuid('created_by_id')
+      .notNull()
+      .references(() => users.id),
+    /** The article its workaround was published as. */
+    articleId: uuid('article_id').references((): AnyPgColumn => kbArticles.id, { onDelete: 'set null' }),
+    resolutionNote: text('resolution_note'),
+    resolvedAt: at('resolved_at'),
+    closedAt: at('closed_at'),
+    custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('problems_org_number_uq').on(t.orgId, t.number), index().on(t.orgId, t.status), index().on(t.assignedGroupId, t.status), index().on(t.createdAt)],
+);
+
+// ---------------------------------------------------------------- changes
+
+/** Ready-made standard changes. Only an approved one lets its changes skip the board. */
+export const changeTemplates = pgTable(
+  'change_templates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    risk: changeLevelEnum('risk').notNull().default('low'),
+    impact: changeLevelEnum('impact').notNull().default('low'),
+    services: text('services').array().notNull().default([]),
+    implementationPlan: text('implementation_plan').notNull().default(''),
+    backoutPlan: text('backout_plan').notNull().default(''),
+    testPlan: text('test_plan').notNull().default(''),
+    assignedGroupId: uuid('assigned_group_id').references(() => groups.id),
+    approved: boolean('approved').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('change_templates_org_name_uq').on(t.orgId, sql`lower(${t.name})`)],
+);
+
+/** Planned work on a live service: who does what and when, and how to undo it. */
+export const changes = pgTable(
+  'changes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    /** CHG0001001: counted per workspace (organisations.change_counter). */
+    number: text('number').notNull(),
+    type: changeTypeEnum('type').notNull(),
+    status: changeStatusEnum('status').notNull().default('new'),
+    risk: changeLevelEnum('risk').notNull().default('low'),
+    impact: changeLevelEnum('impact').notNull().default('low'),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    implementationPlan: text('implementation_plan').notNull().default(''),
+    backoutPlan: text('backout_plan').notNull().default(''),
+    testPlan: text('test_plan').notNull().default(''),
+    /** The services it touches, by name; two changes sharing one in the same window conflict. */
+    services: text('services').array().notNull().default([]),
+    plannedStart: at('planned_start'),
+    plannedEnd: at('planned_end'),
+    /** Why it goes ahead inside a blackout window. */
+    overrideReason: text('override_reason'),
+    /** The template a standard change was made from. */
+    templateId: uuid('template_id').references(() => changeTemplates.id, { onDelete: 'set null' }),
+    assignedGroupId: uuid('assigned_group_id').references(() => groups.id),
+    assigneeId: uuid('assignee_id').references(() => users.id),
+    createdById: uuid('created_by_id')
+      .notNull()
+      .references(() => users.id),
+    outcome: changeOutcomeEnum('outcome'),
+    /** What the review found, or why it was cancelled. */
+    closeNote: text('close_note'),
+    startedAt: at('started_at'),
+    finishedAt: at('finished_at'),
+    closedAt: at('closed_at'),
+    custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('changes_org_number_uq').on(t.orgId, t.number),
+    index().on(t.orgId, t.status),
+    index().on(t.orgId, t.plannedStart),
+    index().on(t.assignedGroupId, t.status),
+  ],
+);
+
+/** Incidents and requests a change fixes, or that it caused. */
+export const changeTickets = pgTable(
+  'change_tickets',
+  {
+    changeId: uuid('change_id')
+      .notNull()
+      .references(() => changes.id, { onDelete: 'cascade' }),
+    ticketId: uuid('ticket_id')
+      .notNull()
+      .references(() => tickets.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.changeId, t.ticketId] }), index().on(t.ticketId)],
+);
+export const changeProblems = pgTable(
+  'change_problems',
+  {
+    changeId: uuid('change_id')
+      .notNull()
+      .references(() => changes.id, { onDelete: 'cascade' }),
+    problemId: uuid('problem_id')
+      .notNull()
+      .references(() => problems.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.changeId, t.problemId] }), index().on(t.problemId)],
+);
+
+// ---------------------------------------------------------------- assets
+
+/** Kinds of asset (laptop, server…), each with fields of its own. */
+export const assetClasses = pgTable(
+  'asset_classes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    name: text('name').notNull(),
+    /** What an asset of this class also records, like a catalog item's questions. */
+    fields: jsonb('fields').$type<CatalogField[]>().notNull().default([]),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('asset_classes_org_name_uq').on(t.orgId, sql`lower(${t.name})`)],
+);
+
+/** A configuration item: a device, server, application or service the desk looks after. */
+export const assets = pgTable(
+  'assets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    /** The label on it; AST0001001 and on when none is given (organisations.asset_counter). */
+    tag: text('tag').notNull(),
+    name: text('name').notNull(),
+    classId: uuid('class_id')
+      .notNull()
+      .references(() => assetClasses.id),
+    status: assetStatusEnum('status').notNull().default('in_use'),
+    serial: text('serial').notNull().default(''),
+    location: text('location').notNull().default(''),
+    description: text('description').notNull().default(''),
+    /** Who has it. */
+    ownerId: uuid('owner_id').references(() => users.id),
+    /** Who looks after it. */
+    supportGroupId: uuid('support_group_id').references(() => groups.id),
+    /** Values of its class's fields, by key. */
+    attributes: jsonb('attributes').$type<Record<string, unknown>>().notNull().default({}),
+    custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
+    createdById: uuid('created_by_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('assets_org_tag_uq').on(t.orgId, sql`lower(${t.tag})`), index().on(t.orgId, t.status), index().on(t.classId), index().on(t.ownerId), index().on(t.supportGroupId)],
+);
+
+export const assetRelations = pgTable(
+  'asset_relations',
+  {
+    fromId: uuid('from_id')
+      .notNull()
+      .references(() => assets.id, { onDelete: 'cascade' }),
+    toId: uuid('to_id')
+      .notNull()
+      .references(() => assets.id, { onDelete: 'cascade' }),
+    type: assetRelationEnum('type').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.fromId, t.toId, t.type] }), index().on(t.toId), check('asset_relations_not_self', sql`${t.fromId} <> ${t.toId}`)],
+);
+
+/** The assets a ticket, change or problem is about: exactly one of the three is set. */
+export const assetLinks = pgTable(
+  'asset_links',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    assetId: uuid('asset_id')
+      .notNull()
+      .references(() => assets.id, { onDelete: 'cascade' }),
+    ticketId: uuid('ticket_id').references(() => tickets.id, { onDelete: 'cascade' }),
+    changeId: uuid('change_id').references(() => changes.id, { onDelete: 'cascade' }),
+    problemId: uuid('problem_id').references(() => problems.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('asset_links_ticket_uq').on(t.ticketId, t.assetId),
+    uniqueIndex('asset_links_change_uq').on(t.changeId, t.assetId),
+    uniqueIndex('asset_links_problem_uq').on(t.problemId, t.assetId),
+    index().on(t.assetId),
+    check('asset_links_one_record', sql`num_nonnulls(${t.ticketId}, ${t.changeId}, ${t.problemId}) = 1`),
+  ],
+);
+
+/** Times nothing should change, such as year-end close. A change inside one needs a reason. */
+export const blackoutWindows = pgTable(
+  'blackout_windows',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    name: text('name').notNull(),
+    reason: text('reason').notNull().default(''),
+    startsAt: at('starts_at').notNull(),
+    endsAt: at('ends_at').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.orgId, t.endsAt)],
+);
+
+/** Who approves changes: a group's members, and how many of them it takes (null: all of them). */
+export const changeSettings = pgTable('change_settings', {
+  orgId: orgId().primaryKey(),
+  boardGroupId: uuid('board_group_id').references(() => groups.id, { onDelete: 'set null' }),
+  boardApprovals: integer('board_approvals'),
+  emergencyGroupId: uuid('emergency_group_id').references(() => groups.id, { onDelete: 'set null' }),
+  emergencyApprovals: integer('emergency_approvals').default(1),
+  updatedAt: updatedAt(),
+});
 
 /**
  * A piece of an incident or request handed to a group, e.g. "Order the laptop" for Procurement.
@@ -413,6 +693,8 @@ export const ticketComments = pgTable(
     body: text('body').notNull(),
     /** Work notes are visible to agents only. */
     internal: boolean('internal').notNull().default(false),
+    /** The duplicate this was copied from when it was merged into this ticket. */
+    mergedFromId: uuid('merged_from_id').references(() => tickets.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
   },
   (t) => [index().on(t.ticketId, t.createdAt)],
@@ -438,24 +720,29 @@ export const attachments = pgTable(
   (t) => [index().on(t.ticketId)],
 );
 
+/** One person's decision on a service request or on a change: exactly one of the two is set. */
 export const approvals = pgTable(
   'approvals',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    ticketId: uuid('ticket_id')
-      .notNull()
-      .references(() => tickets.id, { onDelete: 'cascade' }),
+    ticketId: uuid('ticket_id').references(() => tickets.id, { onDelete: 'cascade' }),
+    changeId: uuid('change_id').references(() => changes.id, { onDelete: 'cascade' }),
     approverId: uuid('approver_id')
       .notNull()
       .references(() => users.id),
-    /** Position in the chain, copied from the catalog item when the request was raised. */
+    /** Position in a request's chain, copied from the catalog item. A change's board all decide at step 1. */
     step: integer('step').notNull().default(1),
     state: approvalStateEnum('state').notNull().default('pending'),
     comment: text('comment'),
     decidedAt: at('decided_at'),
     createdAt: createdAt(),
   },
-  (t) => [index().on(t.ticketId), index().on(t.approverId, t.state)],
+  (t) => [
+    index().on(t.ticketId),
+    index().on(t.changeId),
+    index().on(t.approverId, t.state),
+    check('approvals_one_subject', sql`num_nonnulls(${t.ticketId}, ${t.changeId}) = 1`),
+  ],
 );
 
 /** One response clock and one resolution clock per ticket. */
@@ -902,6 +1189,166 @@ export const ticketLinks = pgTable(
   (t) => [index('ticket_links_parent_idx').on(t.parentId)],
 );
 
+/** A ticket closed as a duplicate of another, which took over its conversation, people and work. */
+export const ticketMerges = pgTable(
+  'ticket_merges',
+  {
+    duplicateId: uuid('duplicate_id')
+      .primaryKey()
+      .references(() => tickets.id, { onDelete: 'cascade' }),
+    survivorId: uuid('survivor_id')
+      .notNull()
+      .references(() => tickets.id, { onDelete: 'cascade' }),
+    mergedById: uuid('merged_by_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('ticket_merges_survivor_idx').on(t.survivorId), check('ticket_merges_not_itself', sql`${t.duplicateId} <> ${t.survivorId}`)],
+);
+
+/** People a ticket affects besides its requester: they read it, reply on it and hear how it goes. */
+export const ticketAffected = pgTable(
+  'ticket_affected',
+  {
+    ticketId: uuid('ticket_id')
+      .notNull()
+      .references(() => tickets.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    addedById: uuid('added_by_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.ticketId, t.userId] }), index('ticket_affected_user_idx').on(t.userId)],
+);
+
+/** Time someone spent on a ticket or on one of its subtasks: exactly one of the two is set. */
+export const timeEntries = pgTable(
+  'time_entries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    ticketId: uuid('ticket_id').references(() => tickets.id, { onDelete: 'cascade' }),
+    subtaskId: uuid('subtask_id').references(() => subtasks.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    minutes: integer('minutes').notNull(),
+    /** The day the work was done; created_at is when it was logged. */
+    workDate: date('work_date').notNull(),
+    note: text('note').notNull().default(''),
+    billable: boolean('billable').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index().on(t.ticketId),
+    index().on(t.subtaskId),
+    index().on(t.orgId, t.workDate),
+    index().on(t.userId, t.workDate),
+    check('time_entries_one_subject', sql`num_nonnulls(${t.ticketId}, ${t.subtaskId}) = 1`),
+    check('time_entries_minutes', sql`${t.minutes} between 1 and 1440`),
+  ],
+);
+
+/** A running timer: one per person, so it keeps going across page loads and devices. */
+export const timers = pgTable(
+  'timers',
+  {
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    ticketId: uuid('ticket_id').references(() => tickets.id, { onDelete: 'cascade' }),
+    subtaskId: uuid('subtask_id').references(() => subtasks.id, { onDelete: 'cascade' }),
+    startedAt: timestamp('started_at', { withTimezone: true, mode: 'date', precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [check('timers_one_subject', sql`num_nonnulls(${t.ticketId}, ${t.subtaskId}) = 1`)],
+);
+
+/** How a service is doing, best first: the order is what "worst" means. */
+export const SERVICE_STATUSES = ['operational', 'degraded', 'partial_outage', 'major_outage'] as const;
+export type ServiceStatus = (typeof SERVICE_STATUSES)[number];
+export const serviceStatusEnum = pgEnum('service_status', SERVICE_STATUSES);
+
+/** Something people depend on (email, VPN), on the status page. Its status comes from its open notices. */
+export const services = pgTable(
+  'services',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    position: integer('position').notNull().default(0),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('services_org_name_uq').on(t.orgId, sql`lower(${t.name})`)],
+);
+
+/** Trouble with one or more services, from when it starts until it's resolved. */
+export const statusNotices = pgTable(
+  'status_notices',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    title: text('title').notNull(),
+    startedAt: at('started_at').notNull(),
+    resolvedAt: at('resolved_at'),
+    /** The incident behind it: people with the same problem join it instead of raising their own. */
+    ticketId: uuid('ticket_id').references(() => tickets.id, { onDelete: 'set null' }),
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.orgId, t.resolvedAt), index().on(t.ticketId)],
+);
+
+export const noticeServices = pgTable(
+  'notice_services',
+  {
+    noticeId: uuid('notice_id')
+      .notNull()
+      .references(() => statusNotices.id, { onDelete: 'cascade' }),
+    serviceId: uuid('service_id')
+      .notNull()
+      .references(() => services.id, { onDelete: 'cascade' }),
+    status: serviceStatusEnum('status').notNull(),
+    /** The worst it was, for the history. */
+    peak: serviceStatusEnum('peak').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.noticeId, t.serviceId] }), index().on(t.serviceId)],
+);
+
+/** What the desk said about a notice, and when. The first one opens it. */
+export const noticeUpdates = pgTable(
+  'notice_updates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    noticeId: uuid('notice_id')
+      .notNull()
+      .references(() => statusNotices.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.noticeId, t.createdAt)],
+);
+
+/** People emailed when a service's status changes. */
+export const serviceSubscriptions = pgTable(
+  'service_subscriptions',
+  {
+    serviceId: uuid('service_id')
+      .notNull()
+      .references(() => services.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.serviceId, t.userId] }), index().on(t.userId)],
+);
+
 /** One tool an agent called on the way to an answer. */
 export interface AgentSessionToolCall {
   tool: string;
@@ -975,4 +1422,77 @@ export const systemLogs = pgTable(
     orgId: uuid('org_id').references(() => organisations.id, { onDelete: 'cascade' }),
   },
   (t) => [index('system_logs_at_idx').on(t.at), index('system_logs_org_at_idx').on(t.orgId, t.at)],
+);
+
+// ---------------------------------------------------------------- tickets by email
+
+export const MAIL_SECURITY = ['tls', 'starttls', 'none'] as const;
+export type MailSecurity = (typeof MAIL_SECURITY)[number];
+/** An email from an address without an account here: nothing happens, or they get a requester account. */
+export const UNKNOWN_SENDERS = ['ignore', 'create'] as const;
+export type UnknownSenders = (typeof UNKNOWN_SENDERS)[number];
+export const INBOUND_OUTCOMES = ['processing', 'ticket', 'comment', 'ignored', 'failed'] as const;
+export type InboundOutcome = (typeof INBOUND_OUTCOMES)[number];
+
+/** The support mailbox whose emails become tickets: one per workspace, read over IMAP. */
+export const mailboxes = pgTable('mailboxes', {
+  orgId: uuid('org_id')
+    .primaryKey()
+    .references(() => organisations.id, { onDelete: 'cascade' }),
+  enabled: boolean('enabled').notNull().default(true),
+  /** Where people write, and the Reply-To of ticket emails. */
+  address: text('address').notNull(),
+  host: text('host').notNull(),
+  port: integer('port').notNull(),
+  security: text('security').$type<MailSecurity>().notNull(),
+  username: text('username').notNull(),
+  /** AES-256-GCM with SECRETS_KEY; never sent back to the browser. */
+  passwordEncrypted: text('password_encrypted').notNull(),
+  folder: text('folder').notNull().default('INBOX'),
+  unknownSenders: text('unknown_senders').$type<UnknownSenders>().notNull().default('ignore'),
+  /** How far it was read: the last message's UID, valid while the folder keeps its UIDVALIDITY. */
+  uidValidity: text('uid_validity'),
+  lastUid: integer('last_uid').notNull().default(0),
+  /** Emails that arrived before this are left alone. */
+  since: at('since').notNull().defaultNow(),
+  lastPollAt: at('last_poll_at'),
+  lastOkAt: at('last_ok_at'),
+  /** Why the last poll failed; null when it worked. */
+  lastError: text('last_error'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** Every email read from the mailbox, and what became of it. Each Message-ID is handled once. */
+export const inboundEmails = pgTable(
+  'inbound_emails',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    messageId: text('message_id').notNull(),
+    fromAddress: text('from_address').notNull().default(''),
+    subject: text('subject').notNull().default(''),
+    outcome: text('outcome').$type<InboundOutcome>().notNull().default('processing'),
+    /** Why it was ignored or failed, or what was left out (an attachment). */
+    note: text('note'),
+    ticketId: uuid('ticket_id').references(() => tickets.id, { onDelete: 'set null' }),
+    attempts: integer('attempts').notNull().default(1),
+    receivedAt: at('received_at').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('inbound_emails_org_message_uq').on(t.orgId, t.messageId), index('inbound_emails_org_created_idx').on(t.orgId, t.createdAt)],
+);
+
+/** The Message-IDs of a ticket's emails, sent and received, so a reply finds its ticket. */
+export const emailThreads = pgTable(
+  'email_threads',
+  {
+    orgId: orgId(),
+    messageId: text('message_id').notNull(),
+    ticketId: uuid('ticket_id')
+      .notNull()
+      .references(() => tickets.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.messageId] }), index().on(t.ticketId)],
 );

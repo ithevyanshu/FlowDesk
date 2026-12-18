@@ -4,23 +4,29 @@ import { api, formatDate, type ApprovalInboxItem, type User } from '../api'
 import { ListTable, type Column } from '../ListTable'
 import { usePaths } from '../paths'
 
-/** Requests waiting for the signed-in approver's decision. */
+/** Requests and changes waiting for the signed-in approver's decision. */
 const columns = (paths: ReturnType<typeof usePaths>): Column<ApprovalInboxItem>[] => [
   {
     key: 'request',
-    label: 'Request',
+    label: 'Request or change',
     render: (a) => (
       <>
-        <Link to={paths.ticket(a.ticket.number)}>{a.ticket.title}</Link>
+        {a.ticket && <Link to={paths.ticket(a.ticket.number)}>{a.ticket.title}</Link>}
+        {a.change && <Link to={`/changes/${a.change.number}`}>{a.change.title}</Link>}
         <span className="meta">
-          <span>{a.ticket.number}</span>
+          <span>{(a.ticket ?? a.change)?.number}</span>
           {a.catalogItem && <span>{a.catalogItem.name}</span>}
+          {a.change && (
+            <span>
+              {a.change.type} change{a.change.plannedStart ? `, planned for ${formatDate(a.change.plannedStart)}` : ''}
+            </span>
+          )}
         </span>
       </>
     ),
   },
   { key: 'requester', label: 'Requested by', render: (a) => a.requester.name },
-  { key: 'step', label: 'Your step', className: 'when', render: (a) => `${a.step} of ${a.steps}`, sortValue: (a) => a.step },
+  { key: 'step', label: 'Your step', className: 'when', render: (a) => (a.change ? 'Board' : `${a.step} of ${a.steps}`), sortValue: (a) => a.step },
   { key: 'waiting', label: 'Waiting since', className: 'when', render: (a) => formatDate(a.waitingSince), sortValue: (a) => a.waitingSince },
 ]
 

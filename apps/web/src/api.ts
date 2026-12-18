@@ -39,12 +39,30 @@ export const AVAILABILITY_NOTE: Record<Availability, string> = {
   offline: 'Not working today',
 }
 
-export type AccessTable = 'incidents' | 'requests' | 'subtasks' | 'users' | 'groups' | 'categories' | 'catalog' | 'knowledge' | 'reports' | 'slas'
-export const ACCESS_TABLES: AccessTable[] = ['incidents', 'requests', 'subtasks', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas']
+export type AccessTable =
+  | 'incidents'
+  | 'requests'
+  | 'subtasks'
+  | 'problems'
+  | 'changes'
+  | 'assets'
+  | 'users'
+  | 'groups'
+  | 'categories'
+  | 'catalog'
+  | 'knowledge'
+  | 'reports'
+  | 'slas'
+  | 'services'
+  | 'status_notices'
+export const ACCESS_TABLES: AccessTable[] = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas', 'services', 'status_notices']
 export const ACCESS_TABLE_LABEL: Record<AccessTable, string> = {
   incidents: 'Incidents',
   requests: 'Service requests',
   subtasks: 'Subtasks',
+  problems: 'Problems',
+  changes: 'Changes',
+  assets: 'Assets',
   users: 'Users',
   groups: 'Groups',
   categories: 'Categories',
@@ -52,6 +70,8 @@ export const ACCESS_TABLE_LABEL: Record<AccessTable, string> = {
   knowledge: 'Knowledge base',
   reports: 'Reports and dashboard',
   slas: 'SLAs',
+  services: 'Services (status page)',
+  status_notices: 'Status notices',
 }
 /**
  * Whether some access rule lets this person do this with the table. For tickets a rule may hold
@@ -277,6 +297,8 @@ export interface Ticket {
   custom: Record<string, unknown>
   /** Subtasks still open: resolving waits for them. */
   openSubtasks: string[]
+  /** Resolving waits for someone to log time: the workspace asks for it. */
+  needsTime: boolean
   canAddSubtask: boolean
   /** Its parent ticket, if it has one this person may see. */
   parent: LinkedTicket | null
@@ -286,6 +308,16 @@ export interface Ticket {
   openChildren: string[]
   /** Whether this person may set or remove its parent and children. */
   canLink: boolean
+  /** The ticket this one was closed as a duplicate of, and the duplicates merged into it. */
+  mergedInto: { id: string; number: string; title: string } | null
+  merged: { id: string; number: string; title: string }[]
+  /** Whether this person may merge it into another, and say who else it affects. */
+  canMerge: boolean
+  /** People it affects besides its requester: only the desk is told who. */
+  affected: (Ref & { email: string })[]
+  affectsMe: boolean
+  /** The problem behind this incident, for people who may see problems. */
+  problem: { id: string; number: string; title: string; status: string; workaround: string } | null
 }
 
 /** A parent or child ticket, as the other ticket's page lists it. */
@@ -373,6 +405,8 @@ export interface Comment {
   internal: boolean
   createdAt: string
   author: Ref
+  /** The duplicate it came from, when that was merged into this ticket. */
+  mergedFrom: string | null
   attachments: Attachment[]
 }
 
@@ -458,6 +492,8 @@ export interface ApprovalChain {
   steps: ApprovalStep[]
   /** The caller's step is next. */
   canDecide: boolean
+  /** A change's board decides together: how many of them have to approve. */
+  needed?: number
 }
 
 export interface ApprovalInboxItem {
@@ -465,7 +501,9 @@ export interface ApprovalInboxItem {
   step: number
   steps: number
   waitingSince: string
-  ticket: { id: string; number: string; title: string; priority: Priority; createdAt: string }
+  /** One of these: a request, or a change whose board they're on. */
+  ticket: { id: string; number: string; title: string; priority: Priority; createdAt: string } | null
+  change: { id: string; number: string; title: string; type: string; plannedStart: string | null } | null
   requester: Ref
   catalogItem: Ref | null
 }
@@ -497,7 +535,7 @@ export const formatDate = (iso: string) => dateTime.format(new Date(iso))
 
 /** Staff who may add to or change a table that imports from files (/import). */
 export const canImport = (user: User) =>
-  isStaff(user) && (['incidents', 'requests', 'groups', 'categories', 'knowledge'] as const).some((t) => can(user, t, 'create') || can(user, t, 'write'))
+  isStaff(user) && (['incidents', 'requests', 'problems', 'changes', 'assets', 'groups', 'categories', 'knowledge'] as const).some((t) => can(user, t, 'create') || can(user, t, 'write'))
 
 export const isStaffRoles = (roles: Role[]) => roles.some((r) => r === 'agent' || r === 'manager' || r === 'admin')
 
@@ -518,6 +556,8 @@ export interface KbArticle extends Omit<KbArticleSummary, 'excerpt'> {
   authorName: string
   createdAt: string
   canEdit: boolean
+  /** The problem whose workaround it holds, for people who may see problems. */
+  problem?: { number: string; title: string } | null
   /** Values of the columns admins added, by key. */
   custom?: Record<string, unknown>
 }

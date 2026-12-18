@@ -6,9 +6,11 @@ import { DashboardPicker } from '../DashboardPicker'
 import { getSetting, layoutKey, loadCustomWidgets, loadDashboards, loadUserSettings, saveCustomWidgets, saveDashboards, setSetting, type Dashboards } from '../dashboards'
 import { BuiltInWidgetEditor } from '../BuiltInWidgetEditor'
 import { CustomWidgetView, WidgetBuilder, type CustomWidgetDef } from '../CustomWidget'
+import { ProblemState, type ProblemListItem } from '../problems'
 import { Pencil } from 'lucide-react'
 import {
   api,
+  can,
   formatDate,
   isStaff,
   STATUS_LABEL,
@@ -88,6 +90,8 @@ interface Data {
   byGroup: { id: string; name: string; value: number }[] | null
   recent: TicketListItem[]
   approvals: number | null
+  /** The newest open problems, for people who may see problems. */
+  problems: Page<ProblemListItem> | null
   /** Desk performance: SLA outcomes and the opened/resolved trend. Staff only. */
   report: ReportSummary | null
   /** The created-date filter these figures were counted with; links carry it on. */
@@ -154,7 +158,7 @@ function DashboardView({ user }: { user: User }) {
 
     const load = async () => {
       const groups = staff ? await api<Group[]>('/groups') : null
-      const [stats, byStatus, byPriority, byGroup, recent, approvals, report] = await Promise.all([
+      const [stats, byStatus, byPriority, byGroup, recent, approvals, report, problems] = await Promise.all([
         Promise.all(statFilters.map((s) => count({ ...s.filter, ...dated }))),
         Promise.all(OPEN_STATUSES.map((s) => count({ status: s, ...dated }))),
         Promise.all(PRIORITIES.map((p) => count({ status: OPEN, priority: p, ...dated }))),
@@ -162,6 +166,8 @@ function DashboardView({ user }: { user: User }) {
         api<Page<TicketListItem>>(`/tickets?${new URLSearchParams({ pageSize: '6', ...dated })}`),
         user.roles.includes('approver') ? api<unknown[]>('/approvals').then((a) => a.length) : null,
         staff ? api<ReportSummary>(`/reports/summary?${new URLSearchParams(dated)}`) : null,
+        // Every open problem, whatever the dates: an old cause still raises new tickets.
+        can(user, 'problems', 'read') ? api<Page<ProblemListItem>>('/problems?state=open&sort=incidents&dir=desc&pageSize=6') : null,
       ])
       if (cancelled) return
       setData({
@@ -172,6 +178,7 @@ function DashboardView({ user }: { user: User }) {
         recent: recent.items,
         approvals,
         report,
+        problems,
         dates: dated,
       })
     }
@@ -179,7 +186,7 @@ function DashboardView({ user }: { user: User }) {
     return () => {
       cancelled = true
     }
-  }, [staff, user.roles, datesKey])
+  }, [staff, user, datesKey])
 
 
   // Saved dashboards: which widgets each shows. The layout can only change in edit mode.
@@ -490,6 +497,37 @@ function widgets(data: Data, T: (id: string, fallback: string) => string = (_, f
         <article className="panel">
           <h2>{T('group', 'Open by group')}</h2>
           <BarList rows={data.byGroup.map((g) => ({ key: g.id, label: g.name, value: g.value, to: listLink({ status: OPEN, group: g.id, ...data.dates }) }))} />
+        </article>
+      ),
+    })
+  if (data.problems)
+    panels.push({
+      id: 'problems',
+      title: T('problems', 'Open problems'),
+      defaultW: 40,
+      minW: 20,
+      content: (
+        <article className="panel">
+          <div className="panel-head">
+            <h2>{T('problems', 'Open problems')}</h2>
+            <Link to="/problems">{data.problems.total > data.problems.items.length ? `See all ${data.problems.total}` : 'See all'}</Link>
+          </div>
+          {data.problems.items.length ? (
+            <ul className="recent">
+              {data.problems.items.map((p) => (
+                <li key={p.id}>
+                  <Link to={`/problems/${p.number}`} className="recent-row">
+                    <span className="num">{p.number}</span>
+                    <span className="recent-title">{p.title}</span>
+                    <ProblemState status={p.status} />
+                    <span className="when">{p.incidentCount === 1 ? '1 incident' : `${p.incidentCount} incidents`}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">No open problems</p>
+          )}
         </article>
       ),
     })

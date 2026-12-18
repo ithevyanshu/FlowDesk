@@ -3,7 +3,7 @@ import { KB_STATUS_LABEL, STATUS_LABEL, SUBTASK_STATUS_LABEL } from './api'
 import type { Column } from './ListTable'
 
 /** The tables admins can shape (Tables in Administration). */
-export type CustomTable = 'incidents' | 'requests' | 'subtasks' | 'users' | 'groups' | 'categories' | 'catalog' | 'knowledge' | 'slas'
+export type CustomTable = 'incidents' | 'requests' | 'subtasks' | 'problems' | 'changes' | 'assets' | 'users' | 'groups' | 'categories' | 'catalog' | 'knowledge' | 'slas'
 export type CustomFieldType = 'text' | 'textarea' | 'number' | 'date' | 'checkbox' | 'choice'
 export const FIELD_TYPE_LABEL: Record<CustomFieldType, string> = {
   text: 'Text',
@@ -106,11 +106,11 @@ export function customColumns<T extends { custom?: Record<string, unknown> }>(in
     }))
 }
 
-/** Reads the added columns from a submitted form: blank clears a value. */
-export function readCustom(form: FormData, fields: TableField[]) {
+/** Reads the added columns from a submitted form: blank clears a value. `prefix` as CustomInputs was given it. */
+export function readCustom(form: FormData, fields: TableField[], prefix = 'custom') {
   const out: Record<string, unknown> = {}
   for (const f of fields) {
-    const name = `custom.${f.key}`
+    const name = `${prefix}.${f.key}`
     if (f.type === 'checkbox') {
       out[f.key] = form.has(name)
       continue
@@ -126,6 +126,9 @@ export const TABLE_LIST: Record<CustomTable, string> = {
   incidents: '/incidents',
   requests: '/requests',
   subtasks: '/subtasks',
+  problems: '/problems',
+  changes: '/changes',
+  assets: '/assets',
   users: '/users',
   groups: '/groups',
   categories: '/categories',
@@ -134,7 +137,7 @@ export const TABLE_LIST: Record<CustomTable, string> = {
   slas: '/slas',
 }
 
-export const STATE_LABEL: Record<string, string> = { ...STATUS_LABEL, ...SUBTASK_STATUS_LABEL, ...KB_STATUS_LABEL }
+export const STATE_LABEL: Record<string, string> = { investigating: 'Investigating', known_error: 'Known error', assess: 'Assess', authorize: 'Authorize', scheduled: 'Scheduled', implement: 'Implement', review: 'Review', in_use: 'In use', in_stock: 'In stock', retired: 'Retired', ...STATUS_LABEL, ...SUBTASK_STATUS_LABEL, ...KB_STATUS_LABEL }
 /** A state's name in a sentence: 'In progress' -> 'in progress'. */
 export const stateName = (state: string) => (STATE_LABEL[state] ?? state).toLowerCase()
 

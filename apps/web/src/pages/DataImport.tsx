@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { api, ApiError, can, formatDate, type User } from '../api'
 import { RecordHeader } from '../Record'
 
-type Table = 'incidents' | 'requests' | 'groups' | 'categories' | 'knowledge'
+type Table = 'incidents' | 'requests' | 'problems' | 'changes' | 'assets' | 'groups' | 'categories' | 'knowledge'
 type Match = 'key' | 'sys_id' | 'none'
 type Action = 'create' | 'update' | 'unchanged' | 'error'
 
@@ -48,6 +48,9 @@ interface Past {
 const TABLES: { table: Table; label: string; key: string }[] = [
   { table: 'incidents', label: 'Incidents', key: 'number' },
   { table: 'requests', label: 'Service requests', key: 'number' },
+  { table: 'problems', label: 'Problems', key: 'number' },
+  { table: 'changes', label: 'Changes', key: 'number' },
+  { table: 'assets', label: 'Assets', key: 'asset tag' },
   { table: 'groups', label: 'Groups', key: 'name' },
   { table: 'categories', label: 'Categories', key: 'name' },
   { table: 'knowledge', label: 'Knowledge articles', key: 'slug' },

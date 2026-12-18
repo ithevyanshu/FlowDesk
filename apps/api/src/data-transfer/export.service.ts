@@ -15,6 +15,14 @@ import {
   groupMembers,
   groups,
   kbArticles,
+  problems,
+  assetClasses,
+  assetRelations,
+  assets,
+  changeProblems,
+  changes,
+  changeTemplates,
+  changeTickets,
   slaPolicies,
   subtasks,
   tickets,
@@ -22,6 +30,14 @@ import {
 } from '../database/schema.js';
 import { FieldsService } from '../fields/fields.service.js';
 import type { CustomTable } from '../fields/field-catalog.js';
+import { TimeService } from '../time/time.service.js';
+import type { TimeRange } from '../time/time.schemas.js';
+import { AssetsService } from '../assets/assets.service.js';
+import type { ListAssetsQuery } from '../assets/assets.schemas.js';
+import { ChangesService } from '../changes/changes.service.js';
+import type { ListChangesQuery } from '../changes/changes.schemas.js';
+import { ProblemsService } from '../problems/problems.service.js';
+import type { ListProblemsQuery } from '../problems/problems.schemas.js';
 import { SubtasksService } from '../subtasks/subtasks.service.js';
 import type { ListSubtasksQuery } from '../subtasks/subtasks.schemas.js';
 import { inOrg } from '../tenancy/tenant.js';
@@ -45,12 +61,16 @@ export const EXPORT_TABLES = [
   'incidents',
   'requests',
   'subtasks',
+  'problems',
+  'changes',
+  'assets',
   'users',
   'groups',
   'categories',
   'catalog',
   'knowledge',
   'slas',
+  'time',
 ] as const;
 export type ExportTable = (typeof EXPORT_TABLES)[number];
 
@@ -59,6 +79,17 @@ export type TicketFilters = Omit<
   'page' | 'pageSize' | 'type'
 >;
 export type SubtaskFilters = Omit<ListSubtasksQuery, 'page' | 'pageSize'>;
+export type ProblemFilters = Omit<ListProblemsQuery, 'page' | 'pageSize'>;
+export type ChangeFilters = Omit<ListChangesQuery, 'page' | 'pageSize'>;
+export type AssetFilters = Omit<ListAssetsQuery, 'page' | 'pageSize'>;
+/** One list's filters, as the table's own schema checked them. */
+export type ExportFilters =
+  | TicketFilters
+  | SubtaskFilters
+  | ProblemFilters
+  | ChangeFilters
+  | AssetFilters
+  | TimeRange;
 
 const requester = alias(users, 'requester');
 const createdBy = alias(users, 'created_by');
@@ -97,19 +128,22 @@ export class ExportService {
     private readonly fields: FieldsService,
     private readonly ticketsService: TicketsService,
     private readonly subtasksService: SubtasksService,
+    private readonly problemsService: ProblemsService,
+    private readonly changesService: ChangesService,
+    private readonly assetsService: AssetsService,
+    private readonly timeService: TimeService,
   ) {}
 
   async export(
     user: User,
     table: ExportTable,
     format: ExportFormat,
-    filters: TicketFilters & SubtaskFilters,
+    filters: ExportFilters,
   ) {
     const { columns, rows } = await this.load(user, table, filters);
     // Added columns, after the built-in ones. A key that clashes with a built-in column gets a prefix.
     const taken = new Set(columns.map((c) => c.key));
-    const added = this.fields
-      .fields(table)
+    const added = (table === 'time' ? [] : this.fields.fields(table))
       .filter((f) => !f.builtIn && f.active)
       .map((f) => ({
         field: f.key,
@@ -147,14 +181,20 @@ export class ExportService {
   private async load(
     user: User,
     table: ExportTable,
-    filters: TicketFilters & SubtaskFilters,
+    filters: ExportFilters,
   ): Promise<{ columns: ExportColumn[]; rows: Record<string, unknown>[] }> {
     switch (table) {
       case 'incidents':
       case 'requests':
-        return this.tickets(user, table, filters);
+        return this.tickets(user, table, filters as TicketFilters);
       case 'subtasks':
-        return this.subtasks(user, filters);
+        return this.subtasks(user, filters as SubtaskFilters);
+      case 'problems':
+        return this.problems(user, filters as ProblemFilters);
+      case 'changes':
+        return this.changes(user, filters as ChangeFilters);
+      case 'assets':
+        return this.assets(user, filters as AssetFilters);
       case 'users':
         return this.users(user);
       case 'groups':
@@ -167,6 +207,8 @@ export class ExportService {
         return this.knowledge(user);
       case 'slas':
         return this.slas(user);
+      case 'time':
+        return this.time(user, filters as TimeRange);
     }
   }
 
@@ -304,6 +346,265 @@ export class ExportService {
       ['updated_at', 'Updated'],
     );
     return { columns, rows: this.capped(rows) };
+  }
+
+  private async problems(user: User, filters: ProblemFilters) {
+    const where = await this.problemsService.listWhere(user, filters);
+    const rows = await this.db
+      .select({
+        sys_id: problems.id,
+        number: problems.number,
+        status: problems.status,
+        priority: problems.priority,
+        title: problems.title,
+        description: problems.description,
+        root_cause: problems.rootCause,
+        workaround: problems.workaround,
+        assignment_group: groups.name,
+        assigned_to: assignee.email,
+        incidents: sql<
+          string[]
+        >`array(select ${tickets.number} from ${tickets} where ${tickets.problemId} = ${problems.id} order by ${tickets.number})`,
+        article: kbArticles.slug,
+        resolution_note: problems.resolutionNote,
+        created_by: createdBy.email,
+        resolved_at: problems.resolvedAt,
+        closed_at: problems.closedAt,
+        created_at: problems.createdAt,
+        updated_at: problems.updatedAt,
+        custom: problems.custom,
+      })
+      .from(problems)
+      .innerJoin(createdBy, eq(createdBy.id, problems.createdById))
+      .leftJoin(groups, eq(groups.id, problems.assignedGroupId))
+      .leftJoin(assignee, eq(assignee.id, problems.assigneeId))
+      .leftJoin(kbArticles, eq(kbArticles.id, problems.articleId))
+      .where(where)
+      .orderBy(desc(problems.createdAt), desc(problems.number))
+      .limit(MAX_EXPORT_ROWS + 1);
+    const columns = cols(
+      ['sys_id', 'Sys ID'],
+      ['number', 'Number'],
+      ['status', 'Status'],
+      ['priority', 'Priority'],
+      ['title', 'Title'],
+      ['description', 'Description'],
+      ['root_cause', 'Root cause'],
+      ['workaround', 'Workaround'],
+      ['assignment_group', 'Assignment group'],
+      ['assigned_to', 'Assigned to'],
+      ['incidents', 'Incidents'],
+      ['article', 'Article'],
+      ['resolution_note', 'Resolution note'],
+      ['created_by', 'Created by'],
+      ['resolved_at', 'Resolved'],
+      ['closed_at', 'Closed'],
+      ['created_at', 'Created'],
+      ['updated_at', 'Updated'],
+    );
+    return { columns, rows: this.capped(rows) };
+  }
+
+  private async changes(user: User, filters: ChangeFilters) {
+    const where = await this.changesService.listWhere(user, filters);
+    const rows = await this.db
+      .select({
+        sys_id: changes.id,
+        number: changes.number,
+        type: changes.type,
+        status: changes.status,
+        risk: changes.risk,
+        impact: changes.impact,
+        title: changes.title,
+        description: changes.description,
+        services: changes.services,
+        planned_start: changes.plannedStart,
+        planned_end: changes.plannedEnd,
+        implementation_plan: changes.implementationPlan,
+        backout_plan: changes.backoutPlan,
+        test_plan: changes.testPlan,
+        override_reason: changes.overrideReason,
+        template: changeTemplates.name,
+        assignment_group: groups.name,
+        assigned_to: assignee.email,
+        linked: sql<
+          string[]
+        >`array(select ${tickets.number} from ${changeTickets} join ${tickets} on ${tickets.id} = ${changeTickets.ticketId} where ${changeTickets.changeId} = ${changes.id} union all select ${problems.number} from ${changeProblems} join ${problems} on ${problems.id} = ${changeProblems.problemId} where ${changeProblems.changeId} = ${changes.id} order by 1)`,
+        outcome: changes.outcome,
+        close_note: changes.closeNote,
+        created_by: createdBy.email,
+        started_at: changes.startedAt,
+        finished_at: changes.finishedAt,
+        closed_at: changes.closedAt,
+        created_at: changes.createdAt,
+        updated_at: changes.updatedAt,
+        custom: changes.custom,
+      })
+      .from(changes)
+      .innerJoin(createdBy, eq(createdBy.id, changes.createdById))
+      .leftJoin(groups, eq(groups.id, changes.assignedGroupId))
+      .leftJoin(assignee, eq(assignee.id, changes.assigneeId))
+      .leftJoin(changeTemplates, eq(changeTemplates.id, changes.templateId))
+      .where(where)
+      .orderBy(desc(changes.createdAt), desc(changes.number))
+      .limit(MAX_EXPORT_ROWS + 1);
+    const columns = cols(
+      ['sys_id', 'Sys ID'],
+      ['number', 'Number'],
+      ['type', 'Type'],
+      ['status', 'Status'],
+      ['risk', 'Risk'],
+      ['impact', 'Impact'],
+      ['title', 'Title'],
+      ['description', 'Description'],
+      ['services', 'Affected services'],
+      ['planned_start', 'Planned start'],
+      ['planned_end', 'Planned end'],
+      ['implementation_plan', 'Implementation plan'],
+      ['backout_plan', 'Backout plan'],
+      ['test_plan', 'Test plan'],
+      ['override_reason', 'Override reason'],
+      ['template', 'Template'],
+      ['assignment_group', 'Assignment group'],
+      ['assigned_to', 'Assigned to'],
+      ['linked', 'Linked records'],
+      ['outcome', 'Outcome'],
+      ['close_note', 'Close note'],
+      ['created_by', 'Created by'],
+      ['started_at', 'Started'],
+      ['finished_at', 'Finished'],
+      ['closed_at', 'Closed'],
+      ['created_at', 'Created'],
+      ['updated_at', 'Updated'],
+    );
+    return { columns, rows: this.capped(rows) };
+  }
+
+  /** Every entry, or the time report's totals by group, agent, category or ticket. */
+  private async time(user: User, { by, ...range }: TimeRange) {
+    if (by === 'entry')
+      return {
+        columns: cols(
+          ['sys_id', 'Sys ID'],
+          ['date', 'Date'],
+          ['person', 'Person'],
+          ['ticket', 'Ticket'],
+          ['subtask', 'Subtask'],
+          ['title', 'Title'],
+          ['group', 'Assignment group'],
+          ['category', 'Category'],
+          ['minutes', 'Minutes'],
+          ['billable', 'Billable'],
+          ['note', 'Note'],
+          ['logged_at', 'Logged'],
+        ),
+        rows: this.capped(
+          await this.timeService.entries(user, range, MAX_EXPORT_ROWS + 1),
+        ).map(({ id, workDate, loggedAt, ...row }) => ({
+          ...row,
+          sys_id: id,
+          date: workDate,
+          logged_at: loggedAt,
+        })),
+      };
+    const { rows } = await this.timeService.report(
+      user,
+      by,
+      range,
+      MAX_EXPORT_ROWS + 1,
+    );
+    const label = {
+      group: 'Assignment group',
+      agent: 'Agent',
+      category: 'Category',
+      ticket: 'Ticket',
+    }[by];
+    return {
+      columns: cols(
+        [by, label],
+        ...(by === 'ticket'
+          ? ([['title', 'Title']] as [string, string][])
+          : ([['tickets', 'Tickets']] as [string, string][])),
+        ['minutes', 'Minutes'],
+        ['billable_minutes', 'Billable minutes'],
+        ['entries', 'Entries'],
+      ),
+      rows: this.capped(rows).map((r) => ({
+        [by]: r.label,
+        title: r.title,
+        tickets: r.tickets,
+        minutes: r.minutes,
+        billable_minutes: r.billable,
+        entries: r.entries,
+      })),
+    };
+  }
+
+  /** Each class's own fields are columns too, named `class_` and the field's key. */
+  private async assets(user: User, filters: AssetFilters) {
+    const where = await this.assetsService.listWhere(user, filters);
+    const related = (type: string) =>
+      sql<
+        string[]
+      >`array(select other.tag from ${assetRelations} r join ${assets} other on other.id = r.to_id where r.from_id = ${assets.id} and r.type = ${type} order by 1)`;
+    const rows = await this.db
+      .select({
+        sys_id: assets.id,
+        tag: assets.tag,
+        name: assets.name,
+        class: assetClasses.name,
+        status: assets.status,
+        serial: assets.serial,
+        owner: assignee.email,
+        support_group: groups.name,
+        location: assets.location,
+        description: assets.description,
+        depends_on: related('depends_on'),
+        runs_on: related('runs_on'),
+        connects_to: related('connects_to'),
+        created_at: assets.createdAt,
+        updated_at: assets.updatedAt,
+        attributes: assets.attributes,
+        custom: assets.custom,
+      })
+      .from(assets)
+      .innerJoin(assetClasses, eq(assetClasses.id, assets.classId))
+      .leftJoin(groups, eq(groups.id, assets.supportGroupId))
+      .leftJoin(assignee, eq(assignee.id, assets.ownerId))
+      .where(where)
+      .orderBy(asc(assets.tag))
+      .limit(MAX_EXPORT_ROWS + 1);
+    const fields = await this.assetsService.classFields();
+    const columns = cols(
+      ['sys_id', 'Sys ID'],
+      ['tag', 'Asset tag'],
+      ['name', 'Name'],
+      ['class', 'Class'],
+      ['status', 'Status'],
+      ['serial', 'Serial number'],
+      ['owner', 'Owner'],
+      ['support_group', 'Support group'],
+      ['location', 'Location'],
+      ['description', 'Description'],
+      ...fields.map((f): [string, string] => [`class_${f.key}`, f.label]),
+      ['depends_on', 'Depends on'],
+      ['runs_on', 'Runs on'],
+      ['connects_to', 'Connects to'],
+      ['created_at', 'Created'],
+      ['updated_at', 'Updated'],
+    );
+    return {
+      columns,
+      rows: this.capped(rows).map(({ attributes, ...row }) => ({
+        ...row,
+        ...Object.fromEntries(
+          fields.map((f) => [
+            `class_${f.key}`,
+            customCell(attributes[f.key]),
+          ]),
+        ),
+      })),
+    };
   }
 
   /** People are personal data: admins only. Passwords and sign-in details never leave. */

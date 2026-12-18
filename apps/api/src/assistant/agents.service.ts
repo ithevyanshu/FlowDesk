@@ -12,6 +12,8 @@ import { TOOL_NAMES, TOOLS, type ToolName } from './flowdesk.tools.js';
 import { appUrl } from './links.js';
 import { ModelFactory } from './model-factory.js';
 import { decryptSecret, encryptSecret } from './secrets.js';
+import { StatusPolicy } from '../status/status.policy.js';
+import { StatusService } from '../status/status.service.js';
 import { TopicsService } from '../topics/topics.service.js';
 import { AgentSessionsService } from '../agent-sessions/agent-sessions.service.js';
 import type { AgentSessionToolCall } from '../database/schema.js';
@@ -38,6 +40,8 @@ export class AgentsService {
     private readonly models: ModelFactory,
     private readonly topics: TopicsService,
     private readonly sessions: AgentSessionsService,
+    private readonly status: StatusService,
+    private readonly statusPolicy: StatusPolicy,
   ) {}
 
   private admin(user: User) {
@@ -255,6 +259,7 @@ export class AgentsService {
   private async instructions(agent: AgentRow, user: User, tools: ToolName[], where: 'portal' | 'desk') {
     const [org] = await this.db.select({ name: organisations.name }).from(organisations).where(eq(organisations.id, orgId()));
     const topics = await this.topics.available(user, where);
+    const notices = this.statusPolicy.read(user) ? await this.status.active(user) : [];
     const writes = tools.filter((t) => TOOLS[t].write);
     return [
       `You are ${agent.name}, an assistant inside FlowDesk, the IT service desk of ${org?.name ?? 'this organisation'} (${appUrl()}).`,
@@ -266,6 +271,16 @@ export class AgentsService {
         ? 'Before raising a ticket, look for a help article that answers it. Before you raise a ticket, add a comment or change a status, say what you will do and wait for a yes, unless the person asked for exactly that.'
         : '',
       'Link tickets and articles with the URLs the tools return. Keep answers short and plain.',
+      notices.length
+        ? [
+            'These services have trouble right now, and the desk is on it. When what the person describes fits one, tell them so before offering to raise a ticket, and only raise one if theirs is something else. If that notice has a marker, end your reply with it, exactly as written: the chat turns it into a button that adds them to the incident.',
+            ...notices.map((n) => {
+              const on = n.services.map((s) => `${s.name}: ${s.status.replace('_', ' ')}`).join(', ');
+              const latest = (n.updates[0]?.body ?? '').replace(/\s+/g, ' ').slice(0, 500);
+              return `- ${n.title} (${on}). Latest: ${latest}${n.canJoin ? ` [[notice:${n.id}]]` : n.joined ? ' They are already on its incident.' : ''}`;
+            }),
+          ].join('\n')
+        : '',
       topics.length
         ? [
             'These guided topics walk the person through a task step by step. When one fits what they want, say so in a sentence and end your reply with its marker, exactly as written; the chat turns it into a button. Offer at most one.',

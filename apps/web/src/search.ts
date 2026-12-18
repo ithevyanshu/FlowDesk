@@ -13,7 +13,7 @@ export interface SearchHit {
 }
 
 export interface SearchGroup {
-  type: 'tickets' | 'subtasks' | 'articles' | 'people'
+  type: 'tickets' | 'subtasks' | 'problems' | 'changes' | 'assets' | 'articles' | 'people'
   label: string
   items: SearchHit[]
   total?: number
@@ -57,7 +57,7 @@ export function useOpenSysId() {
   )
 }
 
-const NUMBER = /^(INC|REQ|TASK)\d{7,}$/i
+const NUMBER = /^(INC|REQ|TASK|PRB|CHG|AST)\d{7,}$/i
 
 /** The page a search's Enter opens: the one record a number or Sys ID names, else the results page. */
 export async function searchTarget(q: string) {

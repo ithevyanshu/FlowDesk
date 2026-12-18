@@ -3,6 +3,7 @@ import { AuthorizationService } from '@nestjs/authorization';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { StorageDisk, type StoredUpload } from '@nestjs/storage';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../database/db.js';
 import { attachments, ticketComments, tickets, users } from '../database/schema.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -12,6 +13,8 @@ import { INLINE_TYPES } from './attachment-rules.js';
 import type { CreateCommentDto } from './comments.schemas.js';
 import { TicketPolicy } from './ticket.policy.js';
 import { TicketsService } from './tickets.service.js';
+
+const mergedFrom = alias(tickets, 'merged_from');
 
 const attachmentColumns = {
   id: attachments.id,
@@ -98,9 +101,12 @@ export class CommentsService {
         internal: ticketComments.internal,
         createdAt: ticketComments.createdAt,
         author: { id: users.id, name: users.name },
+        /** The duplicate it came from, when that was merged into this ticket. */
+        mergedFrom: mergedFrom.number,
       })
       .from(ticketComments)
       .innerJoin(users, eq(users.id, ticketComments.authorId))
+      .leftJoin(mergedFrom, eq(mergedFrom.id, ticketComments.mergedFromId))
       .where(and(eq(ticketComments.ticketId, ticket.id), seesNotes ? undefined : eq(ticketComments.internal, false)))
       .orderBy(asc(ticketComments.createdAt));
     const files = rows.length

@@ -26,6 +26,20 @@ import { ListLayoutsProvider } from './ListTable'
 import { FieldsProvider } from './FieldInputs'
 import FieldForm from './pages/FieldForm'
 import NewSubtask from './pages/NewSubtask'
+import ProblemsList from './pages/ProblemsList'
+import ProblemDetail from './pages/ProblemDetail'
+import NewProblem from './pages/NewProblem'
+import AssetsList from './pages/AssetsList'
+import AssetDetail from './pages/AssetDetail'
+import NewAsset from './pages/NewAsset'
+import AssetClasses from './pages/AssetClasses'
+import ChangesList from './pages/ChangesList'
+import ChangeDetail from './pages/ChangeDetail'
+import NewChange from './pages/NewChange'
+import ServiceStatusPage, { NewNotice, StatusServices } from './pages/ServiceStatus'
+import TimeReport from './pages/TimeReport'
+import ChangeCalendar from './pages/ChangeCalendar'
+import ChangeSetup from './pages/ChangeSetup'
 import SubtaskDetail from './pages/SubtaskDetail'
 import SubtasksList from './pages/SubtasksList'
 import TaskBoard from './pages/TaskBoard'
@@ -60,16 +74,32 @@ import PublicSite from './site/Site'
 import SearchResults from './pages/SearchResults'
 import AgentSessions from './pages/AgentSessions'
 import AgentSessionDetail from './pages/AgentSessionDetail'
+import SupportMailbox from './pages/SupportMailbox'
+import EmailApproval from './pages/EmailApproval'
 import { isPublicDoc } from './site/paths'
 
 export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
 
+  // The buttons in approval emails work signed out, and the same when signed in.
+  const emailLink = window.location.pathname.startsWith('/approval/')
+
   useEffect(() => {
+    if (emailLink) return
     api<User>('/me')
       .then(setUser)
       .catch(() => setUser(null))
-  }, [])
+  }, [emailLink])
+
+  if (emailLink)
+    return (
+      <BrowserRouter>
+        <Routes>
+          <Route path="/approval/:token" element={<EmailApproval />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </BrowserRouter>
+    )
 
   if (user === undefined)
     return (
@@ -131,6 +161,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'incidents', 'create') && <Route path="/portal/report" element={<NewTicket user={user} kind="incident" />} />}
       {can(user, 'requests', 'create') && <Route path="/portal/request" element={<NewTicket user={user} kind="request" />} />}
       <Route path="/portal/tickets" element={<PortalTickets />} />
+      {can(user, 'services', 'read') && <Route path="/portal/status" element={<ServiceStatusPage user={user} />} />}
       <Route path="/portal/tickets/:ref" element={<PortalTicket />} />
       {can(user, 'knowledge', 'read') && <Route path="/portal/kb" element={<Knowledge user={user} />} />}
       {can(user, 'knowledge', 'read') && <Route path="/portal/kb/:slug" element={<Article />} />}
@@ -144,6 +175,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
           <Route path="/incidents/new" element={<ToPortal base="/portal/report" />} />
           <Route path="/requests/new" element={<ToPortal base="/portal/request" />} />
           <Route path="/kb" element={<Navigate to="/portal/kb" replace />} />
+          <Route path="/status" element={<Navigate to="/portal/status" replace />} />
           <Route path="/kb/:slug" element={<ToPortal base="/portal/kb" />} />
           <Route path="/approvals" element={<Navigate to="/portal/approvals" replace />} />
         </>
@@ -169,6 +201,25 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'subtasks', 'create') && <Route path="/subtasks/new" element={<NewSubtask />} />}
       {can(user, 'subtasks', 'read') && <Route path="/subtasks/:ref" element={<SubtaskDetail />} />}
 
+      {can(user, 'problems', 'read') && <Route path="/problems" element={<ProblemsList me={user} />} />}
+      {can(user, 'problems', 'create') && <Route path="/problems/new" element={<NewProblem />} />}
+      {can(user, 'problems', 'read') && <Route path="/problems/:ref" element={<ProblemDetail user={user} />} />}
+
+      {can(user, 'changes', 'read') && <Route path="/changes" element={<ChangesList me={user} />} />}
+      {can(user, 'services', 'read') && <Route path="/status" element={<ServiceStatusPage user={user} />} />}
+      {can(user, 'status_notices', 'create') && <Route path="/status/new" element={<NewNotice />} />}
+      {can(user, 'services', 'write') && <Route path="/status/services" element={<StatusServices />} />}
+      {isStaff(user) && <Route path="/time" element={<TimeReport />} />}
+      {can(user, 'changes', 'read') && <Route path="/changes/calendar" element={<ChangeCalendar me={user} />} />}
+      {can(user, 'changes', 'read') && <Route path="/changes/setup" element={<ChangeSetup me={user} />} />}
+      {can(user, 'changes', 'create') && <Route path="/changes/new" element={<NewChange />} />}
+      <Route path="/changes/:ref" element={<ChangeDetail me={user} />} />
+
+      {can(user, 'assets', 'read') && <Route path="/assets" element={<AssetsList me={user} />} />}
+      {can(user, 'assets', 'create') && <Route path="/assets/new" element={<NewAsset />} />}
+      {can(user, 'assets', 'read') && <Route path="/assets/:ref" element={<AssetDetail me={user} />} />}
+      {admin && can(user, 'assets', 'read') && <Route path="/asset-classes" element={<AssetClasses />} />}
+
       {can(user, 'users', 'read') && <Route path="/users" element={<UsersList me={user} />} />}
       {can(user, 'users', 'create') && <Route path="/users/new" element={<UserForm me={user} />} />}
       {can(user, 'users', 'create') && <Route path="/users/import" element={<UsersImport />} />}
@@ -192,6 +243,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {admin && <Route path="/acl/:id" element={<AclForm />} />}
       {admin && <Route path="/access" element={<Navigate to="/acl" replace />} />}
       {admin && <Route path="/organisation" element={<Organisation />} />}
+      {admin && <Route path="/support-mailbox" element={<SupportMailbox />} />}
       {admin && <Route path="/config-sets" element={<ConfigSets />} />}
       {admin && <Route path="/config-sets/:id" element={<ConfigSetDetail />} />}
       {admin && <Route path="/cloning" element={<Cloning />} />}
@@ -205,7 +257,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'slas', 'create') && <Route path="/slas/new" element={<SlaForm me={user} />} />}
       {can(user, 'slas', 'read') && <Route path="/slas/:id" element={<SlaForm me={user} />} />}
       {can(user, 'slas', 'read') && <Route path="/ticket-slas" element={<TicketSlasList me={user} />} />}
-      {user.roles.includes('approver') && <Route path="/approvals" element={<Approvals me={user} />} />}
+      {(user.roles.includes('approver') || can(user, 'changes', 'read')) && <Route path="/approvals" element={<Approvals me={user} />} />}
       {admin && <Route path="/branding" element={<Branding />} />}
       {admin && <Route path="/agents" element={<Agents me={user} />} />}
       {admin && <Route path="/agentdesk" element={<VirtualAgentSettings me={user} />} />}

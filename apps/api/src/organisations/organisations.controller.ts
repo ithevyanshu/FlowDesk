@@ -119,6 +119,7 @@ export class OrganisationsController {
       createdAt: org.createdAt,
       brandName: org.brandName,
       showFlowdesk: org.showFlowdesk,
+      requireTime: org.requireTime,
       /** Changes whenever the logo does, so browsers never show an old one. */
       logoUrl: org.logoKey ? `/api/organisation/logo?v=${org.updatedAt.getTime()}` : null,
     };
@@ -216,7 +217,7 @@ export class OrganisationsController {
     if (!hasRole(user, 'admin')) throw new ForbiddenException('Only admins change the workspace');
     const before = await this.get();
     const changes: Record<string, { from: unknown; to: unknown }> = {};
-    for (const key of ['name', 'kind', 'brandName', 'showFlowdesk'] as const) {
+    for (const key of ['name', 'kind', 'brandName', 'showFlowdesk', 'requireTime'] as const) {
       if (body[key] !== undefined && body[key] !== before[key]) changes[key] = { from: before[key], to: body[key] };
     }
     if (!Object.keys(changes).length) return before;

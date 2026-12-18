@@ -5,7 +5,7 @@ import { api } from './api'
 import { searchTarget, type SearchHit, type SearchResults } from './search'
 
 /**
- * The top bar's search: tickets, subtasks, articles and people by number, Sys ID, title or name,
+ * The top bar's search: tickets, subtasks, problems, changes, assets, articles and people by number, Sys ID, title or name,
  * grouped by type and limited to what the person may see. Ctrl+K (⌘K) jumps here; Enter opens
  * the full results page, or the record itself for a number or Sys ID.
  */
@@ -123,7 +123,7 @@ export function GlobalSearch() {
         ref={input}
         type="search"
         role="combobox"
-        aria-label="Search tickets, subtasks, articles and people"
+        aria-label="Search tickets, subtasks, problems, changes, assets, articles and people"
         aria-expanded={showing}
         aria-controls={list}
         aria-autocomplete="list"

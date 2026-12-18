@@ -1,25 +1,32 @@
 import { Injectable } from '@nestjs/common';
-import { html, type Mailable } from '@nestjs/mail';
-import type { NotificationEvent } from './notification-events.js';
+import type { Mailable } from '@nestjs/mail';
+import { appUrl, layout, type EmailContent } from './layout.js';
+import type { TicketEvent } from './notification-events.js';
 
 /** What an email needs besides the event, read when it's sent. */
 export interface TicketMailData {
-  event: NotificationEvent;
+  event: TicketEvent;
   recipient: { name: string };
   ticket: { number: string; title: string; priority: string; requesterName: string; groupName: string | null; status: string };
   actorName: string | null;
   /** The reply's text, for a reply. */
   comment: string | null;
+  /** The number of the duplicate, for a merge. */
+  duplicate?: string | null;
+  /** Where an approver decides without signing in; none when the server can't sign links. */
+  approval?: { approve: string; reject: string } | null;
+  /** Sent to someone the ticket affects, not to whoever raised it. */
+  affected?: boolean;
 }
 
-const APP_URL = () => (process.env.APP_URL ?? process.env.WEB_ORIGIN ?? 'http://localhost:5173').replace(/\/$/, '');
 const when = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
 const CLOCK = { response: 'first response', resolution: 'resolution' } as const;
 
 /** Subject line and the paragraphs of the email, as plain text. Exported for unit tests. */
-export function compose({ event, ticket, actorName, comment }: TicketMailData) {
+export function compose({ event, ticket, actorName, comment, duplicate, approval, affected }: TicketMailData): EmailContent {
   const who = actorName ?? 'FlowDesk';
   const tag = `[${ticket.number}]`;
+  const your = affected ? 'a ticket that affects you' : 'your ticket';
   switch (event.type) {
     case 'created':
       return {
@@ -45,7 +52,18 @@ export function compose({ event, ticket, actorName, comment }: TicketMailData) {
     case 'approval_needed':
       return {
         subject: `${tag} Approval needed: ${ticket.title}`,
-        lines: [`${ticket.requesterName} needs your approval for this request. Approve or reject it on the request page.`],
+        lines: approval
+          ? [
+              `${ticket.requesterName} needs your approval for this request.`,
+              'Either button opens a page that shows the request and asks you to confirm, with no sign-in. They work once, for 7 days. Whoever has them decides in your name, so don’t forward this email.',
+            ]
+          : [`${ticket.requesterName} needs your approval for this request. Approve or reject it on the request page.`],
+        ...(approval && {
+          actions: [
+            { url: approval.approve, label: 'Approve' },
+            { url: approval.reject, label: 'Reject', quiet: true },
+          ],
+        }),
       };
     case 'reply':
       return {
@@ -61,15 +79,15 @@ export function compose({ event, ticket, actorName, comment }: TicketMailData) {
           return {
             subject: `${tag} Resolved: ${ticket.title}`,
             lines: [
-              `${who} resolved your ticket.`,
+              `${who} resolved ${your}.`,
               ...(event.note ? [`Resolution: ${event.note}`] : []),
-              'If the problem is not fixed, reopen the ticket. Otherwise it closes by itself after 3 days.',
+              affected ? 'If the problem is not fixed, reply on the ticket within 3 days.' : 'If the problem is not fixed, reopen the ticket. Otherwise it closes by itself after 3 days.',
             ],
           };
         case 'closed':
           return {
             subject: `${tag} Closed: ${ticket.title}`,
-            lines: [event.actorId ? `${who} closed your ticket.` : 'Your ticket closed after 3 days without a reply since it was resolved.'],
+            lines: [event.actorId ? `${who} closed ${your}.` : `${affected ? 'A ticket that affects you' : 'Your ticket'} closed after 3 days without a reply since it was resolved.`],
           };
         case 'rejected':
           return {
@@ -78,6 +96,14 @@ export function compose({ event, ticket, actorName, comment }: TicketMailData) {
           };
       }
       break;
+    case 'merged':
+      return {
+        subject: `${tag} Your ticket ${duplicate ?? ''} continues here: ${ticket.title}`,
+        lines: [
+          `${who} found that ${duplicate ?? 'your ticket'} is about the same thing as ${ticket.number}, so the two are now handled together.`,
+          `${duplicate ?? 'Your ticket'} is closed. Your messages were copied to ${ticket.number}: follow it and reply there.`,
+        ],
+      };
     case 'sla': {
       const due = when.format(new Date(event.dueAt));
       return event.level === 'warning'
@@ -97,27 +123,17 @@ export function compose({ event, ticket, actorName, comment }: TicketMailData) {
 @Injectable()
 export class TicketMail implements Mailable<TicketMailData> {
   render(data: TicketMailData) {
-    const { subject, lines, quote } = { quote: false, ...compose(data) };
-    const url = `${APP_URL()}/tickets/${data.ticket.number}`;
-    const [first, ...rest] = lines;
+    const content = compose(data);
+    const { number, title } = data.ticket;
     return {
-      subject,
-      html: html`
-        <div style="font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1c2430; max-width: 560px; line-height: 1.5;">
-          <p style="font-weight: 600; color: #1f5fbf; margin: 0 0 24px;">FlowDesk</p>
-          <p>Hi ${data.recipient.name},</p>
-          <p>${first}</p>
-          ${rest.map((line) =>
-            quote
-              ? html`<blockquote style="margin: 0 0 16px; padding: 8px 16px; border-left: 3px solid #9db8e3; color: #4a5562; white-space: pre-wrap;">${line}</blockquote>`
-              : html`<p>${line}</p>`,
-          )}
-          <p style="margin: 24px 0;">
-            <a href="${url}" style="background: #1f5fbf; color: #fff; padding: 10px 16px; border-radius: 6px; text-decoration: none;">Open ${data.ticket.number}</a>
-          </p>
-          <p style="color: #6f7986; font-size: 13px;">${data.ticket.number}: ${data.ticket.title}<br />You get this email because of your part in this ticket.</p>
-        </div>
-      `,
+      subject: content.subject,
+      html: layout({
+        ...content,
+        name: data.recipient.name,
+        button: { url: `${appUrl()}/tickets/${number}`, label: `Open ${number}` },
+        about: `${number}: ${title}`,
+        why: 'You get this email because of your part in this ticket.',
+      }),
     };
   }
 }

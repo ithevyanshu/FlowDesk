@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { z } from 'zod';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import type { User } from '../users/user.js';
@@ -6,6 +7,10 @@ import {
   createTicketSchema,
   listTicketsSchema,
   linkSchema,
+  mergeSchema,
+  affectedSchema,
+  type AffectedDto,
+  type MergeDto,
   ticketRefSchema,
   transitionSchema,
   type LinkDto,
@@ -17,6 +22,7 @@ import {
 } from './tickets.schemas.js';
 import { TicketsService } from './tickets.service.js';
 import { TicketLinksService } from './ticket-links.service.js';
+import { TicketMergeService } from './ticket-merge.service.js';
 import { RateLimit } from '../rate-limits/rate-limit.decorator.js';
 
 /** Every signed-in user may call these; TicketsService checks TicketPolicy per ticket. */
@@ -26,6 +32,7 @@ export class TicketsController {
   constructor(
     private readonly ticketsService: TicketsService,
     private readonly links: TicketLinksService,
+    private readonly merges: TicketMergeService,
   ) {}
 
   @Post()
@@ -89,6 +96,29 @@ export class TicketsController {
     @Param('child', { schema: ticketRefSchema }) child: string,
   ) {
     return this.links.removeChild(user, ref, child);
+  }
+
+  /** Closes this ticket as a duplicate of another. Returns the one that stays. */
+  @Post(':ref/merge')
+  @HttpCode(200)
+  merge(@CurrentUser() user: User, @Param('ref', { schema: ticketRefSchema }) ref: string, @Body({ schema: mergeSchema }) body: MergeDto) {
+    return this.merges.merge(user, ref, body.into);
+  }
+
+  /** Someone else the ticket affects: they can follow it and reply. */
+  @Post(':ref/affected')
+  @HttpCode(200)
+  addAffected(@CurrentUser() user: User, @Param('ref', { schema: ticketRefSchema }) ref: string, @Body({ schema: affectedSchema }) body: AffectedDto) {
+    return this.merges.addAffected(user, ref, body.userId);
+  }
+
+  @Delete(':ref/affected/:userId')
+  removeAffected(
+    @CurrentUser() user: User,
+    @Param('ref', { schema: ticketRefSchema }) ref: string,
+    @Param('userId', { schema: z.uuid() }) userId: string,
+  ) {
+    return this.merges.removeAffected(user, ref, userId);
   }
 
   @Get(':ref/activity')

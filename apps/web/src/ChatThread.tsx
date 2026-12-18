@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { Send } from 'lucide-react'
 import { api, ApiError } from './api'
 import { Markdown } from './Markdown'
+import { ServiceNotices } from './ServiceNotices'
 import type { TopicSummary } from './pages/topicTypes'
 
 export interface ChatMessage {
@@ -17,6 +18,8 @@ export interface ChatMessage {
   topics?: TopicSummary[]
   /** Answers to pick from, for the question it just asked. */
   choices?: string[]
+  /** Trouble it points at, by notice, each with a button to join its incident. */
+  notices?: string[]
 }
 
 export const CHAT_ICON = { size: 18, strokeWidth: 1.75, 'aria-hidden': true } as const
@@ -50,8 +53,10 @@ export async function askAgent(
     // The agent marks a topic that fits with [[topic:<id>]]; it becomes a button.
     const picked = [...res.reply.matchAll(/\[\[topic:([0-9a-f-]{36})\]\]/g)].map((m) => m[1])
     const offers = topics.filter((t) => picked.includes(t.id))
-    const content = res.reply.replace(/\s*\[\[topic:[^\]]*\]\]/g, '').trim()
-    return { role: 'assistant', content: content || '(No answer)', actions: res.actions, ...(offers.length && { topics: offers }) }
+    // ...and a notice about something broken with [[notice:<id>]].
+    const notices = [...res.reply.matchAll(/\[\[notice:([0-9a-f-]{36})\]\]/g)].map((m) => m[1])
+    const content = res.reply.replace(/\s*\[\[(topic|notice):[^\]]*\]\]/g, '').trim()
+    return { role: 'assistant', content: content || '(No answer)', actions: res.actions, ...(offers.length && { topics: offers }), ...(notices.length && { notices }) }
   } catch (e) {
     if (session && e instanceof ApiError && typeof e.data.sessionId === 'string') session.current = e.data.sessionId
     return { role: 'assistant', content: e instanceof ApiError ? e.message : 'Something went wrong. Try again.', failed: true }
@@ -87,6 +92,7 @@ export function MessageBubble({
           {message.role === 'assistant' && !message.failed ? <Markdown source={message.content} /> : <p className="prewrap">{message.content}</p>}
         </div>
       )}
+      {message.notices && message.notices.length > 0 && <ServiceNotices only={message.notices} compact />}
       {message.links && message.links.length > 0 && (
         <ul className="va-links">
           {message.links.map((l) => (

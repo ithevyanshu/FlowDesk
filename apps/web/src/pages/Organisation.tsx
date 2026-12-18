@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, ApiError } from '../api'
+import MailboxSettings from '../MailboxSettings'
 import { Notice, RecordHeader } from '../Record'
 
 interface Organisation {
@@ -7,6 +8,7 @@ interface Organisation {
   name: string
   kind: 'company' | 'individual'
   createdAt: string
+  requireTime: boolean
 }
 
 interface Limits {
@@ -69,7 +71,7 @@ export default function OrganisationPage() {
     setError('')
     setNotice('')
     try {
-      setOrg(await api<Organisation>('/organisation', { method: 'PATCH', body: { name: String(form.get('name')).trim(), kind: form.get('kind') } }))
+      setOrg(await api<Organisation>('/organisation', { method: 'PATCH', body: { name: String(form.get('name')).trim(), kind: form.get('kind'), requireTime: form.has('requireTime') } }))
       setNotice('Saved.')
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not save the workspace')
@@ -96,6 +98,10 @@ export default function OrganisationPage() {
               <option value="individual">One person</option>
             </select>
           </label>
+          <label className="check">
+            <input name="requireTime" type="checkbox" defaultChecked={org.requireTime} />
+            Ask for time to be logged before a ticket can be resolved
+          </label>
           <p className="muted small">
             Everything in this workspace stays in it: people in other workspaces on this server can’t see your tickets, people or settings. Read the <a href="/privacy">privacy notice</a>.
           </p>
@@ -107,6 +113,7 @@ export default function OrganisationPage() {
           </div>
         </form>
       )}
+      {org && <MailboxSettings />}
       {org && <PlanLimits />}
     </section>
   )

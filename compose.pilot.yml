@@ -47,9 +47,11 @@ services:
       DATABASE_URL: postgres://flowdesk:${POSTGRES_PASSWORD}@postgres:5432/flowdesk
       REDIS_URL: redis://redis:6379
       QUEUE_PREFIX: flowdesk
-      SMTP_URL: smtp://mailpit:1025
+      # Emails go to Mailpit until .env.pilot sets SMTP_URL.
+      SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
       # Mailpit runs beside the API on the containers' own network and offers no TLS.
-      SMTP_STARTTLS: opportunistic
+      # Set SMTP_STARTTLS=required with a real server.
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-opportunistic}
       MAIL_FROM: ${MAIL_FROM:-FlowDesk <flowdesk@itsm.local>}
       APP_URL: ${APP_URL:?set APP_URL in .env.pilot, e.g. http://192.168.1.20}
       WEB_ORIGIN: ${APP_URL}
@@ -57,6 +59,9 @@ services:
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?set SEED_ADMIN_PASSWORD in .env.pilot}
       SIGNUP: ${SIGNUP:-open}
       SECRETS_KEY: ${SECRETS_KEY:-}
+      # Tickets by email (Workspace page): off reads no mailbox; on allows a mail server on the LAN.
+      INBOUND_MAIL: ${INBOUND_MAIL:-on}
+      MAILBOX_PRIVATE_HOSTS: ${MAILBOX_PRIVATE_HOSTS:-off}
       TRANSFER_KEY: ${TRANSFER_KEY:-}
       SYSTEM_LOG_LEVEL: ${SYSTEM_LOG_LEVEL:-warn}
       SYSTEM_LOG_DAYS: ${SYSTEM_LOG_DAYS:-30}

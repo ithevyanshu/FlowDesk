@@ -9,7 +9,7 @@ const SHOW: Record<string, { label: string; statuses?: TicketStatus[] }> = {
   all: { label: 'All' },
 }
 
-/** The tickets this person raised, in the portal: no desk columns, no queues. */
+/** The tickets this person raised or that affect them, in the portal: no desk columns, no queues. */
 export default function PortalTickets() {
   const [params, setParams] = useSearchParams()
   const show = SHOW[params.get('show') ?? ''] ? params.get('show')! : 'open'
@@ -18,7 +18,7 @@ export default function PortalTickets() {
 
   useEffect(() => {
     let current = true
-    const query = new URLSearchParams({ requester: 'me', pageSize: '50' })
+    const query = new URLSearchParams({ requester: 'involved', pageSize: '50' })
     for (const s of SHOW[show].statuses ?? []) query.append('status', s)
     api<Page<TicketListItem>>(`/tickets?${query}`)
       .then((p) => current && setPage({ show, items: p.items, total: p.total }))

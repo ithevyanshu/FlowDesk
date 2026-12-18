@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { Link } from 'react-router'
 import { Pin, PinOff, X } from 'lucide-react'
 import { AgentDeskMark } from './Logo'
+import { ServiceNotices } from './ServiceNotices'
 import { ResizeHandle } from './ResizeHandle'
 import { api, type User } from './api'
 import { setAgentPanel, useAgentPanel } from './agentPanelState'
@@ -160,6 +161,7 @@ export function AgentPanel({ user }: { user: User }) {
         </button>
       </header>
 
+      {open && <ServiceNotices compact />}
       {agents === null ? (
         <p className="agent-panel-note">Loading…</p>
       ) : agents.length === 0 && topics.length === 0 ? (

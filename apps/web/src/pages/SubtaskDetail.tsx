@@ -16,6 +16,7 @@ import {
   type SubtaskStatus,
 } from '../api'
 import { readCustom, useFields } from '../fields'
+import { TimeLog } from '../TimeLog'
 import { CustomFacts, CustomInputs } from '../FieldInputs'
 
 /** One subtask: what it's for, who has it, where it stands, and its history. */
@@ -98,6 +99,7 @@ export default function SubtaskDetail() {
             <Link to={`/tickets/${task.parent.number}`}>{task.parent.number}</Link> {task.parent.title}
             <span className="muted"> ({TYPE_LABEL[task.parent.type]})</span>
           </p>
+          <TimeLog key={task.id} number={task.number} />
           <h2>History</h2>
           <ol className="feed">
             {activity.map((a) => (

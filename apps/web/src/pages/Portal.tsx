@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, formatDate, STATUS_LABEL, type CatalogItem, type Page, type TicketListItem, type User } from '../api'
 import { useArticles } from '../useArticles'
+import { ServiceNotices } from '../ServiceNotices'
 import { ArticleList } from './Knowledge'
 
 const OPEN = 'new,pending_approval,assigned,in_progress,on_hold,resolved'
@@ -19,7 +20,7 @@ export default function Portal({ user }: { user: User }) {
 
   useEffect(() => {
     api<CatalogItem[]>('/catalog-items').then(setCatalog)
-    api<Page<TicketListItem>>(`/tickets?${new URLSearchParams({ requester: 'me', status: OPEN, pageSize: '10' })}`).then((p) => setMine(p.items))
+    api<Page<TicketListItem>>(`/tickets?${new URLSearchParams({ requester: 'involved', status: OPEN, pageSize: '10' })}`).then((p) => setMine(p.items))
   }, [])
 
   const waiting = mine?.filter((t) => t.status === 'resolved') ?? []
@@ -47,6 +48,8 @@ export default function Portal({ user }: { user: User }) {
           </div>
         )}
       </div>
+
+      <ServiceNotices />
 
       {waiting.length > 0 && (
         <div className="notice" role="status">

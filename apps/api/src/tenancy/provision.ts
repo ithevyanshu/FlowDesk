@@ -1,6 +1,7 @@
 // What a new workspace starts with: business hours, SLA targets, groups, categories, a starter
 // catalog, help articles, the default access rules and its first admin. Used by the seed (the
 // first workspace) and by sign-up (every other one). Everything here can be changed afterwards.
+import { STARTER_CLASSES } from '../assets/starter-classes.js';
 import { defaultRules } from '../access/access-defaults.js';
 import type { Db } from '../database/db.js';
 import {
@@ -11,6 +12,7 @@ import {
   kbArticles,
   organisations,
   aclRules,
+  assetClasses,
   slaPolicies,
   users,
   type CatalogField,
@@ -166,6 +168,7 @@ export async function provisionOrganisation(db: Db, input: NewOrganisation) {
       })),
     );
 
+    await tx.insert(assetClasses).values(STARTER_CLASSES.map((c) => ({ orgId, ...c })));
     await tx.insert(aclRules).values(defaultRules(orgId));
     return { orgId, adminId: admin.id };
   });

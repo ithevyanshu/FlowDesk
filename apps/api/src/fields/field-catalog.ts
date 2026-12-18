@@ -1,9 +1,9 @@
 // The fields each table has, and the rules that decide whether a field shows and must be filled.
 // Pure: no I/O, so the web app's copy of these rules can be checked against the tests.
-import { KB_STATUSES, SUBTASK_STATUSES, TICKET_STATUSES, type AccessTable, type CustomFieldType, type FieldStateRule } from '../database/schema.js';
+import { ASSET_STATUSES, CHANGE_STATUSES, KB_STATUSES, PROBLEM_STATUSES, SUBTASK_STATUSES, TICKET_STATUSES, type AccessTable, type CustomFieldType, type FieldStateRule } from '../database/schema.js';
 
 /** The tables admins can shape: every table of records. */
-export const CUSTOM_TABLES = ['incidents', 'requests', 'subtasks', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'slas'] as const satisfies readonly AccessTable[];
+export const CUSTOM_TABLES = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'slas'] as const satisfies readonly AccessTable[];
 export type CustomTable = (typeof CUSTOM_TABLES)[number];
 
 export interface BuiltInField {
@@ -43,6 +43,52 @@ export const TABLES: Record<CustomTable, { label: string; states: readonly strin
       core('priority', 'Priority'),
       core('group', 'Assignment group', 'assignedGroupId'),
       field('assignee', 'Assigned to', 'assigneeId'),
+    ],
+  },
+  problems: {
+    label: 'Problems',
+    states: PROBLEM_STATUSES,
+    fields: [
+      core('title', 'Title'),
+      field('description', 'Description', 'description'),
+      core('priority', 'Priority'),
+      field('group', 'Assignment group', 'assignedGroupId'),
+      field('assignee', 'Assigned to', 'assigneeId'),
+      field('root_cause', 'Root cause', 'rootCause', false),
+      field('workaround', 'Workaround', 'workaround', false),
+    ],
+  },
+  changes: {
+    label: 'Changes',
+    states: CHANGE_STATUSES,
+    fields: [
+      core('title', 'Title'),
+      core('type', 'Type'),
+      core('risk', 'Risk'),
+      core('impact', 'Impact'),
+      field('description', 'Description', 'description'),
+      field('services', 'Affected services', 'services'),
+      field('planned_start', 'Planned start', 'plannedStart'),
+      field('planned_end', 'Planned end', 'plannedEnd'),
+      field('implementation_plan', 'Implementation plan', 'implementationPlan'),
+      field('backout_plan', 'Backout plan', 'backoutPlan'),
+      field('test_plan', 'Test plan', 'testPlan'),
+      field('group', 'Assignment group', 'assignedGroupId'),
+      field('assignee', 'Assigned to', 'assigneeId'),
+    ],
+  },
+  assets: {
+    label: 'Assets',
+    states: ASSET_STATUSES,
+    fields: [
+      core('tag', 'Asset tag'),
+      core('name', 'Name'),
+      core('class', 'Class'),
+      field('serial', 'Serial number', 'serial'),
+      field('owner', 'Owner', 'ownerId'),
+      field('support_group', 'Support group', 'supportGroupId'),
+      field('location', 'Location', 'location'),
+      field('description', 'Description', 'description'),
     ],
   },
   users: { label: 'Users', states: [], fields: [core('name', 'Name'), core('email', 'Email'), core('roles', 'Roles')] },

@@ -21,6 +21,10 @@ import {
 } from '../database/schema.js';
 import { AccessService } from '../access/access.service.js';
 import { KbService } from '../kb/kb.service.js';
+import { ASSET_TAG } from '../assets/assets.schemas.js';
+import { AssetsService } from '../assets/assets.service.js';
+import { ChangesService } from '../changes/changes.service.js';
+import { ProblemsService } from '../problems/problems.service.js';
 import { SubtasksService } from '../subtasks/subtasks.service.js';
 import { TicketsService } from '../tickets/tickets.service.js';
 import { inOrg } from '../tenancy/tenant.js';
@@ -39,7 +43,7 @@ export interface SearchHit {
 }
 
 export interface SearchGroup {
-  type: 'tickets' | 'subtasks' | 'articles' | 'people';
+  type: 'tickets' | 'subtasks' | 'problems' | 'changes' | 'assets' | 'articles' | 'people';
   label: string;
   items: SearchHit[];
   /** How many there are in all, where the list can tell. */
@@ -51,6 +55,9 @@ export interface SearchGroup {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TICKET_NUMBER = /^(INC|REQ)\d{7,}$/i;
 const SUBTASK_NUMBER = /^TASK\d{7,}$/i;
+const PROBLEM_NUMBER = /^PRB\d{7,}$/i;
+const CHANGE_NUMBER = /^CHG\d{7,}$/i;
+const assetHit = (a: { id: string; tag: string; name: string }) => ({ table: 'assets', id: a.id, number: a.tag, title: a.name, url: `/assets/${a.tag}` });
 const likeContains = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 export const isSysId = (text: string) => UUID.test(text.trim());
@@ -76,6 +83,9 @@ export class SearchService {
     private readonly access: AccessService,
     private readonly tickets: TicketsService,
     private readonly subtasks: SubtasksService,
+    private readonly problems: ProblemsService,
+    private readonly changes: ChangesService,
+    private readonly assets: AssetsService,
     private readonly kb: KbService,
   ) {}
 
@@ -114,6 +124,15 @@ export class SearchService {
         const s = await this.subtasks.findOne(user, id);
         return { table: 'subtasks', id, number: s.number, title: s.title, url: `/subtasks/${s.number}` };
       },
+      async (id) => {
+        const p = await this.problems.findOne(user, id);
+        return { table: 'problems', id, number: p.number, title: p.title, url: `/problems/${p.number}` };
+      },
+      async (id) => {
+        const c = await this.changes.findOne(user, id);
+        return { table: 'changes', id, number: c.number, title: c.title, url: `/changes/${c.number}` };
+      },
+      async (id) => assetHit(await this.assets.findOne(user, id)),
       async (id) => {
         const [row] = await this.db
           .select({ slug: kbArticles.slug })
@@ -176,11 +195,24 @@ export class SearchService {
               const s = await this.subtasks.findOne(user, q);
               return { table: 'subtasks', id: s.id, number: s.number, title: s.title, url: `/subtasks/${s.number}` };
             })
-          : null;
+          : PROBLEM_NUMBER.test(q)
+            ? await quietly(async () => {
+                const p = await this.problems.findOne(user, q);
+                return { table: 'problems', id: p.id, number: p.number, title: p.title, url: `/problems/${p.number}` };
+              })
+            : CHANGE_NUMBER.test(q)
+              ? await quietly(async () => {
+                  const c = await this.changes.findOne(user, q);
+                  return { table: 'changes', id: c.id, number: c.number, title: c.title, url: `/changes/${c.number}` };
+                })
+              : // An asset's tag can look like any word, so only one that exists counts.
+                ASSET_TAG.test(q)
+                ? await quietly(async () => assetHit(await this.assets.findOne(user, q)))
+                : null;
     // A Sys ID names one record: the groups would only repeat it.
     if (isSysId(q)) return { query: q, exact, groups: [] };
 
-    const groups = await Promise.all([this.ticketHits(user, q, limit), this.subtaskHits(user, q, limit), this.articleHits(user, q, limit), this.peopleHits(user, q, limit)]);
+    const groups = await Promise.all([this.ticketHits(user, q, limit), this.subtaskHits(user, q, limit), this.problemHits(user, q, limit), this.changeHits(user, q, limit), this.assetHits(user, q, limit), this.articleHits(user, q, limit), this.peopleHits(user, q, limit)]);
     return { query: q, exact, groups: groups.filter((g): g is SearchGroup => !!g && g.items.length > 0) };
   }
 
@@ -207,6 +239,36 @@ export class SearchService {
       more: `/subtasks?state=&q=${encodeURIComponent(q)}`,
       items: page.items.map((s) => ({ table: 'subtasks', id: s.id, number: s.number, title: s.title, detail: s.parent.number, url: `/subtasks/${s.number}` })),
     };
+  }
+
+  private async problemHits(user: User, q: string, limit: number): Promise<SearchGroup | null> {
+    const page = await quietly(() => this.problems.findAll(user, { q, page: 1, pageSize: limit }));
+    if (!page) return null;
+    return {
+      type: 'problems',
+      label: 'Problems',
+      total: page.total,
+      more: `/problems?state=&q=${encodeURIComponent(q)}`,
+      items: page.items.map((p) => ({ table: 'problems', id: p.id, number: p.number, title: p.title, url: `/problems/${p.number}` })),
+    };
+  }
+
+  private async changeHits(user: User, q: string, limit: number): Promise<SearchGroup | null> {
+    const page = await quietly(() => this.changes.findAll(user, { q, page: 1, pageSize: limit }));
+    if (!page) return null;
+    return {
+      type: 'changes',
+      label: 'Changes',
+      total: page.total,
+      more: `/changes?state=&q=${encodeURIComponent(q)}`,
+      items: page.items.map((c) => ({ table: 'changes', id: c.id, number: c.number, title: c.title, url: `/changes/${c.number}` })),
+    };
+  }
+
+  private async assetHits(user: User, q: string, limit: number): Promise<SearchGroup | null> {
+    const page = await quietly(() => this.assets.findAll(user, { q, page: 1, pageSize: limit }));
+    if (!page) return null;
+    return { type: 'assets', label: 'Assets', total: page.total, more: `/assets?status=&q=${encodeURIComponent(q)}`, items: page.items.map(assetHit) };
   }
 
   private async articleHits(user: User, q: string, limit: number): Promise<SearchGroup | null> {

@@ -69,7 +69,8 @@ export class TicketPolicy {
 
   /** Reply on a ticket until it is closed or rejected. */
   async comment(user: User, ticket: TicketAccess) {
-    return !LOCKED.includes(ticket.status) && (await this.access.canTicket(user, 'read', ticket)) && this.access.canTicket(user, 'write', ticket);
+    if (LOCKED.includes(ticket.status) || !(await this.access.canTicket(user, 'read', ticket))) return false;
+    return !!ticket.affectedIds?.includes(user.id) || this.access.canTicket(user, 'write', ticket);
   }
 
   /** Work notes are the desk's own by default; a work_notes field rule says who. */

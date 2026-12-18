@@ -1,5 +1,5 @@
 // What a clone carries, table by table, in the order rows go back in (what's pointed at first).
-import { eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import {
   mfaAuthenticators,
@@ -12,24 +12,43 @@ import {
   approvals,
   attachments,
   auditLog,
+  blackoutWindows,
   businessCalendars,
   catalogItemApprovers,
   catalogItems,
   categories,
+  assetClasses,
+  assetLinks,
+  assetRelations,
+  assets,
+  changeProblems,
+  changes,
+  changeSettings,
+  changeTemplates,
+  changeTickets,
   groupMembers,
   groups,
   holidays,
   kbArticles,
   listLayouts,
   organisations,
+  problems,
   sentEmails,
   slaPolicies,
   subtasks,
   tableFields,
   ticketComments,
   ticketSlas,
+  timeEntries,
+  services,
+  statusNotices,
+  noticeServices,
+  noticeUpdates,
+  serviceSubscriptions,
   tickets,
+  ticketAffected,
   ticketLinks,
+  ticketMerges,
   topics,
   userIdentities,
   users,
@@ -51,6 +70,17 @@ export interface CloneTable {
 
 const ofUsers = (db: Db, org: string) =>
   db.select({ id: users.id }).from(users).where(eq(users.orgId, org));
+const ofChanges = (db: Db, org: string) =>
+  db.select({ id: changes.id }).from(changes).where(eq(changes.orgId, org));
+const ofAssets = (db: Db, org: string) =>
+  db.select({ id: assets.id }).from(assets).where(eq(assets.orgId, org));
+const ofServices = (db: Db, org: string) =>
+  db.select({ id: services.id }).from(services).where(eq(services.orgId, org));
+const ofNotices = (db: Db, org: string) =>
+  db
+    .select({ id: statusNotices.id })
+    .from(statusNotices)
+    .where(eq(statusNotices.orgId, org));
 const ofTickets = (db: Db, org: string) =>
   db.select({ id: tickets.id }).from(tickets).where(eq(tickets.orgId, org));
 // The MFA tables keep user ids as text.
@@ -147,7 +177,50 @@ export const CLONE_TABLES: CloneTable[] = [
   { name: 'ai_agents', table: aiAgents, where: inOrg(aiAgents.orgId) },
   { name: 'topics', table: topics, where: inOrg(topics.orgId) },
   { name: 'kb_articles', table: kbArticles, where: inOrg(kbArticles.orgId) },
+  { name: 'problems', table: problems, where: inOrg(problems.orgId) },
   { name: 'tickets', table: tickets, where: inOrg(tickets.orgId) },
+  {
+    name: 'change_templates',
+    table: changeTemplates,
+    where: inOrg(changeTemplates.orgId),
+  },
+  { name: 'changes', table: changes, where: inOrg(changes.orgId) },
+  {
+    name: 'change_tickets',
+    table: changeTickets,
+    where: (db, org) => inArray(changeTickets.changeId, ofChanges(db, org)),
+  },
+  {
+    name: 'change_problems',
+    table: changeProblems,
+    where: (db, org) => inArray(changeProblems.changeId, ofChanges(db, org)),
+  },
+  {
+    name: 'asset_classes',
+    table: assetClasses,
+    where: inOrg(assetClasses.orgId),
+  },
+  { name: 'assets', table: assets, where: inOrg(assets.orgId) },
+  {
+    name: 'asset_relations',
+    table: assetRelations,
+    where: (db, org) => inArray(assetRelations.fromId, ofAssets(db, org)),
+  },
+  {
+    name: 'asset_links',
+    table: assetLinks,
+    where: (db, org) => inArray(assetLinks.assetId, ofAssets(db, org)),
+  },
+  {
+    name: 'blackout_windows',
+    table: blackoutWindows,
+    where: inOrg(blackoutWindows.orgId),
+  },
+  {
+    name: 'change_settings',
+    table: changeSettings,
+    where: inOrg(changeSettings.orgId),
+  },
   {
     name: 'ticket_comments',
     table: ticketComments,
@@ -161,14 +234,51 @@ export const CLONE_TABLES: CloneTable[] = [
   {
     name: 'approvals',
     table: approvals,
-    where: (db, org) => inArray(approvals.ticketId, ofTickets(db, org)),
+    where: (db, org) =>
+      or(
+        inArray(approvals.ticketId, ofTickets(db, org)),
+        inArray(approvals.changeId, ofChanges(db, org)),
+      )!,
   },
   {
     name: 'ticket_links',
     table: ticketLinks,
     where: (db, org) => inArray(ticketLinks.childId, ofTickets(db, org)),
   },
+  {
+    name: 'ticket_merges',
+    table: ticketMerges,
+    where: (db, org) => inArray(ticketMerges.duplicateId, ofTickets(db, org)),
+  },
+  {
+    name: 'ticket_affected',
+    table: ticketAffected,
+    where: (db, org) => inArray(ticketAffected.ticketId, ofTickets(db, org)),
+  },
+  { name: 'services', table: services, where: inOrg(services.orgId) },
+  {
+    name: 'status_notices',
+    table: statusNotices,
+    where: inOrg(statusNotices.orgId),
+  },
+  {
+    name: 'notice_services',
+    table: noticeServices,
+    where: (db, org) => inArray(noticeServices.noticeId, ofNotices(db, org)),
+  },
+  {
+    name: 'notice_updates',
+    table: noticeUpdates,
+    where: (db, org) => inArray(noticeUpdates.noticeId, ofNotices(db, org)),
+  },
+  {
+    name: 'service_subscriptions',
+    table: serviceSubscriptions,
+    where: (db, org) =>
+      inArray(serviceSubscriptions.serviceId, ofServices(db, org)),
+  },
   { name: 'subtasks', table: subtasks, where: inOrg(subtasks.orgId) },
+  { name: 'time_entries', table: timeEntries, where: inOrg(timeEntries.orgId) },
   {
     name: 'ticket_slas',
     table: ticketSlas,
@@ -211,4 +321,10 @@ export const NOT_CLONED = [
   'system_logs',
   // Transcripts of AI agent sessions: kept 90 days where they were held, never copied.
   'agent_sessions',
+  // The support mailbox: two workspaces reading one would each raise the same tickets.
+  'mailboxes',
+  'inbound_emails',
+  'email_threads',
+  // Timers running at the moment: they're the person's, here and now.
+  'timers',
 ];

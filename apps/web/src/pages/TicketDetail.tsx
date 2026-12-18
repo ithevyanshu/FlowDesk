@@ -1,11 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
+import { usePaths } from '../paths'
 import { recordVisit } from '../nav/navStore'
 import { ListTable } from '../ListTable'
 import { ticketSlaColumns } from '../sla'
 import { readCustom, useFields } from '../fields'
 import { CustomFacts, CustomInputs } from '../FieldInputs'
 import { subtaskColumns } from '../subtasks'
+import { problemState } from '../problems'
+import { LinkedAssets } from '../LinkedAssets'
+import { LinkedChanges } from '../LinkedChanges'
+import { TimeLog } from '../TimeLog'
+import { AffectedPeople, MergeTicket } from '../MergeTicket'
+import { LinkedRecords } from '../RecordParts'
 import {
   api,
   can,
@@ -112,7 +119,14 @@ export default function TicketDetail({ user }: { user: User }) {
 
       <Journey status={ticket.status} />
 
-      <Actions ticket={ticket} onChanged={reload} />
+      <Actions ticket={ticket} onChanged={reload}>
+        {ticket.canMerge && <MergeTicket key={ticket.id} ticket={ticket} />}
+        {ticket.canMerge && ticket.type === 'incident' && can(user, 'status_notices', 'create') && (
+          <Link className="button secondary" to={`/status/new?${new URLSearchParams({ incident: ticket.number, title: ticket.title })}`}>
+            Post a status notice
+          </Link>
+        )}
+      </Actions>
 
       <div className="detail-grid">
         <article>
@@ -121,10 +135,17 @@ export default function TicketDetail({ user }: { user: User }) {
               <strong>On hold:</strong> {ticket.onHoldReason}
             </p>
           )}
-          {chain && chain.steps.length > 0 && <Approval ticket={ticket} chain={chain} onDecided={reload} />}
-          {ticket.resolutionNote && (
+          {chain && chain.steps.length > 0 && <Approval path={`/tickets/${ticket.number}`} active={ticket.status === 'pending_approval'} chain={chain} onDecided={reload} />}
+          <Merges ticket={ticket} />
+          {ticket.resolutionNote && !ticket.mergedInto && (
             <p className="callout ok">
               <strong>Resolution:</strong> {ticket.resolutionNote}
+            </p>
+          )}
+
+          {ticket.problem?.workaround && !LOCKED.includes(ticket.status) && (
+            <p className="callout prewrap">
+              <strong>Workaround</strong> from <Link to={`/problems/${ticket.problem.number}`}>{ticket.problem.number}</Link>: {ticket.problem.workaround}
             </p>
           )}
 
@@ -156,6 +177,7 @@ export default function TicketDetail({ user }: { user: User }) {
           ) : (
             (ticket.canComment || ticket.canAddWorkNote) && <Composer ticket={ticket} staff={isStaff(user)} onSent={reload} />
           )}
+          {isStaff(user) && <TimeLog key={ticket.id} number={ticket.number} onLogged={ticket.needsTime ? reload : undefined} />}
         </article>
 
         <aside>
@@ -180,6 +202,7 @@ export default function TicketDetail({ user }: { user: User }) {
             {ticket.resolvedAt && <Fact label="Resolved" value={formatDate(ticket.resolvedAt)} />}
             {ticket.closedAt && <Fact label="Closed" value={formatDate(ticket.closedAt)} />}
           </dl>
+          <AffectedPeople ticket={ticket} onChanged={reload} />
         </aside>
       </div>
 
@@ -206,6 +229,12 @@ export default function TicketDetail({ user }: { user: User }) {
 
       {(ticket.parent || ticket.children.length > 0 || ticket.canLink) && <TicketLinks ticket={ticket} onChanged={reload} />}
 
+      {can(user, 'assets', 'read') && <LinkedAssets record={ticket.number} />}
+
+      {ticket.type === 'incident' && can(user, 'problems', 'read') && <TicketProblem ticket={ticket} user={user} onChanged={reload} />}
+
+      {can(user, 'changes', 'read') && <LinkedChanges record={ticket.number} user={user} />}
+
       {ticket.slas.length > 0 && (
         <section className="related-list" aria-labelledby="ticket-slas-title">
           <div className="related-list-head">
@@ -217,6 +246,32 @@ export default function TicketDetail({ user }: { user: User }) {
         </section>
       )}
     </section>
+  )
+}
+
+/** The problem behind an incident: link one, change it, or raise a new one from here. */
+function TicketProblem({ ticket, user, onChanged }: { ticket: Ticket; user: User; onChanged: () => void }) {
+  const mayLink = isStaff(user) && can(user, 'problems', 'write') && can(user, 'incidents', 'write')
+  const set = (problem: string | null) => api(`/tickets/${ticket.number}/problem`, { method: 'PUT', body: { problem } }).then(onChanged)
+  return (
+    <LinkedRecords
+      id="problem-title"
+      title="Problem"
+      items={ticket.problem ? [ticket.problem] : []}
+      to={(p) => `/problems/${p.number}`}
+      state={problemState}
+      empty="Not linked to a problem. Link one when other incidents share the same cause."
+      addLabel={ticket.problem ? 'Change problem' : 'Link problem'}
+      numberHint="PRB0001001"
+      onAdd={mayLink ? set : undefined}
+      onRemove={mayLink ? () => set(null) : undefined}
+    >
+      {!ticket.problem && can(user, 'problems', 'create') && isStaff(user) && (
+        <Link className="button secondary small" to={`/problems/new?incident=${ticket.number}`}>
+          New problem
+        </Link>
+      )}
+    </LinkedRecords>
   )
 }
 
@@ -326,14 +381,14 @@ function actionLabel(from: TicketStatus, to: TicketStatus) {
   return STATUS_LABEL[to]
 }
 
-export function Actions({ ticket, onChanged }: { ticket: Ticket; onChanged: () => void }) {
+export function Actions({ ticket, onChanged, children }: { ticket: Ticket; onChanged: () => void; children?: ReactNode }) {
   const [pending, setPending] = useState<{ to: TicketStatus; requires?: NoteKind } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  if (!ticket.allowedTransitions.length) return null
+  if (!ticket.allowedTransitions.length && !children) return null
   // Resolving waits for the subtasks; the API says so too.
-  const blocked = (to: TicketStatus) => to === 'resolved' && (ticket.openSubtasks.length > 0 || ticket.openChildren.length > 0)
+  const blocked = (to: TicketStatus) => to === 'resolved' && (ticket.openSubtasks.length > 0 || ticket.openChildren.length > 0 || ticket.needsTime)
 
   async function run(to: TicketStatus, note?: string) {
     setBusy(true)
@@ -367,6 +422,7 @@ export function Actions({ ticket, onChanged }: { ticket: Ticket; onChanged: () =
             {actionLabel(ticket.status, t.to)}
           </button>
         ))}
+      {!pending && children}
       {!pending && ticket.allowedTransitions.some((t) => blocked(t.to)) && ticket.openSubtasks.length > 0 && (
         <p className="muted small action-note">
           Resolve once its subtasks are complete or cancelled: {ticket.openSubtasks.join(', ')}.
@@ -374,6 +430,9 @@ export function Actions({ ticket, onChanged }: { ticket: Ticket; onChanged: () =
       )}
       {!pending && ticket.allowedTransitions.some((t) => blocked(t.to)) && ticket.openChildren.length > 0 && (
         <p className="muted small action-note">Resolve once its child tickets are resolved: {ticket.openChildren.join(', ')}.</p>
+      )}
+      {!pending && ticket.needsTime && ticket.allowedTransitions.some((t) => t.to === 'resolved') && (
+        <p className="muted small action-note">Resolve once the time spent is logged, below the conversation.</p>
       )}
       {pending && (
         <form className="noteform" onSubmit={submitNote}>
@@ -535,6 +594,17 @@ function describe(a: Activity): string {
   if (a.action === 'parent_removed') return `took it off parent ${String(c.parent?.from)}`
   if (a.action === 'child_added') return `added child ticket ${String(c.child?.to)}`
   if (a.action === 'child_removed') return `removed child ticket ${String(c.child?.from)}`
+  if (a.action === 'problem_linked') return c.problem?.from ? `moved it from problem ${String(c.problem.from)} to ${String(c.problem.to)}` : `linked it to problem ${String(c.problem?.to)}`
+  if (a.action === 'problem_unlinked') return `unlinked it from problem ${String(c.problem?.from)}`
+  if (a.action === 'change_linked') return `linked it to change ${String(c.change?.to)}`
+  if (a.action === 'change_unlinked') return `unlinked it from change ${String(c.change?.from)}`
+  if (a.action === 'asset_linked') return `linked asset ${String(c.asset?.to)}`
+  if (a.action === 'asset_unlinked') return `unlinked asset ${String(c.asset?.from)}`
+  if (a.action === 'merged') return `merged ${String(c.duplicate?.to)} into this ticket`
+  if (a.action === 'merged_into')
+    return c.status ? `closed it as a duplicate of ${String(c.survivor?.to)}` : `moved it on to ${String(c.survivor?.to)}, which ${String(c.survivor?.from)} was merged into`
+  if (a.action === 'affected_added') return `added ${String(c.person?.to)} as affected`
+  if (a.action === 'affected_removed') return `removed ${String(c.person?.from)} as affected`
   if (a.action === 'auto_approved') return 'approved the request automatically: the item has no approver'
   if (a.action === 'approved' || a.action === 'rejected')
     return `${a.action} step ${String(c.step?.to)}${c.comment ? `: “${String(c.comment.to)}”` : ''}`
@@ -547,7 +617,7 @@ function describe(a: Activity): string {
     const to = STATUS_LABEL[c.status.to as TicketStatus]
     // A reopen's comment appears in the conversation itself.
     const note = c.reason?.to ?? c.resolution?.to
-    return `changed status from ${STATUS_LABEL[c.status.from as TicketStatus]} to ${to}${note ? `: “${String(note)}”` : ''}`
+    return `changed status from ${STATUS_LABEL[c.status.from as TicketStatus]} to ${to}${c.because ? ` with ${String(c.because.to)}` : ''}${note ? `: “${String(note)}”` : ''}`
   }
   const parts = Object.entries(c).map(
     ([k, v]) => `${FIELD_LABEL[k] ?? k} ${v.from ? `from ${String(v.from)} ` : ''}to ${v.to ? String(v.to) : 'nobody'}`,
@@ -585,6 +655,31 @@ export function Journey({ status }: { status: TicketStatus }) {
   )
 }
 
+/** Where a duplicate went, or which duplicates came in. */
+export function Merges({ ticket }: { ticket: Ticket }) {
+  const { ticket: to } = usePaths()
+  if (ticket.mergedInto)
+    return (
+      <p className="callout">
+        <strong>Duplicate</strong> of <Link to={to(ticket.mergedInto.number)}>{ticket.mergedInto.number}</Link>: {ticket.mergedInto.title}. Follow it there.
+      </p>
+    )
+  if (!ticket.merged.length) return null
+  return (
+    <p className="callout">
+      <strong>Merged:</strong>{' '}
+      {ticket.merged.map((m, i) => (
+        <span key={m.id}>
+          {i > 0 && ', '}
+          <Link to={to(m.number)} title={m.title}>
+            {m.number}
+          </Link>
+        </span>
+      ))}
+    </p>
+  )
+}
+
 export const LOCKED: TicketStatus[] = ['closed', 'rejected']
 
 type FeedItem = { at: string; key: string } & ({ kind: 'comment'; comment: Comment } | { kind: 'event'; event: Activity })
@@ -610,6 +705,7 @@ export function Feed({ ticket, activity, comments }: { ticket: Ticket; activity:
           <li key={item.key} className={item.comment.internal ? 'note internal' : 'note'}>
             <header>
               <strong>{item.comment.author.name}</strong>
+              {item.comment.mergedFrom && <span className="tag">From {item.comment.mergedFrom}</span>}
               {item.comment.internal && <span className="tag">Work note, staff only</span>}
               <time className="when">{formatDate(item.at)}</time>
             </header>
@@ -741,18 +837,23 @@ const STEP_LABEL: Record<ApprovalChain['steps'][number]['state'], string> = {
 }
 
 /** The request's approval chain, and the decision form for whoever's step is next. */
-export function Approval({ ticket, chain, onDecided }: { ticket: Ticket; chain: ApprovalChain; onDecided: () => void }) {
+/**
+ * Who approves a request or a change, and the decision box for whoever's turn it is. A request's
+ * approvers go one after another; a change's board decides together.
+ */
+export function Approval({ path, active, chain, onDecided }: { path: string; active: boolean; chain: ApprovalChain; onDecided: () => void }) {
   const [comment, setComment] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const next = chain.steps.find((s) => s.state === 'pending')
+  const together = chain.needed !== undefined
+  const next = together ? undefined : chain.steps.find((s) => s.state === 'pending')
 
   async function decide(decision: 'approve' | 'reject') {
     if (decision === 'reject' && !comment.trim()) return setError('Give a reason for rejecting')
     setBusy(true)
     setError('')
     try {
-      await api(`/tickets/${ticket.number}/approvals`, { body: { decision, comment: comment.trim() || undefined } })
+      await api(`${path}/approvals`, { body: { decision, comment: comment.trim() || undefined } })
       onDecided()
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not save your decision')
@@ -764,12 +865,20 @@ export function Approval({ ticket, chain, onDecided }: { ticket: Ticket; chain: 
   return (
     <section className="approval" aria-labelledby="approval-title">
       <h2 id="approval-title">Approval</h2>
-      <ol className="chain">
+      {together && active && (
+        <p className="muted small">
+          {chain.needed === chain.steps.length
+            ? 'Everyone here has to approve it.'
+            : `${chain.needed} of these ${chain.steps.length} people ${chain.needed === 1 ? 'has' : 'have'} to approve it.`}{' '}
+          One rejection sends it back.
+        </p>
+      )}
+      <ol className={together ? 'chain together' : 'chain'}>
         {chain.steps.map((s) => (
           <li key={s.id} className={s === next ? `${s.state} current` : s.state}>
             <span className="approver-name">{s.approver.name}</span>
             <span className="step-state">
-              {s === next && ticket.status === 'pending_approval' ? 'Deciding now' : STEP_LABEL[s.state]}
+              {(s === next || (together && s.state === 'pending')) && active ? 'Deciding now' : STEP_LABEL[s.state]}
               {s.decidedAt && <time className="when"> {formatDate(s.decidedAt)}</time>}
             </span>
             {s.comment && <p className="prewrap">{s.comment}</p>}

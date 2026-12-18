@@ -33,8 +33,8 @@ export const listTicketsSchema = z.object({
   priority: list(z.enum(PRIORITIES)),
   /** Number or title contains this text. */
   q: z.string().trim().max(200).optional(),
-  /** 'me' filters to the caller; staff may pass a user id. */
-  requester: z.union([z.literal('me'), z.uuid()]).optional(),
+  /** 'me' filters to the caller, 'involved' adds the tickets that affect them; staff may pass a user id. */
+  requester: z.union([z.literal('me'), z.literal('involved'), z.uuid()]).optional(),
   /** 'none' lists unassigned tickets. */
   assignee: z.union([z.literal('me'), z.literal('none'), z.uuid()]).optional(),
   /** 'mine' lists tickets of every group the caller belongs to. */
@@ -81,3 +81,8 @@ export type UpdateTicketDto = z.infer<typeof updateTicketSchema>;
 /** The other ticket of a parent-child link: its number or id. */
 export const linkSchema = z.object({ ticket: ticketRefSchema }).strict();
 export type LinkDto = z.infer<typeof linkSchema>;
+
+export const mergeSchema = z.object({ into: ticketRefSchema }).strict();
+export type MergeDto = z.infer<typeof mergeSchema>;
+export const affectedSchema = z.object({ userId: z.uuid() }).strict();
+export type AffectedDto = z.infer<typeof affectedSchema>;

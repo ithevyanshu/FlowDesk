@@ -216,7 +216,7 @@ API:
 
 **Pilot.** [docs/pilot.md](pilot.md) is the runbook. `compose.pilot.yml` runs the whole app on this PC for the office network: nginx serving the web app on port 80, the API, PostgreSQL, Redis, and Mailpit on `localhost:8026`. It reads `.env.pilot` (copy `.env.pilot.example`; never committed). The API migrates and seeds its database when it starts. New settings:
 - `COOKIE_SECURE`, false only for plain HTTP
-- `SMTP_STARTTLS`
+- `SMTP_URL` and `SMTP_STARTTLS`: the mail server; emails go to Mailpit while `SMTP_URL` is empty
 - `TRUST_PROXY`
 - `SIGNIN_LIMIT`
 
@@ -257,7 +257,7 @@ Migrations `0008_acl_rules_sla_definitions_list_layouts` (new tables; the SLA po
 
 **Subtasks.** An incident or request being worked can be split into subtasks (*New subtask* on the ticket), each handed to any assignment group and, optionally, one of its members. They're numbered `TASK0001001` and onwards, listed under the ticket and in *Service desk, Subtasks* (`/subtasks`: open, closed or all, by queue). A subtask goes Open, In progress, On hold, then Complete (with a note) or Cancelled (with a reason). The parent can't be resolved while any subtask is open: its Resolve button says which ones are left, and the API refuses with 409. Subtask changes are on the subtask's history, and adding, closing or reopening one is on the parent's. Access rules cover the `subtasks` table like the others: staff can read, add and change them by default. `POST /api/tickets/:ref/subtasks`, `GET /api/subtasks`, `GET`/`PATCH /api/subtasks/:ref`, `POST /api/subtasks/:ref/transitions`, `GET /api/subtasks/:ref/activity`.
 
-**Tables and fields.** *Administration, Tables and fields* (`/tables`, admins only) shapes every table: incidents, requests, subtasks, users, groups, categories, catalog items, knowledge articles and SLA definitions.
+**Tables and fields.** *Administration, Tables and fields* (`/tables`, admins only) shapes every table: incidents, requests, subtasks, problems, changes, assets, users, groups, categories, catalog items, knowledge articles and SLA definitions.
 - **Add a column**: text, long text, number, date, yes or no, or a choice from a list, with optional help text. It shows on the table's forms, and as a column a list editor can add to its list. Added columns are stored in each record's `custom` values under `u_<name>`.
 - **Available, mandatory, hidden.** Any field that isn't the record's title-like core (title, priority, name and so on) can be switched off, made mandatory or hidden. Off removes it from forms and lists and never asks for it, keeping values already saved. Mandatory beats hidden.
 - **By state.** For tables with states (tickets, subtasks, articles) each state can say otherwise, for example *Asset tag mandatory when resolved*. A state's rule applies when a record moves into it and while it stays there; the API checks it, so it holds outside the forms too.
@@ -267,7 +267,7 @@ Migration `0010_subtasks_and_table_fields` adds both, the subtask access rules a
 
 ## Exporting data
 
-Every list has **Export** (CSV, XML or JSON): incidents, requests, subtasks, users, groups, categories, the catalog, knowledge and SLA definitions. The API is `GET /api/export/<table>?format=csv|xml|json`, with the list's own filters for tickets and subtasks (`status`, `priority`, `q`, `group`, `assignee`, `from`, `to`…).
+Every list has **Export** (CSV, XML or JSON): incidents, requests, subtasks, problems, changes, assets, users, groups, categories, the catalog, knowledge and SLA definitions. The API is `GET /api/export/<table>?format=csv|xml|json`, with the list's own filters for tickets and subtasks (`status`, `priority`, `q`, `group`, `assignee`, `from`, `to`…).
 
 - **What's in it:** what the person may see, nothing more. Tickets and subtasks use their list's filters and the access rules' read conditions (`listWhere` in each service). Requesters export only their own tickets. Only admins export people, and passwords or sign-in details never leave. Group members are left out for anyone who can't read users. Knowledge readers get published articles only.
 - **Columns:** the built-in fields, then every active added field. References are readable: people by email, groups and categories by name, a subtask's parent by number. `sys_id` holds the row's id, so a file can come back in as updates once import exists.
@@ -279,7 +279,7 @@ Every list has **Export** (CSV, XML or JSON): incidents, requests, subtasks, use
 
 ## Importing data
 
-**Administration → Import data** (`/import`) brings a CSV or XML file into incidents, service requests, groups, categories or knowledge articles. People have their own import (`/users/import`), which hands out temporary passwords.
+**Administration → Import data** (`/import`) brings a CSV or XML file into incidents, service requests, problems, changes, assets, groups, categories or knowledge articles. People have their own import (`/users/import`), which hands out temporary passwords.
 
 1. **Choose the table and the file** (up to 2,000 rows, 5 MB). FlowDesk suggests a field for each column by its name or label. It also knows some other tools' names: `short_description` and `caller_id` for title and requester, for example.
 2. **Check the columns.** Any column can be set to another field or to Ignore.
@@ -490,3 +490,125 @@ Migration `0020_ticket_links_agent_sessions` adds the `ticket_links` and `agent_
 Ticket lists (incidents, requests, all tickets) and the subtasks list filter on the server, across every page, on their own fields (number, title, description, priority, status, category, requester, group, assignee, dates) and, on the incident, request and subtask lists, the columns admins added. The filter is in the address as an encoded query, ServiceNow's format (`?filter=priorityINP1,P2^status=new`), so a filtered list can be bookmarked or shared, and *Export* downloads exactly what it shows. `GET /api/tickets` and `GET /api/subtasks` take it as `filter` and refuse a field, operator or value they can't use with 400 saying which. Text compares without case; dates compare by the day they fall on in the workspace's time zone (`REPORT_TIME_ZONE`). Every other list filters the rows on screen by the text its columns show; that filter is your own and lasts while the browser tab is open.
 
 **Task board.** *Service desk, Task board* (`/board`, staff) shows open work as cards in lanes. Choose incidents, service requests or subtasks; lanes by status or by priority; and whose work (your groups, yours, your groups' unassigned, or everything you can see), and narrow it with the same *Filter*. Each card shows its number, title, priority or status, who has it, and when it's due. Drag a card to another lane to change it: by status, only the lanes the ticket's own page would allow light up (*Start work*, *Put on hold*, *Resolve* and so on), and a move that needs a reason or a resolution note asks for it first. By priority, any open card moves between P1 and P4. A refused move puts the card back and says why. Each card's *Move to* menu does the same from the keyboard. The board loads the newest 100 cards of a view; filter to see the rest. Ticket and subtask list items now carry `moves`, the status changes you may make to each.
+
+## Problem management
+
+A **problem** is the cause behind one or more incidents. They're numbered `PRB0001001` and onwards, and listed under *Service desk, Problems* (`/problems`), with the same tabs, queues, filters, columns and export as the other lists. Raise one with *New problem*, or from an incident's page, which copies its title, description, priority and group and links it.
+
+- **Status.** New, Investigating, Known error, Resolved, Closed (`src/problems/problem-workflow.ts`). Starting an investigation takes an unassigned problem, if you're in its group. *Mark as known error* needs a workaround, *Resolve* a resolution, and going back to Investigating a reason. A closed problem can't be changed.
+- **Incidents.** An incident has at most one problem; a problem has any number of incidents. Link or unlink from either page. It takes write access to the problem and to that incident, and both histories record it. Staff see the problem and its workaround on the incident; requesters don't.
+- **Known errors** keep the workaround as a knowledge article: a draft called *Known error: …*, linked both ways, for someone to edit and publish. There's one per problem, and it's only drafted when the person may create and change articles. Later changes to the workaround don't change the article.
+- **Resolving** offers to resolve the open incidents too, with the same note. Each goes through the usual rules (subtasks, child tickets, required fields) and its requester is emailed. Any that can't be resolved stay open, and the page says why.
+- **Dashboard.** The *Open problems* widget lists open problems, those with the most incidents first, and how many incidents each has.
+
+Access rules cover the `problems` table: staff read, create and change them by default. Problems can have added columns, are found by global search, and can be exported, imported (matched by number; status isn't imported) and cloned. `GET`/`POST /api/problems`, `GET`/`PATCH /api/problems/:ref`, `POST /api/problems/:ref/transitions` (`resolveIncidents: true` to resolve incidents too), `GET /api/problems/:ref/activity`, `POST /api/problems/:ref/incidents`, `DELETE /api/problems/:ref/incidents/:incident`, `PUT /api/tickets/:ref/problem`. Migration `0022_problems`.
+
+## Change management
+
+A **change** is planned work on a live service. They're numbered `CHG0001001` and onwards, and listed under *Service desk, Changes* (`/changes`). Raise one with *New change*, or from an incident, request or problem, which links it.
+
+- **Type.** *Standard* changes follow an approved template, take its plans as they are and need no further approval. *Normal* changes go to the Change Advisory Board, *emergency* ones to the emergency board.
+- **Status.** New, Assess, Authorize, Scheduled, Implement, Review, Closed (`src/changes/change-workflow.ts`). It can be cancelled, with a reason, from any of them until it's closed. Before it goes to a board or on the calendar it needs a window, an implementation plan and a backout plan. Finishing the work asks what was done, and closing asks what the review found and how it went.
+- **Approval.** A board is a group, chosen under *Service setup, Change setup* (`/changes/setup`, admins only) with how many of its members have to approve: everyone, unless you set a number (one, for emergencies). All of them are asked at once, by email and in *Waiting for my approval*; whoever raised the change doesn't decide on it. One rejection sends it back to Assess with the reason. A change's plan and window can't be edited while a board looks at it or after: take it back to Assess, and the board is asked again. With no board chosen, changes are approved automatically and the history says so. With no emergency board, the Change Advisory Board decides.
+- **Calendar.** `/changes/calendar` shows planned changes by week or month. Two changes in overlapping windows that name the same service are marked on the calendar and on both changes' pages. It's a warning and doesn't stop either. Services are free text, compared without regard to capitals; names used before are offered. Changes that are only New aren't compared yet.
+- **Blackout windows** are set on the same setup page. A change whose window touches one needs an override reason before it can go to its board or be scheduled.
+- **Links.** A change can be linked to any number of incidents, requests and problems, from either side. It takes write access to both, and both histories record it. Requesters don't see changes.
+
+Access rules cover the `changes` table: staff read, create and change them by default. Members of a board can open the changes they're asked about either way. Changes can have added columns, are found by global search, and can be exported, imported (matched by number; a standard change needs its template's name; status isn't imported) and cloned, with boards, templates and blackouts. Boards, templates and blackouts aren't part of config sets.
+
+`GET`/`POST /api/changes`, `GET`/`PATCH /api/changes/:ref`, `POST …/transitions`, `GET …/activity`, `GET`/`POST …/approvals`, `POST …/links`, `DELETE …/links/:record`, `GET /api/changes/linked/:record`, `GET /api/changes/calendar?from=&to=` (up to 100 days), and `/api/change-setup` for boards, templates and blackouts. Migration `0023_changes`.
+
+## Assets
+
+An **asset** is something the desk looks after: a laptop, a server, an application, a service. They're listed under *Service desk, Assets* (`/assets`); each has a tag, a name, a class, a status (in use, in stock, retired), and optionally an owner, a support group, a location and a serial number.
+
+- **Tag.** Type your own (letters, digits, dots, dashes and underscores) or leave it empty for the next `AST0001001`. Tags are unique in a workspace, whatever their capitals.
+- **Classes.** Laptop, Server, Application, Network device, Service and Other to start with. Admins change them, and the details each one records, under *Service setup, Asset classes* (`/asset-classes`). A class that's no longer offered keeps its assets. Fields for every asset, whatever its class, are added under *Tables and fields* as usual.
+- **Relationships.** One asset *depends on*, *runs on* or *connects to* another. An asset's page lists both directions and draws what's within two steps of it (60 assets at most).
+- **Tickets.** Incidents, requests, problems and changes can each name any number of assets, from either side. It takes write access to the ticket and read access to the asset. Both histories record it, and requesters don't see it. An asset's page shows the tickets about it that you may open.
+- **Impact.** *Also affects* on a ticket or an asset lists whatever depends on it or runs on it, directly or through others (`src/assets/asset-graph.ts`). *Connects to* doesn't count, and retired assets aren't listed.
+
+Access rules cover the `assets` table: staff read, create and change them by default. Assets are found by global search (tag, name, serial number), copied by cloning, and can be exported and imported. An import matches by asset tag; each class's details are columns called `class_` and the detail's key. Relationships are exported but not imported. Asset classes aren't part of config sets.
+
+`GET`/`POST /api/assets`, `GET`/`PATCH /api/assets/:ref` (Sys ID or tag), `GET …/activity`, `GET …/graph`, `POST …/relations`, `POST …/relations/remove`, `POST …/links`, `DELETE …/links/:record`, `GET /api/assets/linked/:record`, and `GET`/`POST /api/asset-classes`, `PUT /api/asset-classes/:id`. Migration `0024_assets`.
+
+## Merging duplicate tickets
+
+When two people report the same thing, open the duplicate and choose *Merge into…*, then pick the ticket that stays by number or title. Staff who can change both tickets may merge, and both must be of the same type.
+
+- **The duplicate** is closed for good, with "Duplicate of INC…" as its resolution. Its SLA clocks stop, and approvals it was waiting for are skipped.
+- **The surviving ticket** gets a copy of the conversation (replies, work notes and files, with their authors and dates, marked "From INC…"), and takes over subtasks and child tickets. It lists its duplicates as "Merged: INC…". Links to assets, problems and changes stay on the duplicate.
+- **People.** The duplicate's requester, and anyone it affected, join the surviving ticket under *Also affected*. The requester gets one email saying where to follow it.
+- **Guards.** A ticket can't be merged into itself, into one of its own duplicates, or into a closed or rejected ticket. If it still has open subtasks or child tickets, the surviving one must still be being worked. Merging a ticket that has duplicates of its own sends those along too.
+
+**Also affected** can be used without merging: staff add people to a ticket from its side panel. Whoever is affected sees the ticket under *My tickets* in the portal, reads its public replies, can reply, and is emailed the desk's replies and when it's resolved or closed. They can't reopen it, and only the desk sees who else is on the list. They get in through the same access rule that lets people read the tickets they raised ("requested by me"), so removing that rule removes this too.
+
+`POST /api/tickets/:ref/merge` (`{ into }`), `POST /api/tickets/:ref/affected` (`{ userId }`), `DELETE /api/tickets/:ref/affected/:userId`, and `GET /api/tickets?requester=involved`. Tables `ticket_merges` and `ticket_affected`, migration `0025_merge`.
+
+## Time tracking
+
+Under the conversation of an incident or request, and on every subtask, the desk has a *Time* box: *+15 min*, *+30 min* and *+1 h* log that much for today, and the form takes minutes, a date (today or up to a year back), a note and whether it's billable. *Start timer* starts your timer, one per person. It runs on the server, so it carries on when you close the page or move to another ticket, which then says where your timer is. *Stop and log* logs what it measured (at least a minute); *Discard* logs nothing. A timer left running for over a day has to be discarded, or stopped through the API with the minutes worked.
+
+- **Totals.** A ticket shows its own time plus that of its subtasks, and how much of it the subtasks are. Time logged on a ticket that is later merged stays on that ticket.
+- **Who.** Anyone on the desk who can change the ticket or subtask, until it's closed. Requesters see nothing of it, the total included.
+- **Corrections.** You can edit or delete your own entries for 7 days after logging them. The manager of a group you're in can at any time, and so can admins. Every change is in the audit log (`time_entry`).
+- **Asking for time.** *Modules > Workspace > Ask for time to be logged before a ticket can be resolved* holds back *Resolve* until somebody has logged time on the ticket or one of its subtasks. This counts for every way of resolving a ticket, problems and AI agents included.
+
+*Modules > Time report* (`/time`) adds up the time between two days by group, agent, category or ticket, with the billable part. Subtasks count for their own group, and for their parent's category and ticket. Managers and admins see everyone's time, agents their own and that of people whose group they manage, always for tickets they may read. *Export* downloads the table shown as CSV, XML or JSON; `GET /api/export/time?format=csv&from=2026-12-01&to=2026-12-31` without `by` gives one row per entry.
+
+`GET` and `POST /api/time/records/:ref` (`{ minutes, workDate, note, billable }`), `PATCH` and `DELETE /api/time/entries/:id`, `POST /api/time/timer` (`{ record }`), `POST /api/time/timer/stop`, `DELETE /api/time/timer`, `GET /api/time/report?by=group&from=&to=`. Tables `time_entries` and `timers`, migration `0026_time`.
+
+## Service status page
+
+*Modules > Service status* (`/status`, and *Service status* in the portal) tells everyone how the services they depend on are doing: operational, degraded, partial outage or major outage.
+
+- **Services.** Admins list them under *Service setup > Services on the status page*: a name, a short description, their place in the list, and whether they're shown. A service's status is never set by hand. It's the worst that any open notice says about it, so it goes back to operational by itself when the last notice is resolved.
+- **Notices.** The desk chooses *Post a notice*, or *Post a status notice* on an incident, which fills in the incident and its title. A notice has the affected services and how each one is, a title, a message, a start (now, or up to 30 days back; planned work belongs in a change) and optionally an incident. *Add an update* adds a timestamped message and can change how each service is, add another service, change the incident, or resolve the notice. A resolved notice stays closed: post a new one if the trouble comes back.
+- **What people see.** While a notice is open, its title, status and latest message are shown on the portal's home page, above the *Report an incident* form, in AgentDesk and at the top of the desk's Agent Panel. The status page also has seven days of history per service, at the worst each day reached, and the notices that ended in that time. The desk can page back through all of them. Only the desk sees who wrote an update.
+- **This is my problem too.** When a notice has an open incident, this button adds the person to that incident's *Also affected* list instead of raising another ticket: they can read and reply on it, and are emailed when it's resolved. Linking an incident therefore lets anyone who joins read its public side, so it takes write access to the incident. If the incident is merged into another, the notice follows.
+- **AI agents** are told about open notices with every message, so they can say so before offering to raise a ticket, and can show the same button.
+- **Emails.** *Email me* beside a service sends an email whenever its status changes: when a notice breaks it, makes it better or worse, or ends. Updates that change nothing aren't emailed, and nobody is emailed about their own notice.
+
+Access rules: the tables *Services (status page)* (everyone reads, admins create and write) and *Status notices* (everyone reads, the desk creates and writes). Existing workspaces get these rules with the migration; a running API reads them when it restarts.
+
+`GET /api/status`, `GET /api/status/notices/active`, `GET /api/status/notices/past?page=`, `POST /api/status/notices`, `PATCH /api/status/notices/:id`, `POST /api/status/notices/:id/updates` and `/affects-me`, `GET`/`POST /api/status/services`, `PUT /api/status/services/:id`, `PUT`/`DELETE /api/status/services/:id/subscription`. Tables `services`, `status_notices`, `notice_services`, `notice_updates` and `service_subscriptions`, migration `0027_status`.
+
+## Approving by email
+
+The email that asks someone to approve a service request has **Approve** and **Reject** buttons. Each opens a small page with the request (title, who asked, the form's answers) and one button to confirm; rejecting asks for a reason. No sign-in is needed, so it works from a phone. The decision goes through the same approvals service as the app: the chain moves on, the history names the approver, and the same emails go out.
+
+- **Opening a link never decides anything.** Mail scanners and previews open links; only the button on the page decides.
+- **One person, one step, one decision, once.** A link carries the approval, the approver, the decision and an expiry, signed (HMAC-SHA256) with a key made from `SECRETS_KEY`. It works for 7 days, until the step is decided (by email or in the app), and only while that person is still the approver and their account is active. After that the page says why, and offers signing in.
+- **Whoever holds a link can decide in the approver's name**, so the email says not to forward it. Someone who forwards approval emails as a habit should decide in the app instead.
+- Links are limited to `LINK_LIMIT` uses a minute per address (30 by default). Every opening, decision and refusal is in the server's log, without the link itself (at `log` level, so *System logs* shows it when `SYSTEM_LOG_LEVEL` is `log` or lower).
+- Without `SECRETS_KEY` the emails have no buttons, only the link to the request, as before. Changing `SECRETS_KEY` ends every link already sent.
+- Change approvals have no buttons: the board decides in the app, where the plan and the conflicts are.
+
+`GET /api/approval-links/:token` shows the request; `POST /api/approval-links/:token` with an optional `{ "comment": "…" }` decides. No migration.
+
+## Tickets by email
+
+An email to the workspace's support address becomes an incident, and a reply to a ticket email becomes a comment. Admins set the mailbox up on the *Workspace* page (*Tickets by email*): support address, IMAP server, encryption, port, user name, password, folder, and what to do with email from someone without an account. Saving tries the connection at once. *Modules > Support mailbox* (`/support-mailbox`) shows whether it's connected, when it was last checked, why it fails, and the last 50 emails with what each became; *Check now* reads it without waiting.
+
+**What an email becomes**
+
+- **A new incident** raised by the sender: the subject (without *Re:* or *Fwd:*) is the title, the text is the description, and attachments go on its first comment. Routing, access rules, field rules, SLAs and the usual emails apply as in the app. If a field rule makes a field compulsory that an email can't fill, the email is marked *Failed* with the reason.
+- **A public comment**, when it answers one of a ticket's emails (`In-Reply-To` or `References` against the Message-IDs FlowDesk sent or received) or has the number in its subject as `[INC0001234]`. The sender must be allowed to reply on that ticket. Otherwise nothing on it is shown or changed: someone who can't see it gets a ticket of their own, someone who may only read it is ignored. A reply to a merged ticket goes to the one that carries on; a reply to a closed one becomes a new ticket.
+- **Nothing**, for automatic replies, bounces, newsletters and lists (`Auto-Submitted`, `Precedence`, `List-Id`, an empty `Return-Path`, delivery reports), email from FlowDesk itself, senders whose address fails the mail server's DMARC check, accounts that are switched off or belong to another workspace, and unknown senders unless the workspace gives them an account. Those accounts are requesters without a password: an admin resets it when they want to sign in.
+
+Quoted text and signatures are removed from replies; a new ticket keeps quoted text, since a forwarded message is often the point. This goes by the marks common mail programs leave (Gmail, Outlook, Apple Mail and phones, in English and a few other languages), so an unusual one can leave some quoted text behind. Attachments follow the rules for uploads (type checked from the bytes, 10 MB each, five per message); refused ones are named in the ticket and in the list. Small pictures from signatures are dropped.
+
+**No loops.** FlowDesk's emails say `Auto-Submitted: auto-generated`, so other systems don't answer them and its own mailbox ignores them. One address can raise at most 20 tickets an hour by email.
+
+**Outgoing email.** While the mailbox is on, ticket emails have the support address as `Reply-To`. Each email keeps one Message-ID, however often sending it is retried.
+
+**The mailbox.** Only email that arrives after connecting is read; what's already there is left alone. Handled emails are marked read and stay in the mailbox. Each Message-ID is handled once. The password is encrypted with `SECRETS_KEY`, never shown, and asked for again when the server, port, user name or encryption changes. Mailboxes aren't cloned with a workspace. The list is kept for a year.
+
+- Microsoft 365 no longer accepts passwords over IMAP, and FlowDesk doesn't do its OAuth sign-in yet, so a Microsoft 365 mailbox can't be read directly. Gmail needs an app password.
+- Anyone can write any sender address. Let the mail server check it (SPF, DKIM, DMARC) and refuse what fails; FlowDesk trusts the `Authentication-Results` it adds.
+
+**On the server** (`apps/api/.env`): `INBOUND_MAIL=off` reads no mailbox at all, `INBOUND_POLL_SECONDS` (60) sets how often, and `MAILBOX_PRIVATE_HOSTS=on` allows mail servers on this machine or a private network. Leave that off where strangers can make workspaces, or they could probe your network. A BullMQ job polls; a lock per mailbox in Redis (`@nestjs/locks`) keeps it to one instance at a time.
+
+**Trying it locally.** Mailpit can't be the receiving side: it has POP3 but no IMAP. `docker compose --profile mailbox up -d` starts GreenMail instead, with SMTP on 3025 and IMAP on 3143. Set `MAILBOX_PRIVATE_HOSTS=on`, connect the mailbox with server `localhost`, no encryption, port 3143, the support address as user name and any password, then send an email to that address through port 3025.
+
+`GET`/`PUT`/`DELETE /api/inbound-mail` and `POST /api/inbound-mail/check`, admins only. Tables `mailboxes`, `inbound_emails` and `email_threads`, migration `0028_inbound_mail`.

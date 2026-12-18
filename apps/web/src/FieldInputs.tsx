@@ -22,17 +22,20 @@ export function CustomInputs({
   values = {},
   required,
   disabled,
+  prefix = 'custom',
 }: {
   fields: TableField[]
   values?: Record<string, unknown>
   /** Whether a field must be filled here: the form's state decides. */
   required: (key: string) => boolean
   disabled?: boolean
+  /** What the inputs' names start with, when a form holds two sets. */
+  prefix?: string
 }) {
   return (
     <>
       {fields.map((f) => {
-        const name = `custom.${f.key}`
+        const name = `${prefix}.${f.key}`
         const value = values[f.key]
         const must = required(f.key)
         const hint = f.help && <span className="hint">{f.help}</span>

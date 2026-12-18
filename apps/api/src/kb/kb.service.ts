@@ -3,7 +3,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, desc, eq, like, ne, or, sql, type SQL } from 'drizzle-orm';
 import { FieldsService } from '../fields/fields.service.js';
 import type { Db } from '../database/db.js';
-import { auditLog, categories, kbArticles, kbSearchVector, users } from '../database/schema.js';
+import { auditLog, categories, kbArticles, kbSearchVector, problems, users } from '../database/schema.js';
 import { AccessService } from '../access/access.service.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import type { User } from '../users/user.js';
@@ -109,7 +109,11 @@ export class KbService {
     const canEdit = this.access.can(user, 'knowledge', 'write');
     const canRead = row && (row.status === 'published' ? this.access.can(user, 'knowledge', 'read') : canEdit);
     if (!row || !canRead) throw new NotFoundException('Article not found');
-    return { ...row, category: row.category?.id ? row.category : null, canEdit };
+    // The problem an article's workaround came from, for people who may see problems.
+    const [problem] = this.access.can(user, 'problems', 'read')
+      ? await this.db.select({ number: problems.number, title: problems.title }).from(problems).where(eq(problems.articleId, row.id))
+      : [];
+    return { ...row, category: row.category?.id ? row.category : null, canEdit, problem: problem ?? null };
   }
 
   async create(user: User, input: CreateArticleDto) {

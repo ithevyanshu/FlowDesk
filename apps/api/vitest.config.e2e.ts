@@ -29,6 +29,7 @@ export default defineConfig({
     env: {
       DATABASE_URL: process.env.DATABASE_URL,
       SLA_SWEEP: 'off',
+      INBOUND_MAIL: 'off',
       QUEUE_PREFIX: E2E_QUEUE_PREFIX,
       OUTBOX_RELAY: 'off',
       SIGNIN_LIMIT: '40',

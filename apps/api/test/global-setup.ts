@@ -1,12 +1,16 @@
 import { fileURLToPath } from 'node:url';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Redis } from 'ioredis';
 import pg from 'pg';
 import { seed } from '../src/database/seed.js';
 
-/** The tests' BullMQ prefix, so their jobs never mix with the dev server's. */
-export const E2E_QUEUE_PREFIX = 'flowdesk-test';
+/**
+ * The tests' BullMQ prefix, so their jobs never mix with the dev server's. Two runs at once each
+ * need their own, along with their own TEST_DATABASE_URL.
+ */
+export const E2E_QUEUE_PREFIX = process.env.E2E_QUEUE_PREFIX ?? 'flowdesk-test';
 
 /**
  * Creates the e2e database if needed, then migrates and seeds it, and empties the tests' queues.
@@ -24,6 +28,10 @@ export default async function setup() {
   await admin.end();
 
   const db = drizzle({ connection: url.toString() });
+  // Notifications an earlier run never handed on would hold up this run's deliverEmails().
+  await db.execute(sql`do $$ declare t text; begin
+    for t in select format('%I.%I', schemaname, tablename) from pg_tables where schemaname = 'nest_outbox' and tablename not like '%migration%'
+    loop execute 'truncate ' || t || ' cascade'; end loop; end $$`);
   await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
   await db.$client.end();
   await seed(url.toString());
