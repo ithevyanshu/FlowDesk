@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api, can, type Page, type SubtaskListItem, type User } from '../api'
+import { subtaskFilterFields } from '../filterFields'
 import { useOpenSysId } from '../search'
 import { ListTable } from '../ListTable'
 import { RecordHeader } from '../Record'
@@ -105,8 +106,21 @@ export default function SubtasksList({ me }: { me: User }) {
 
       {error && <p className="error">{error}</p>}
       {!data && !error && <p className="muted">Loading…</p>}
-      {data && data.items.length === 0 && <p className="empty">No subtasks in this view</p>}
-      {data && data.items.length > 0 && <ListTable list="subtasks" columns={subtaskColumns(info)} rows={data.items} rowKey={(s) => s.id} me={me} sort={sort} onSortChange={(next) => update({ sort: next.key, dir: next.dir })} />}
+      {data && (
+        <ListTable
+          list="subtasks"
+          columns={subtaskColumns(info)}
+          rows={data.items}
+          rowKey={(s) => s.id}
+          me={me}
+          sort={sort}
+          onSortChange={(next) => update({ sort: next.key, dir: next.dir })}
+          filter={params.get('filter')}
+          onFilterChange={(filter) => update({ filter })}
+          filterFields={subtaskFilterFields(info)}
+          empty="No subtasks in this view"
+        />
+      )}
       {data && pages > 1 && (
         <div className="pager">
           <button className="secondary" disabled={page <= 1} onClick={() => update({ page: String(page - 1) })}>
@@ -123,3 +137,4 @@ export default function SubtasksList({ me }: { me: User }) {
     </section>
   )
 }
+

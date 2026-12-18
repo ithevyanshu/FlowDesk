@@ -26,6 +26,9 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../database/db.js';
 import {
+  PRIORITIES,
+  TICKET_STATUSES,
+  TICKET_TYPES,
   approvals,
   auditLog,
   catalogItems,
@@ -51,6 +54,7 @@ import { FieldsService } from '../fields/fields.service.js';
 import { OPEN_SUBTASK } from '../subtasks/subtask-workflow.js';
 import { nextNumber } from '../tenancy/numbers.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
+import { customFilterFields, filterSql, type FilterFields } from '../conditions/conditions.js';
 import {
   TICKET_FIELDS,
   tableFor,
@@ -117,6 +121,27 @@ const TICKET_SORTS = {
   slaState: ticketSlas.dueAt,
   sys_id: tickets.id,
 } as const;
+
+/** A name looked up by id, as a value a filter compares (works in the list's count query too). */
+const nameOf = (table: typeof users | typeof groups | typeof categories, id: AnyColumn) =>
+  sql`(select ${table.name} from ${table} where ${table.id} = ${id})`;
+
+/** Fields a ticket list's condition filter offers, by the keys the web app's columns use. */
+export const TICKET_FILTERS: FilterFields = {
+  number: { kind: 'text', expr: tickets.number },
+  title: { kind: 'text', expr: tickets.title },
+  description: { kind: 'text', expr: tickets.description },
+  type: { kind: 'choice', expr: tickets.type, choices: TICKET_TYPES },
+  priority: { kind: 'choice', expr: tickets.priority, choices: PRIORITIES },
+  status: { kind: 'choice', expr: tickets.status, choices: TICKET_STATUSES },
+  category: { kind: 'text', expr: nameOf(categories, tickets.categoryId) },
+  requester: { kind: 'text', expr: nameOf(users, tickets.requesterId) },
+  group: { kind: 'text', expr: nameOf(groups, tickets.assignedGroupId) },
+  assignee: { kind: 'text', expr: nameOf(users, tickets.assigneeId) },
+  opened: { kind: 'date', expr: tickets.createdAt },
+  updated: { kind: 'date', expr: tickets.updatedAt },
+  resolved: { kind: 'date', expr: tickets.resolvedAt },
+};
 
 /**
  * The ORDER BY for a list: the chosen column (empty values last), then newest first so pages
@@ -333,7 +358,15 @@ export class TicketsService {
 
   async findAll(user: User, query: ListTicketsQuery) {
     const where = await this.listWhere(user, query);
-    return this.page(where, query);
+    const result = await this.page(where, query);
+    // The status changes this person may make to each ticket, for the task board's lanes.
+    return {
+      ...result,
+      items: result.items.map(({ requesterId, ...item }) => ({
+        ...item,
+        moves: availableTransitions(user, { status: item.status, requesterId }),
+      })),
+    };
   }
 
   /**
@@ -391,6 +424,12 @@ export class TicketsService {
           ilike(tickets.title, likeContains(query.q)),
         )!,
       );
+    // The condition filter: one table's list also filters on the columns admins added to it.
+    const condition = filterSql(query.filter, {
+      ...TICKET_FILTERS,
+      ...(query.type ? customFilterFields(this.fields.fields(tableFor(query.type)), tickets.custom) : {}),
+    });
+    if (condition) filters.push(condition);
     return and(...filters)!;
   }
 
@@ -404,6 +443,7 @@ export class TicketsService {
           status: tickets.status,
           priority: tickets.priority,
           title: tickets.title,
+          requesterId: tickets.requesterId,
           requesterName: requester.name,
           assigneeName: assignee.name,
           groupName: groups.name,

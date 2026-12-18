@@ -1206,3 +1206,59 @@ tr.config-waiting td { background: var(--warn-soft); }
 .log-level { font-weight: 600; }
 .log-error .log-level, .log-fatal .log-level { color: var(--error); }
 tr.log-warn td { background: var(--warn-soft); }
+
+/* Condition filters on lists */
+.list-tools { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; min-height: 32px; }
+.list-tools-end { display: inline-flex; gap: 8px; margin-left: auto; }
+.filter-btn { display: inline-flex; gap: 8px; align-items: center; }
+.filter-btn[aria-expanded='true'] { background: var(--accent-soft); color: var(--accent-ink); }
+.filter-crumbs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; }
+.filter-crumb { display: inline-flex; gap: 6px; align-items: center; }
+.filter-chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 2px 2px 10px; background: var(--accent-soft); color: var(--accent-ink); border-radius: 999px; }
+.filter-chip button.icon { width: 24px; height: 24px; color: inherit; background: none; }
+.filter-builder { display: grid; gap: 12px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.filter-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.filter-row { display: grid; grid-template-columns: 72px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.6fr) 36px; gap: 8px; align-items: center; }
+.filter-row select, .filter-row input { width: 100%; min-width: 0; }
+.filter-join { font-size: 14px; color: var(--muted); }
+span.filter-join { padding-left: 4px; }
+.filter-choices { display: flex; flex-wrap: wrap; gap: 4px 12px; border: 0; margin: 0; padding: 0; font-size: 14px; }
+.filter-choices label { display: inline-flex; gap: 6px; align-items: center; }
+.filter-choices input[type='checkbox'] { width: auto; }
+.filter-days { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; }
+.filter-row .filter-days input { width: 96px; }
+.filter-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.filter-actions-end { display: inline-flex; gap: 8px; align-items: center; }
+.filter-actions .secondary.small { display: inline-flex; gap: 6px; align-items: center; }
+@media (max-width: 720px) {
+  .filter-row { grid-template-columns: 1fr 1fr; }
+  .filter-row .filter-value { grid-column: 1 / -1; }
+}
+
+/* Task board: lanes of cards */
+.board-control { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; color: var(--text-2); }
+.board { display: grid; gap: 12px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
+.board-lane {
+  display: grid; gap: 8px; align-content: start; min-height: 240px; padding: 12px; border-radius: 12px;
+  background: var(--raised); border: 1px dashed transparent; transition: border-color 120ms var(--ease), opacity 120ms var(--ease);
+}
+.board-lane.drop-ok { border-color: var(--accent); }
+.board-lane.drop-over { border-style: solid; background: var(--accent-soft); }
+.board-lane.drop-no { opacity: 0.55; }
+.board-lane-head { display: flex; align-items: center; justify-content: space-between; margin: 0; font-size: 14px; font-weight: 600; font-family: var(--font-ui); }
+.board-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.board-card {
+  display: grid; gap: 6px; padding: 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line);
+  cursor: grab; font-size: 14px;
+}
+.board-card.fixed { cursor: default; }
+.board-card.dragging { opacity: 0.5; }
+.board-card:focus-within { border-color: var(--line-strong); }
+.board-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.board-card-title { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.board-card-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--muted); }
+.board-move { height: 30px; font-size: 13px; }
+.board-empty { margin: 0; padding: 16px 0; text-align: center; font-size: 13px; color: var(--muted); }
+.board-page .filter-crumbs { margin-bottom: 12px; }
+.board-page .filter-builder { margin-bottom: 12px; }
+@media (prefers-reduced-motion: reduce) { .board-lane { transition: none; } }

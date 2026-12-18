@@ -42,6 +42,8 @@ export const listSubtasksSchema = z.object({
   group: z.union([z.literal('mine'), z.uuid()]).optional(),
   assignee: z.union([z.literal('me'), z.literal('none'), z.uuid()]).optional(),
   q: z.string().trim().max(200).optional(),
+  /** A condition filter, as an encoded query: see conditions.ts. */
+  filter: z.string().max(4000).optional(),
   /** The column to sort by (SUBTASK_SORTS, or an added column's u_ key). */
   sort: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,59}$/).optional(),
   dir: z.enum(['asc', 'desc']).optional(),

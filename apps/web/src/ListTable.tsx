@@ -1,7 +1,9 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Columns3, Copy, ListTree, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Columns3, Copy, ListFilter, ListTree, X } from 'lucide-react'
 import { api, ApiError, type User } from './api'
-import { copyText, groupRows, nextSort, numberOf, sortRows, sysIdOf } from './listSort'
+import { copyText, groupRows, nextSort, numberOf, sortRows, sysIdOf, textOf } from './listSort'
+import { decodeConditions, encodeConditions, filterRows, type Condition, type FilterField } from './conditions'
+import { FilterBuilder, FilterCrumbs } from './FilterBuilder'
 
 /** One column a list can show. The list decides what each shows; a list editor decides which show. */
 export interface Column<T> {
@@ -65,6 +67,10 @@ export function ListTable<T>({
   caption,
   sort: serverSort,
   onSortChange,
+  filter: serverFilter,
+  onFilterChange,
+  filterFields,
+  empty,
 }: {
   /** Names the layout: one per list, e.g. 'incidents'. */
   list: string
@@ -80,6 +86,16 @@ export function ListTable<T>({
    */
   sort?: SortState | null
   onSortChange?: (sort: SortState) => void
+  /**
+   * Paged lists filter on the server too: pass the encoded query the page was loaded with, the
+   * fields the API filters on, and take the next filter from onFilterChange. Without them, the
+   * list filters its rows on screen by its columns.
+   */
+  filter?: string | null
+  onFilterChange?: (filter: string) => void
+  filterFields?: FilterField[]
+  /** Shown in place of the table when there are no rows and no filter. */
+  empty?: ReactNode
 }) {
   const context = useContext(LayoutsContext)
   const chosen = context?.layouts[list]
@@ -114,11 +130,45 @@ export function ListTable<T>({
     return picked.length ? picked : allColumns.filter((c) => c.default !== false)
   }, [allColumns, chosen])
   const editor = me.roles.includes('list_editor')
+
+  // The condition filter. On screen, it's each person's own, kept for this browser tab.
+  const filterStore = `list-filter:${list}`
+  const [localFilter, setLocalFilter] = useState(() => sessionStorage.getItem(filterStore) ?? '')
+  const [building, setBuilding] = useState(false)
+  const fields = useMemo<FilterField[]>(
+    () =>
+      filterFields ??
+      allColumns.map((c) => ({
+        key: c.key,
+        label: c.label,
+        kind: rows.length && typeof c.sortValue?.(rows[0]) === 'number' ? ('number' as const) : ('text' as const),
+      })),
+    [filterFields, allColumns, rows],
+  )
+  const conditions = useMemo(() => decodeConditions(onFilterChange ? serverFilter : localFilter, fields), [onFilterChange, serverFilter, localFilter, fields])
+  const applyFilter = (next: Condition[]) => {
+    setBuilding(false)
+    const encoded = encodeConditions(next)
+    if (onFilterChange) return onFilterChange(encoded)
+    setLocalFilter(encoded)
+    if (encoded) sessionStorage.setItem(filterStore, encoded)
+    else sessionStorage.removeItem(filterStore)
+  }
+  const shownRows = useMemo(() => {
+    if (onFilterChange) return rows
+    return filterRows(rows, conditions, (row, key) => {
+      const column = allColumns.find((c) => c.key === key)
+      if (!column) return null
+      const kind = fields.find((f) => f.key === key)?.kind
+      return kind === 'number' && column.sortValue ? column.sortValue(row) : textOf(column.render(row)).replace(/\s+/g, ' ').trim()
+    })
+  }, [rows, conditions, allColumns, fields, onFilterChange])
+
   const ordered = useMemo(() => {
-    if (onSortChange || !localSort) return rows
+    if (onSortChange || !localSort) return shownRows
     const column = allColumns.find((c) => c.key === localSort.key)
-    return column ? sortRows(rows, column, localSort.dir) : rows
-  }, [rows, allColumns, localSort, onSortChange])
+    return column ? sortRows(shownRows, column, localSort.dir) : shownRows
+  }, [shownRows, allColumns, localSort, onSortChange])
   const groupColumn = groupBy ? allColumns.find((c) => c.key === groupBy) : undefined
   const groups = useMemo(() => (groupColumn ? groupRows(ordered, groupColumn) : null), [ordered, groupColumn])
   const toggleGroup = (value: string) =>
@@ -189,16 +239,32 @@ export function ListTable<T>({
 
   return (
     <div className="list-table">
-      {editor && context && (
-        <ColumnPicker
-          list={list}
-          columns={allColumns}
-          shown={shown.map((c) => c.key)}
-          customised={!!chosen}
-          onSave={(keys) => context.save(list, keys)}
-          onReset={() => context.reset(list)}
-        />
-      )}
+      <div className="list-tools">
+        {conditions.length > 0 && !building ? (
+          <FilterCrumbs fields={fields} conditions={conditions} onChange={applyFilter} onEdit={() => setBuilding(true)} />
+        ) : (
+          <span />
+        )}
+        <span className="list-tools-end">
+          {fields.length > 0 && (
+            <button type="button" className="secondary small filter-btn" aria-expanded={building} onClick={() => setBuilding((b) => !b)}>
+              <ListFilter size={16} strokeWidth={1.5} aria-hidden="true" />
+              Filter
+            </button>
+          )}
+          {editor && context && (
+            <ColumnPicker
+              list={list}
+              columns={allColumns}
+              shown={shown.map((c) => c.key)}
+              customised={!!chosen}
+              onSave={(keys) => context.save(list, keys)}
+              onReset={() => context.reset(list)}
+            />
+          )}
+        </span>
+      </div>
+      {building && <FilterBuilder fields={fields} conditions={conditions} onApply={applyFilter} onCancel={() => setBuilding(false)} />}
       {groups && (
         <p className="group-bar">
           <ListTree size={16} strokeWidth={1.5} aria-hidden="true" />
@@ -211,6 +277,9 @@ export function ListTable<T>({
           </button>
         </p>
       )}
+      {ordered.length === 0 ? (
+        <p className="empty">{conditions.length ? 'No records match this filter' : (empty ?? 'Nothing here yet')}</p>
+      ) : (
       <div className="table-scroll">
         <table className="tickets">
           {caption && <caption className="sr-only">{caption}</caption>}
@@ -267,6 +336,7 @@ export function ListTable<T>({
           </tbody>
         </table>
       </div>
+      )}
       {menu && (
         <div className="row-menu dash-menu" role="menu" style={{ top: menu.y, left: menu.x }} aria-label={menu.column ? `Column ${menu.column.label}` : 'Row'}>
           {menu.sysId && (

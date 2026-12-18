@@ -17,6 +17,7 @@ import {
   Inbox,
   ListChecks,
   ListTree,
+  SquareKanban,
   Table2,
   PlusCircle,
   ShoppingBag,
@@ -70,6 +71,7 @@ export function modulesFor(user: User): ModuleGroup[] {
       incidents && { path: '/incidents', label: 'Incidents', icon: AlertTriangle },
       requests && { path: '/requests', label: 'Service requests', icon: ShoppingBag },
       can(user, 'subtasks', 'read') && { path: '/subtasks', label: 'Subtasks', icon: ListTree },
+      { path: '/board', label: 'Task board', icon: SquareKanban },
       { path: '/portal', label: 'Self-service portal', icon: LayoutGrid },
     ])
     add('My work', [

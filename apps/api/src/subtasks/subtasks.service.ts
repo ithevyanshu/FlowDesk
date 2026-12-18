@@ -4,7 +4,8 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../database/db.js';
-import { auditLog, groups, subtasks, tickets, users } from '../database/schema.js';
+import { auditLog, groups, PRIORITIES, SUBTASK_STATUSES, subtasks, tickets, users } from '../database/schema.js';
+import { customFilterFields, filterSql, type FilterFields } from '../conditions/conditions.js';
 import { nextNumber } from '../tenancy/numbers.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { AccessService } from '../access/access.service.js';
@@ -40,6 +41,21 @@ const SUBTASK_SORTS = {
   closed: subtasks.closedAt,
   sys_id: subtasks.id,
 } as const;
+/** Fields a subtask list's condition filter offers, by the keys the web app's columns use. */
+export const SUBTASK_FILTERS: FilterFields = {
+  number: { kind: 'text', expr: subtasks.number },
+  title: { kind: 'text', expr: subtasks.title },
+  description: { kind: 'text', expr: subtasks.description },
+  status: { kind: 'choice', expr: subtasks.status, choices: SUBTASK_STATUSES },
+  priority: { kind: 'choice', expr: subtasks.priority, choices: PRIORITIES },
+  parent: { kind: 'text', expr: tickets.number },
+  parentTitle: { kind: 'text', expr: tickets.title },
+  group: { kind: 'text', expr: sql`(select ${groups.name} from ${groups} where ${groups.id} = ${subtasks.assignedGroupId})` },
+  assignee: { kind: 'text', expr: sql`(select ${users.name} from ${users} where ${users.id} = ${subtasks.assigneeId})` },
+  opened: { kind: 'date', expr: subtasks.createdAt },
+  updated: { kind: 'date', expr: subtasks.updatedAt },
+  closed: { kind: 'date', expr: subtasks.closedAt },
+};
 const likeContains = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 /**
@@ -99,7 +115,13 @@ export class SubtasksService {
 
   async findAll(user: User, query: ListSubtasksQuery) {
     const where = await this.listWhere(user, query);
-    return this.page(where, query);
+    const result = await this.page(where, query);
+    // The status changes allowed on each subtask, for the task board's lanes. Changing one also
+    // needs write access to its parent: the change itself checks that.
+    return {
+      ...result,
+      items: result.items.map(({ parentStatus, ...item }) => ({ ...item, moves: subtaskTransitions(item.status, EDITABLE.includes(parentStatus)) })),
+    };
   }
 
   /** The subtasks a list shows, as a filter on `subtasks` joined to `tickets`. Exports use it too. */
@@ -120,6 +142,8 @@ export class SubtasksService {
       filters.push(mine.length ? inArray(subtasks.assignedGroupId, mine) : sql`false`);
     } else if (query.group) filters.push(eq(subtasks.assignedGroupId, query.group));
     if (query.q) filters.push(or(ilike(subtasks.number, likeContains(query.q)), ilike(subtasks.title, likeContains(query.q)), ilike(tickets.number, likeContains(query.q)))!);
+    const condition = filterSql(query.filter, { ...SUBTASK_FILTERS, ...customFilterFields(this.fields.fields('subtasks'), subtasks.custom) });
+    if (condition) filters.push(condition);
     return and(...filters)!;
   }
 
@@ -138,6 +162,7 @@ export class SubtasksService {
           updatedAt: subtasks.updatedAt,
           closedAt: subtasks.closedAt,
           parent: { id: tickets.id, number: tickets.number, title: tickets.title, type: tickets.type },
+          parentStatus: tickets.status,
           groupName: groups.name,
           assigneeName: assignee.name,
         })

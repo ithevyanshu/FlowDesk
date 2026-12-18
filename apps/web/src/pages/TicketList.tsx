@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, can, formatDate, isStaff, SLA_LABEL, STATUS_LABEL, TYPE_LABEL, type Page, type TicketListItem, type TicketType, type User } from '../api'
+import { ticketFilterFields } from '../filterFields'
 import { ListTable, type Column } from '../ListTable'
 import { useOpenSysId } from '../search'
 import { RecordHeader, type RelatedLink } from '../Record'
@@ -172,9 +173,20 @@ export default function TicketList({ user, type }: { user: User; type?: TicketTy
       </div>
 
       {error && <p className="error">{error}</p>}
-      {data && data.items.length === 0 && <p className="empty">No tickets in this view</p>}
-      {data && data.items.length > 0 && (
-        <ListTable list={type === 'incident' ? 'incidents' : type === 'service_request' ? 'requests' : 'tickets'} columns={ticketColumns(user, type ? added : undefined)} rows={data.items} rowKey={(t) => t.id} me={user} sort={sort} onSortChange={(next) => update({ sort: next.key, dir: next.dir })} />
+      {data && (
+        <ListTable
+          list={type === 'incident' ? 'incidents' : type === 'service_request' ? 'requests' : 'tickets'}
+          columns={ticketColumns(user, type ? added : undefined)}
+          rows={data.items}
+          rowKey={(t) => t.id}
+          me={user}
+          sort={sort}
+          onSortChange={(next) => update({ sort: next.key, dir: next.dir })}
+          filter={params.get('filter')}
+          onFilterChange={(filter) => update({ filter })}
+          filterFields={ticketFilterFields(user, type, type ? added : undefined)}
+          empty="No tickets in this view"
+        />
       )}
 
       {data && pages > 1 && (

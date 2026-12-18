@@ -28,6 +28,7 @@ import FieldForm from './pages/FieldForm'
 import NewSubtask from './pages/NewSubtask'
 import SubtaskDetail from './pages/SubtaskDetail'
 import SubtasksList from './pages/SubtasksList'
+import TaskBoard from './pages/TaskBoard'
 import TableFields from './pages/TableFields'
 import TablesList from './pages/TablesList'
 import CategoriesList from './pages/CategoriesList'
@@ -164,6 +165,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       <Route path="/tickets/:ref" element={<TicketDetail user={user} />} />
       <Route path="/search" element={<SearchResults />} />
       {can(user, 'subtasks', 'read') && <Route path="/subtasks" element={<SubtasksList me={user} />} />}
+      {staff && <Route path="/board" element={<TaskBoard user={user} />} />}
       {can(user, 'subtasks', 'create') && <Route path="/subtasks/new" element={<NewSubtask />} />}
       {can(user, 'subtasks', 'read') && <Route path="/subtasks/:ref" element={<SubtaskDetail />} />}
 

@@ -153,6 +153,8 @@ export interface TicketListItem {
   sla: { dueAt: string; state: SlaState } | null
   /** Values of the columns admins added, by key. */
   custom?: Record<string, unknown>
+  /** The status changes this person may make now; a note is asked for where `requires` says. */
+  moves?: { to: TicketStatus; requires?: 'reason' | 'resolution' | 'comment' }[]
 }
 
 export type SlaState = 'on_track' | 'at_risk' | 'breached' | 'paused' | 'met'
@@ -321,6 +323,8 @@ export interface SubtaskListItem {
   groupName: string
   assigneeName: string | null
   custom: Record<string, unknown>
+  /** The status changes allowed now; a note is asked for where `requires` says. */
+  moves?: { to: SubtaskStatus; requires?: 'reason' | 'note' }[]
 }
 
 export interface Subtask {

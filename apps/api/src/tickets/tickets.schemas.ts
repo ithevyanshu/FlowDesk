@@ -45,6 +45,8 @@ export const listTicketsSchema = z.object({
   to: z.coerce.date().optional(),
   /** Open tickets with a running clock past its warning (at_risk) or its target (breached). */
   sla: z.enum(SLA_FLAGS).optional(),
+  /** A condition filter, as an encoded query (priority=P1^ORpriority=P2^status=new): see conditions.ts. */
+  filter: z.string().max(4000).optional(),
   /** The column to sort by (TICKET_SORTS, or an added column's u_ key); newest first without one. */
   sort: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,59}$/).optional(),
   dir: z.enum(['asc', 'desc']).optional(),
