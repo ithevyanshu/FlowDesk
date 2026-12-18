@@ -1188,6 +1188,14 @@ tr.config-waiting td { background: var(--warn-soft); }
 .clone-report p { margin: 0 0 6px; }
 @media (max-width: 720px) { .clone-admin { grid-template-columns: minmax(0, 1fr); } }
 
+/* Menu groups fold open and closed. */
+.nav-group-toggle { display: flex; align-items: center; justify-content: flex-start; gap: 6px; width: 100%; padding: 4px 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
+.nav-group-toggle:hover { background: var(--hover, rgba(127, 127, 127, 0.08)); }
+.nav-group-toggle:focus-visible { outline: 2px solid var(--focus, currentColor); outline-offset: 1px; }
+.nav-group-toggle .nav-chevron { transition: transform 120ms ease; flex: none; }
+.nav-group-toggle[aria-expanded='false'] .nav-chevron { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) { .nav-group-toggle .nav-chevron { transition: none; } }
+
 /* System logs */
 .log-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 0 0 16px; }
 .log-filters label { display: grid; gap: 4px; }

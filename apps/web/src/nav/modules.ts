@@ -6,6 +6,8 @@ import {
   Building2,
   Bot,
   MessagesSquare,
+  ScrollText,
+  Logs,
   Workflow,
   Palette,
   CheckSquare,
@@ -23,8 +25,6 @@ import {
   ShieldCheck,
   Timer,
   Hourglass,
-  ScrollText,
-  Logs,
   CopyPlus,
   PackageCheck,
   Tags,
@@ -50,59 +50,70 @@ export function modulesFor(user: User): ModuleGroup[] {
   const groups: ModuleGroup[] = []
   const incidents = can(user, 'incidents', 'read')
   const requests = can(user, 'requests', 'read')
-  groups.push({
-    name: staff ? 'Service desk' : 'Self-service',
-    items: staff
-      ? [
-          { path: '/', label: 'Dashboard', icon: Home },
-          ...(incidents ? [{ path: '/incidents', label: 'Incidents', icon: AlertTriangle }] : []),
-          ...(requests ? [{ path: '/requests', label: 'Service requests', icon: ShoppingBag }] : []),
-          { path: '/tickets?assignee=me', label: 'Assigned to me', icon: UserCheck },
-          { path: '/tickets?group=mine', label: "My groups' queue", icon: UsersRound },
-          { path: '/tickets?group=mine&assignee=none', label: 'Unassigned in my groups', icon: FolderKanban },
-          { path: '/tickets?status=', label: 'All tickets', icon: ListChecks },
-          ...(can(user, 'subtasks', 'read') ? [{ path: '/subtasks', label: 'Subtasks', icon: ListTree }] : []),
-          ...(can(user, 'incidents', 'create') ? [{ path: '/incidents/new', label: 'New incident', icon: PlusCircle }] : []),
-          ...(can(user, 'requests', 'create') ? [{ path: '/requests/new', label: 'New request', icon: FilePlus }] : []),
-          { path: '/portal', label: 'Self-service portal', icon: LayoutGrid },
-        ]
-      : [
-          { path: '/', label: 'Home', icon: Home },
-          { path: '/tickets?requester=me', label: 'My tickets', icon: Inbox },
-          ...(can(user, 'incidents', 'create') ? [{ path: '/incidents/new', label: 'Report an incident', icon: PlusCircle }] : []),
-          ...(can(user, 'requests', 'create') ? [{ path: '/requests/new', label: 'Request something', icon: FilePlus }] : []),
-        ],
-  })
-  if (user.roles.includes('approver')) groups.push({ name: 'Approvals', items: [{ path: '/approvals', label: 'Waiting for my approval', icon: CheckSquare }] })
-  if (can(user, 'knowledge', 'read'))
-    groups.push({
-      name: 'Knowledge',
-      items: [
-        { path: '/kb', label: 'Knowledge base', icon: BookOpen },
-        ...(can(user, 'knowledge', 'create') ? [{ path: '/kb/new', label: 'New article', icon: FilePlus }] : []),
-      ],
-    })
-  const admin: Module[] = [
-    ...(can(user, 'users', 'read') ? [{ path: '/users', label: 'Users', icon: Users }] : []),
-    ...(can(user, 'groups', 'read') ? [{ path: '/groups', label: 'Groups', icon: UsersRound }] : []),
-    ...(staff || can(user, 'categories', 'write') ? [{ path: '/categories', label: 'Categories and routing', icon: Tags }] : []),
-    ...(can(user, 'catalog', 'write') ? [{ path: '/catalog', label: 'Service catalog', icon: ShoppingBag }] : []),
-    ...(can(user, 'slas', 'read') ? [{ path: '/slas', label: 'SLA definitions', icon: Timer }] : []),
-    ...(can(user, 'slas', 'read') ? [{ path: '/ticket-slas', label: 'Ticket SLAs', icon: Hourglass }] : []),
-    ...(user.roles.includes('admin') ? [{ path: '/organisation', label: 'Workspace', icon: Building2 }] : []),
-    ...(user.roles.includes('admin') ? [{ path: '/branding', label: 'Branding', icon: Palette }] : []),
-    ...(user.roles.includes('admin') ? [{ path: '/agents', label: 'AI agents', icon: Bot }] : []),
-    ...(user.roles.includes('admin') ? [{ path: '/agentdesk', label: 'AgentDesk', icon: MessagesSquare }] : []),
-    ...(user.roles.includes('admin') ? [{ path: '/topics', label: 'Topics', icon: Workflow }] : []),
-    ...(user.roles.includes('admin') ? [{ path: '/agent-sessions', label: 'Agent sessions', icon: ScrollText }] : []),
-    ...(user.roles.includes('admin') ? [{ path: '/acl', label: 'Access control', icon: ShieldCheck }] : []),
-    ...(user.roles.includes('admin') ? [{ path: '/tables', label: 'Tables and fields', icon: Table2 }] : []),
-    ...(user.roles.includes('admin') ? [{ path: '/system-logs', label: 'System logs', icon: Logs }] : []),
-    ...(user.roles.includes('admin') ? [{ path: '/config-sets', label: 'Config sets', icon: PackageCheck }] : []),
-    ...(user.roles.includes('admin') ? [{ path: '/cloning', label: 'Cloning', icon: CopyPlus }] : []),
-    ...(canImport(user) ? [{ path: '/import', label: 'Import data', icon: Upload }] : []),
-  ]
-  if (admin.length) groups.push({ name: 'Administration', items: admin })
+  const admin = user.roles.includes('admin')
+  const add = (name: string, items: (Module | false)[]) => {
+    const shown = items.filter((m): m is Module => !!m)
+    if (shown.length) groups.push({ name, items: shown })
+  }
+  if (!staff) {
+    add('Self-service', [
+      { path: '/', label: 'Home', icon: Home },
+      { path: '/tickets?requester=me', label: 'My tickets', icon: Inbox },
+      can(user, 'incidents', 'create') && { path: '/incidents/new', label: 'Report an incident', icon: PlusCircle },
+      can(user, 'requests', 'create') && { path: '/requests/new', label: 'Request something', icon: FilePlus },
+    ])
+    if (user.roles.includes('approver')) add('Approvals', [{ path: '/approvals', label: 'Waiting for my approval', icon: CheckSquare }])
+    if (can(user, 'knowledge', 'read')) add('Knowledge', [{ path: '/kb', label: 'Knowledge base', icon: BookOpen }])
+  } else {
+    add('Service desk', [
+      { path: '/', label: 'Dashboard', icon: Home },
+      incidents && { path: '/incidents', label: 'Incidents', icon: AlertTriangle },
+      requests && { path: '/requests', label: 'Service requests', icon: ShoppingBag },
+      can(user, 'subtasks', 'read') && { path: '/subtasks', label: 'Subtasks', icon: ListTree },
+      { path: '/portal', label: 'Self-service portal', icon: LayoutGrid },
+    ])
+    add('My work', [
+      { path: '/tickets?assignee=me', label: 'Assigned to me', icon: UserCheck },
+      { path: '/tickets?group=mine', label: "My groups' queue", icon: UsersRound },
+      { path: '/tickets?group=mine&assignee=none', label: 'Unassigned in my groups', icon: FolderKanban },
+      { path: '/tickets?status=', label: 'All tickets', icon: ListChecks },
+      user.roles.includes('approver') && { path: '/approvals', label: 'Waiting for my approval', icon: CheckSquare },
+    ])
+    add('Create', [
+      can(user, 'incidents', 'create') && { path: '/incidents/new', label: 'New incident', icon: PlusCircle },
+      can(user, 'requests', 'create') && { path: '/requests/new', label: 'New request', icon: FilePlus },
+      can(user, 'knowledge', 'create') && { path: '/kb/new', label: 'New article', icon: FilePlus },
+    ])
+    add('Knowledge', [can(user, 'knowledge', 'read') && { path: '/kb', label: 'Knowledge base', icon: BookOpen }])
+  }
+  add('People', [
+    can(user, 'users', 'read') && { path: '/users', label: 'Users', icon: Users },
+    can(user, 'groups', 'read') && { path: '/groups', label: 'Groups', icon: UsersRound },
+  ])
+  add('Service setup', [
+    (staff || can(user, 'categories', 'write')) && { path: '/categories', label: 'Categories and routing', icon: Tags },
+    can(user, 'catalog', 'write') && { path: '/catalog', label: 'Service catalog', icon: ShoppingBag },
+    can(user, 'slas', 'read') && { path: '/slas', label: 'SLA definitions', icon: Timer },
+    can(user, 'slas', 'read') && { path: '/ticket-slas', label: 'Ticket SLAs', icon: Hourglass },
+  ])
+  add('AI', [
+    admin && { path: '/agents', label: 'AI agents', icon: Bot },
+    admin && { path: '/agentdesk', label: 'AgentDesk', icon: MessagesSquare },
+    admin && { path: '/topics', label: 'Topics', icon: Workflow },
+    admin && { path: '/agent-sessions', label: 'Agent sessions', icon: ScrollText },
+  ])
+  add('Platform', [
+    admin && { path: '/organisation', label: 'Workspace', icon: Building2 },
+    admin && { path: '/branding', label: 'Branding', icon: Palette },
+    admin && { path: '/acl', label: 'Access control', icon: ShieldCheck },
+    admin && { path: '/tables', label: 'Tables and fields', icon: Table2 },
+    admin && { path: '/system-logs', label: 'System logs', icon: Logs },
+  ])
+  add('Move data', [
+    canImport(user) && { path: '/import', label: 'Import data', icon: Upload },
+    admin && { path: '/config-sets', label: 'Config sets', icon: PackageCheck },
+    admin && { path: '/cloning', label: 'Cloning', icon: CopyPlus },
+  ])
   return groups
 }
 

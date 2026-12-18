@@ -90,6 +90,20 @@ export function NavPanel({ user, mode, onNavigate }: { user: User; mode: 'dropdo
   const nav = useNav()
   const location = useLocation()
   const [filter, setFilter] = useState('')
+  // Which menu groups are folded away, remembered on this browser.
+  const [closed, setClosed] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('flowdesk.nav.closed') ?? '[]') as string[]
+    } catch {
+      return []
+    }
+  })
+  const toggleGroup = (name: string) =>
+    setClosed((c) => {
+      const next = c.includes(name) ? c.filter((n) => n !== name) : [...c, name]
+      localStorage.setItem('flowdesk.nav.closed', JSON.stringify(next))
+      return next
+    })
   const here = location.pathname + location.search
   const q = filter.trim().toLowerCase()
   const match = (e: Entry) => !q || e.label.toLowerCase().includes(q) || (e.meta ?? '').toLowerCase().includes(q)
@@ -158,8 +172,18 @@ export function NavPanel({ user, mode, onNavigate }: { user: User; mode: 'dropdo
           (modules.length ? (
             modules.map((g) => (
               <section key={g.name} className="nav-group">
-                <h3>{g.name}</h3>
-                <ul>{g.items.map((m) => row(m, m.icon))}</ul>
+                <h3>
+                  <button
+                    type="button"
+                    className="nav-group-toggle"
+                    aria-expanded={!!q || !closed.includes(g.name)}
+                    onClick={() => toggleGroup(g.name)}
+                  >
+                    <ChevronDown {...ICON} className="nav-chevron" aria-hidden="true" />
+                    {g.name}
+                  </button>
+                </h3>
+                {(q || !closed.includes(g.name)) && <ul>{g.items.map((m) => row(m, m.icon))}</ul>}
               </section>
             ))
           ) : (
