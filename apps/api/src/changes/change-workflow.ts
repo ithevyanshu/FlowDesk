@@ -13,7 +13,6 @@ export const CLOSED_CHANGE: readonly ChangeStatus[] = ['closed', 'cancelled'];
 /** Until it goes to its board, a change's plan and window can be edited; after, they're what was approved. */
 export const PLANNING: readonly ChangeStatus[] = ['new', 'assess'];
 /** In these statuses a change's window is taken: others are warned about it. */
-export const ON_CALENDAR: readonly ChangeStatus[] = ['new', 'assess', 'authorize', 'scheduled', 'implement', 'review', 'closed'];
 export const OCCUPIES: readonly ChangeStatus[] = ['assess', 'authorize', 'scheduled', 'implement'];
 
 /**

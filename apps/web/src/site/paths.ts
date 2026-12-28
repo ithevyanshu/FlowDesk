@@ -1,6 +1,5 @@
-/** Public pages anyone can open, signed in or not. The homepage and sign-in/up are for signed-out visitors. */
-export const PUBLIC_DOCS = ['/self-hosting', '/help', '/terms', '/privacy'] as const
-export const SIGNED_OUT = ['/', '/sign-in', '/sign-up', ...PUBLIC_DOCS] as const
+/** Public pages anyone can open, signed in or not. */
+const PUBLIC_DOCS = ['/self-hosting', '/help', '/terms', '/privacy'] as const
 
 export const isPublicDoc = (path: string) => (PUBLIC_DOCS as readonly string[]).includes(path)
 

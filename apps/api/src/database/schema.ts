@@ -77,7 +77,6 @@ export const priorityEnum = pgEnum('priority', PRIORITIES);
 
 /** `skipped`: a later step that never ran because an earlier approver rejected. */
 export const APPROVAL_STATES = ['pending', 'approved', 'rejected', 'skipped'] as const;
-export type ApprovalState = (typeof APPROVAL_STATES)[number];
 export const approvalStateEnum = pgEnum('approval_state', APPROVAL_STATES);
 export const slaKindEnum = pgEnum('sla_kind', ['response', 'resolution']);
 export const KB_STATUSES = ['draft', 'published', 'archived'] as const;
@@ -97,13 +96,10 @@ export const CHANGE_STATUSES = ['new', 'assess', 'authorize', 'scheduled', 'impl
 export type ChangeStatus = (typeof CHANGE_STATUSES)[number];
 export const changeStatusEnum = pgEnum('change_status', CHANGE_STATUSES);
 export const CHANGE_LEVELS = ['low', 'medium', 'high'] as const;
-export type ChangeLevel = (typeof CHANGE_LEVELS)[number];
 export const changeLevelEnum = pgEnum('change_level', CHANGE_LEVELS);
 export const CHANGE_OUTCOMES = ['successful', 'with_issues', 'backed_out'] as const;
-export type ChangeOutcome = (typeof CHANGE_OUTCOMES)[number];
 export const changeOutcomeEnum = pgEnum('change_outcome', CHANGE_OUTCOMES);
 export const ASSET_STATUSES = ['in_use', 'in_stock', 'retired'] as const;
-export type AssetStatus = (typeof ASSET_STATUSES)[number];
 export const assetStatusEnum = pgEnum('asset_status', ASSET_STATUSES);
 /** How one asset relates to another, read from the first: "web-1 runs on rack-3". */
 export const ASSET_RELATIONS = ['depends_on', 'runs_on', 'connects_to'] as const;

@@ -87,15 +87,6 @@ button.icon { width: 36px; padding: 0; color: var(--text-2); }
 }
 .topbar .brand { color: inherit; justify-self: center; display: inline-flex; }
 .topbar .brand:hover { text-decoration: none; }
-.topnav { display: flex; gap: 4px; align-self: stretch; min-width: 0; }
-.topnav a {
-  position: relative; display: inline-flex; align-items: center; padding: 0 12px;
-  color: var(--text-2); font-size: 14px; white-space: nowrap; transition: color 120ms var(--ease);
-}
-.topnav a:hover { text-decoration: none; color: var(--text); }
-.topnav a.active { color: var(--text); font-weight: 500; }
-/* the active link sits on the flow line: a short accent rule on the header's bottom edge */
-.topnav a.active::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); }
 .account { justify-self: end; display: flex; align-items: center; gap: 8px; position: relative; }
 .menu-btn { display: none; }
 .account-btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 4px; background: transparent; color: var(--text-2); border-radius: 20px; font-weight: 500; }
@@ -164,7 +155,6 @@ label.check input { height: auto; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .row3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
 .roles { border: 1px solid var(--line); border-radius: 8px; display: flex; flex-wrap: wrap; gap: 16px; padding: 8px 12px; }
-.roles-inline { display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; }
 
 /* detail */
 .back { display: inline-block; margin-bottom: 16px; font-size: 14px; }
@@ -185,9 +175,6 @@ aside .facts + .facts { margin-top: 16px; padding-top: 16px; border-top: 1px sol
 .callout { background: var(--warn-soft); padding: 8px 12px; border-radius: 8px; margin: 0 0 16px; }
 .callout.ok { background: var(--ok-soft); }
 .edit { display: grid; gap: 12px; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
-.timeline { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; font-size: 14px; }
-.timeline li { display: grid; grid-template-columns: 148px 1fr; gap: 12px; }
-.timeline .when { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* the moment: the ticket's journey along the flow */
 .journey { list-style: none; display: flex; padding: 0; margin: 0 0 24px; font-size: 13px; color: var(--muted); }
@@ -229,15 +216,6 @@ aside .facts + .facts { margin-top: 16px; padding-top: 16px; border-top: 1px sol
   .account { grid-row: 1; grid-column: 3; }
   .account-name { display: none; }
   .account-btn { padding: 0 4px; }
-  /* the hamburger panel drops from under the bar */
-  .topnav {
-    display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; gap: 2px;
-    padding: 8px; background: var(--surface); border-bottom: 1px solid var(--line); box-shadow: 0 8px 16px var(--menu-shadow);
-  }
-  .topnav.open { display: flex; }
-  .topnav a { height: 40px; padding: 0 12px; border-radius: 8px; }
-  .topnav a.active { background: var(--accent-soft); color: var(--accent-ink); }
-  .topnav a.active::after { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
@@ -245,10 +223,7 @@ aside .facts + .facts { margin-top: 16px; padding-top: 16px; border-top: 1px sol
 
 /* routing admin */
 .routing h2 { margin-top: 32px; }
-.routing .lede { color: var(--text-2); max-width: 70ch; margin: -8px 0 16px; }
 .routing tr.inactive td:first-child { color: var(--muted); }
-.inline-add { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-.inline-add input { min-width: 240px; }
 .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
 .group { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 12px; align-content: start; }
 .group header { display: grid; gap: 8px; }
@@ -288,9 +263,7 @@ table.admin { margin-top: 24px; }
 .form-title { margin: 0; }
 fieldset.roles { margin: 0; }
 fieldset.roles legend { padding: 0 4px; font-size: 13px; color: var(--text-2); }
-.status-cell { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
 .state.active::before { background: var(--text-2); border-color: var(--text-2); }
-.empty-members { margin: 0; font-size: 14px; }
 .group { grid-template-rows: auto 1fr auto; }
 
 /* approvals */
@@ -1014,7 +987,6 @@ label.button:has(input:focus-visible) { outline: 2px solid var(--accent); outlin
 
 /* AgentDesk in the portal: its title, and links and choices under its messages */
 .chat-title { display: inline-flex; align-items: center; gap: 8px; }
-.va-turn { display: grid; gap: 6px; }
 .va-links { list-style: none; margin: 0; padding: 0 0 0 4px; display: grid; gap: 4px; font-size: 14px; }
 .va-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .va-choices button { height: 32px; padding: 0 12px; border-radius: 16px; font-size: 14px; }

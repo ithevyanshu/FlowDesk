@@ -161,10 +161,6 @@ async function idByName(
   return row?.id ?? null;
 }
 
-export async function refExists(tx: Tx, ref: Ref) {
-  return (await idByName(tx, ref.kind, ref.name)) !== null;
-}
-
 async function need(
   tx: Tx,
   kind: Ref['kind'],

@@ -116,8 +116,6 @@ export const TABLES: Record<CustomTable, { label: string; states: readonly strin
   slas: { label: 'SLA definitions', states: [], fields: [core('name', 'Name'), field('description', 'Description', 'description')] },
 };
 
-export const isCustomTable = (t: string): t is CustomTable => (CUSTOM_TABLES as readonly string[]).includes(t);
-
 /** A field's settings, as stored (table_fields) or as the defaults of a built-in field without a row. */
 export interface FieldSettings {
   key: string;
