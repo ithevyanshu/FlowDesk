@@ -123,6 +123,15 @@ function Fill({ children }: { children: string }) {
 
 // ------------------------------------------------------------------ home
 
+/** Who comes to FlowDesk, and the part of it that's theirs. */
+const PORTALS: [string, string][] = [
+  ['Service desk', 'Agents and managers work the queues.'],
+  ['Self-service', 'Everyone reports problems, asks for things and follows their tickets.'],
+  ['CRM', 'Sales works deals, follow-ups and companies.'],
+  ['HR', 'Everyone asks for leave and finds their payslips; managers and HR answer.'],
+  ['Customers', 'They see their own account and tickets, and only what you share.'],
+]
+
 const MODULES: { group: string; items: [string, string][] }[] = [
   {
     group: 'Run the desk',
@@ -150,13 +159,24 @@ const MODULES: { group: string; items: [string, string][] }[] = [
     items: [
       ['Companies and contacts', 'Who a ticket is for, with the assets, time and SLA targets that go with them. Off until you turn it on.'],
       ['Deals and follow-ups', 'A pipeline board, reminders and sales figures, for people who only sell.'],
-      ['CRM workspace', 'Deals, follow-ups, companies and contacts in one place, apart from the service desk.'],
       ['Customer portal', 'Customers follow their tickets, see planned meetings and ask for what they need. They see only what you choose to show.'],
+    ],
+  },
+  {
+    group: 'Look after your people',
+    items: [
+      ['Employee records', 'Who works here and who they report to. Private details open only to the person and HR, not to admins. Off until you turn it on.'],
+      ['Leave and attendance', 'Ask for leave and see what’s left. Managers can answer from the email.'],
+      ['Joining and leaving', 'Checklists for HR, managers and IT, and what a leaver still has to hand back.'],
+      ['Payroll and payslips', 'Pay worked out from the rates you enter, and a payslip for everyone. It pays nobody and files nothing.'],
+      ['Goals and reviews', 'Goals for each person, and review rounds that both sides write.'],
+      ['Hiring', 'Openings, candidates, interviews and offers, up to the employee record.'],
     ],
   },
   {
     group: 'Make it yours, and move it',
     items: [
+      ['Menu sections', 'Your own links in the menu, to FlowDesk pages or websites, for the roles that need them.'],
       ['Access control', 'Rules per table, field and role, down to “only my groups’ tickets”.'],
       ['Tables and fields', 'Add columns, and make fields required or hidden by state.'],
       ['Import and export', 'Lists download as CSV, XML or JSON; CSV and XML come in with a preview first.'],
@@ -171,8 +191,8 @@ function Home() {
       <section className="site-hero">
         <div className="site-wrap">
           <div className="site-hero-copy">
-            <h1>Your service desk, on your own server.</h1>
-            <p className="site-lede">Incidents, requests, approvals and SLAs, for a company or one person.</p>
+            <h1>Service desk, customers and HR, on your own server.</h1>
+            <p className="site-lede">Start with tickets and SLAs. Turn on deals, leave and payslips when you need them.</p>
             <div className="site-actions">
               <Link to="/sign-up" className="button big">
                 Create a workspace
@@ -193,7 +213,7 @@ function Home() {
             <ol className="site-steps">
               <li>Someone reports it in the portal, or by email to the desk.</li>
               <li>Its category routes it to a group’s queue.</li>
-              <li>An agent takes it; the SLA clock counts working hours only.</li>
+              <li>An agent takes it. The SLA clock pauses while it’s on hold.</li>
               <li>Resolved, it closes itself after three days without a reply.</li>
             </ol>
           </div>
@@ -201,7 +221,24 @@ function Home() {
         </div>
       </section>
 
-      <section className="site-section site-band" aria-labelledby="modules">
+      <section className="site-section site-band" aria-labelledby="portals">
+        <div className="site-wrap site-split">
+          <div>
+            <h2 id="portals">Everyone gets their own way in.</h2>
+            <dl className="site-modules">
+              {PORTALS.map(([name, what]) => (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd>{what}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <Screen name="hr-portal" alt="The HR portal’s home for an employee: leave left, time off, payslips, and links to their details and the directory." />
+        </div>
+      </section>
+
+      <section className="site-section" aria-labelledby="modules">
         <div className="site-wrap">
           <h2 id="modules">What’s in it</h2>
           {MODULES.map(({ group, items }) => (
@@ -220,7 +257,7 @@ function Home() {
         </div>
       </section>
 
-      <section className="site-section" aria-labelledby="who">
+      <section className="site-section site-band" aria-labelledby="who">
         <div className="site-wrap">
           <h2 id="who">For a company, or for one person.</h2>
           <div className="site-kinds">
@@ -237,7 +274,7 @@ function Home() {
         </div>
       </section>
 
-      <section className="site-section site-band" aria-labelledby="free">
+      <section className="site-section" aria-labelledby="free">
         <div className="site-wrap site-split">
           <div>
             <h2 id="free">Free, and yours to run.</h2>
@@ -275,7 +312,7 @@ function SelfHosting() {
       <ol>
         <li>Get the FlowDesk code onto the machine.</li>
         <li>
-          Copy <code>.env.pilot.example</code> to <code>.env.pilot</code>, and set the database password, the first admin’s email and password, and <code>APP_URL</code> to the address people will open.
+          Copy <code>.env.pilot.example</code> to <code>.env.pilot</code>, and set the database password, the first admin’s email and password, and <code>APP_URL</code> to the address people will open. HR records and AI agents need <code>SECRETS_KEY</code> too; the file says how to make one.
         </li>
         <li>
           Start it:
@@ -311,7 +348,7 @@ const FAQ: [string, ReactNode][] = [
   ['How do I add my team?', 'Admins add people one by one under Users, or import a spreadsheet of names, emails and roles.'],
   [
     'What do the roles do?',
-    'Requesters raise and follow tickets. Agents work them. Managers also see their groups’ load. Approvers decide requests. Sales people see customers and deals, not tickets. Admins set everything up.',
+    'Requesters raise and follow tickets. Agents work them. Managers also see their groups’ load. Approvers decide requests. Sales people see customers and deals, not tickets. HR keeps employee records, which admins can’t open. Admins set everything up.',
   ],
   ['When does an SLA count?', 'P1 and P2 count around the clock. P3 and P4 count working hours only, and every clock pauses while a ticket is on hold.'],
   ['Why can’t I resolve a ticket?', 'It still has open subtasks, or a field your admin made required when resolving is empty. The page says which.'],

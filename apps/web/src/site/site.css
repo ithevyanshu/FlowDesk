@@ -73,6 +73,10 @@
 .site-kinds > div { border-top: 2px solid var(--text); padding-top: 20px; }
 .site-kinds p { margin: 0; }
 
+/* the list of portals, beside its screenshot */
+.site-split .site-modules { grid-template-columns: minmax(0, 1fr); }
+.site-split .site-modules div { grid-template-columns: minmax(0, 7em) minmax(0, 1fr); }
+
 /* footer */
 .site-footer { border-top: 1px solid var(--line); background: var(--surface); padding-block: 40px; }
 .site-footer-row { display: grid; grid-template-columns: auto 1fr; gap: 16px var(--site-gap); align-items: center; }
