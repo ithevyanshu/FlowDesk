@@ -1,6 +1,6 @@
 # HRMS for FlowDesk: plan of action
 
-Status: **phases 1 to 5 built**, 29 December 2026. How it works is in [guide.md](../guide.md#employee-records-hr).
+Status: **phases 1 to 6 built**, 29 December 2026. How it works is in [guide.md](../guide.md#employee-records-hr).
 
 ## Answer
 
@@ -157,7 +157,14 @@ These points come from a web search on 29 December 2026, mostly law-firm and pay
 - [x] HR-23: A month's joiners, leavers, unpaid leave, absences and changes, as a file
 - [x] HR-24: Payslips from the provider, added together and seen by each person alone
 
-Phases 6 to 8 get their backlog when you choose to start them.
+**Phase 6**
+- [x] HR-25: Parts of pay, and rates entered with the day they start
+- [x] HR-26: Each person's pay, encrypted, never set by themselves
+- [x] HR-27: A month worked out, checked, finished and locked
+- [x] HR-28: Payslips, and figures for PF, ESI, professional tax, income tax and the bank
+- [ ] HR-29: Three months beside your current payroll, checked by an accountant (yours to do)
+
+Phases 7 and 8 get their backlog when you choose to start them.
 
 ## Risks
 

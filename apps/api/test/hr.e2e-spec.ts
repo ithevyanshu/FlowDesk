@@ -61,6 +61,22 @@ const FOR_HR = [
   'GET /api/hr/payroll/inputs/file',
   'GET /api/hr/payslips',
   'POST /api/hr/payslips',
+  'GET /api/hr/payroll/components',
+  'POST /api/hr/payroll/components',
+  'PUT /api/hr/payroll/components/:id',
+  'GET /api/hr/payroll/rates',
+  'POST /api/hr/payroll/rates',
+  'DELETE /api/hr/payroll/rates/:id',
+  'PUT /api/hr/employees/:ref/salary',
+  'GET /api/hr/payroll/runs',
+  'POST /api/hr/payroll/runs',
+  'GET /api/hr/payroll/runs/:id',
+  'DELETE /api/hr/payroll/runs/:id',
+  'POST /api/hr/payroll/runs/:id/calculate',
+  'POST /api/hr/payroll/runs/:id/finish',
+  'POST /api/hr/payroll/runs/:id/extras',
+  'DELETE /api/hr/payroll/runs/:id/extras/:extraId',
+  'GET /api/hr/payroll/runs/:id/reports/:kind',
 ];
 /** Open to everyone inside; OWN_ONLY are refused on someone else's record. */
 const FOR_ALL = ['GET /api/hr/me', 'GET /api/hr/employees', 'GET /api/hr/employees/:ref', 'GET /api/hr/chart', 'GET /api/hr/departments', 'GET /api/hr/me/corrections', 'POST /api/hr/me/corrections',
@@ -71,9 +87,11 @@ const FOR_ALL = ['GET /api/hr/me', 'GET /api/hr/employees', 'GET /api/hr/employe
   'GET /api/hr/tasks', 'PATCH /api/hr/tasks/:id', 'GET /api/hr/documents/:id/file',
   // hr-attendance.e2e-spec.ts
   'GET /api/hr/attendance/mine', 'POST /api/hr/attendance/check', 'GET /api/hr/attendance/corrections', 'POST /api/hr/attendance/corrections', 'POST /api/hr/attendance/corrections/:id/decide', 'GET /api/hr/attendance/summary',
+  // hr-payroll.e2e-spec.ts
+  'GET /api/hr/payslips/mine', 'GET /api/hr/payslips/:id',
 ];
 const OWN_ONLY = ['GET /api/hr/employees/:ref/private', 'GET /api/hr/employees/:ref/log', 'GET /api/hr/employees/:ref/leave',
-  'GET /api/hr/employees/:ref/checklists', 'GET /api/hr/employees/:ref/handover', 'GET /api/hr/employees/:ref/documents', 'POST /api/hr/employees/:ref/documents', 'GET /api/hr/employees/:ref/attendance'];
+  'GET /api/hr/employees/:ref/checklists', 'GET /api/hr/employees/:ref/handover', 'GET /api/hr/employees/:ref/documents', 'POST /api/hr/employees/:ref/documents', 'GET /api/hr/employees/:ref/attendance', 'GET /api/hr/employees/:ref/salary'];
 
 const PRIVATE = { dateOfBirth: '1994-02-11', homeAddress: '7 Test Lane', emergencyName: 'Kin', bankAccount: '123456789012', bankIfsc: 'TEST0123456', pan: 'ABCDE1234F', uan: '100200300400' };
 const EMPLOYMENT = ['type', 'status', 'joinedOn', 'probationEndsOn', 'lastWorkingDay'];
@@ -281,7 +299,7 @@ describe('Employee records (e2e)', () => {
       const [method, path] = name.split(' ');
       // The top of the reporting line, so nobody asking is above them; it isn't their own either.
       const ref = numbers.colleague;
-      const url = path.replace(':ref', ref).replace(':id', randomUUID()).replace(':day', '2026-01-26');
+      const url = path.replace(':ref', ref).replace(':id', randomUUID()).replace(':day', '2026-01-26').replace(':extraId', randomUUID()).replace(':kind', 'register');
       for (const [who, cookie] of Object.entries(people)) {
         const { status } = await http()[method.toLowerCase() as Method](url).set('Cookie', cookie).send({});
         if (status !== 403) answered.push(`${who}: ${name} → ${status}`);

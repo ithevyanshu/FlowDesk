@@ -20,6 +20,8 @@ import { LeaveController } from './leave/leave.controller.js';
 import { LeaveService } from './leave/leave.service.js';
 import { PayInputsController } from './pay/pay-inputs.controller.js';
 import { PayInputsService } from './pay/pay-inputs.service.js';
+import { PayrollController } from './pay/payroll.controller.js';
+import { PayrollService } from './pay/payroll.service.js';
 import { ChecklistsService } from './people-moves/checklists.service.js';
 import { LeaversService } from './people-moves/leavers.service.js';
 import { MovesController } from './people-moves/moves.controller.js';
@@ -27,7 +29,7 @@ import { MovesController } from './people-moves/moves.controller.js';
 /** Employee records (docs/design/hrms-poa.md). Exports nothing: no other module reads them. */
 @Module({
   imports: [HrPeopleModule, UsersModule, TicketsModule, SubtasksModule, BullModule.registerQueue({ name: HR_QUEUE })],
-  controllers: [LeaveController, MovesController, AttendanceController, PayInputsController, HrSettingsController, HrController, LeaveLinksController],
-  providers: [EmployeesService, EmployeeImportService, HrPolicy, HrSettingsService, LeaveService, LeaveLinksService, ChecklistsService, DocumentsService, LeaversService, AttendanceService, PayInputsService, HrMails, HrDaily, HrJobs, HrJobScheduler],
+  controllers: [LeaveController, MovesController, AttendanceController, PayInputsController, PayrollController, HrSettingsController, HrController, LeaveLinksController],
+  providers: [EmployeesService, EmployeeImportService, HrPolicy, HrSettingsService, LeaveService, LeaveLinksService, ChecklistsService, DocumentsService, LeaversService, AttendanceService, PayInputsService, PayrollService, HrMails, HrDaily, HrJobs, HrJobScheduler],
 })
 export class HrModule {}

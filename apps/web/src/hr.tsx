@@ -210,6 +210,32 @@ export function describeHr({ action, changes }: HrLogEntry): string {
       return `brought in ${String(one?.to)} days of attendance`
     case 'payroll_exported':
       return `took the payroll file for ${String(one?.to)}`
+    case 'pay_opened':
+      return 'opened their pay'
+    case 'pay_changed':
+      return `changed their pay from ${formatDay(String(one?.to))}`
+    case 'pay_extra_added':
+      return `added a one-off amount to their pay for ${String(one?.to)}`
+    case 'pay_extra_removed':
+      return `removed a one-off amount from their pay for ${String(one?.from)}`
+    case 'pay_component_added':
+      return `added ${String(one?.to)} to the parts of pay`
+    case 'pay_component_changed':
+      return `changed ${String(one?.to)}, a part of pay`
+    case 'pay_rate_added':
+      return `entered a pay rate from ${formatDay(String(one?.to))}`
+    case 'pay_rate_removed':
+      return `removed the pay rate from ${formatDay(String(one?.from))}`
+    case 'pay_run_started':
+      return `started pay for ${String(one?.to)}`
+    case 'pay_run_opened':
+      return `opened everyone’s pay for ${String(one?.to)}`
+    case 'pay_run_finished':
+      return `finished pay for ${String(one?.to)}`
+    case 'pay_run_discarded':
+      return `discarded the unfinished pay for ${String(one?.from)}`
+    case 'pay_report_taken':
+      return `took a pay file (${Object.keys(changes)[0]}) for ${String(one?.to)}`
     case 'checklist_added':
     case 'checklist_changed':
       return `${action === 'checklist_added' ? 'added' : 'changed'} the checklist ${String(one?.to)}`

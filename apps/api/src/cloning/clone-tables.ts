@@ -357,4 +357,10 @@ export const NOT_CLONED = [
   'hr_documents',
   'attendance_days',
   'attendance_corrections',
+  'pay_rates',
+  'pay_components',
+  'salaries',
+  'pay_runs',
+  'pay_extras',
+  'pay_slips',
 ];

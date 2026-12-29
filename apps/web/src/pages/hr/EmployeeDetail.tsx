@@ -7,6 +7,7 @@ import { ErrorLine, useRun } from '../../RecordParts'
 import { Fact } from '../TicketDetail'
 import { EmployeeFields, readEmployeeForm } from './EmployeeFields'
 import { AttendancePanel } from './AttendancePanel'
+import { SalaryPanel } from './SalaryPanel'
 import { DocumentsPanel } from './DocumentsPanel'
 import { LeavePanel } from './LeavePanel'
 import { ChecklistPanel, DeleteRecord, HandoverPanel } from './MovesPanel'
@@ -121,6 +122,7 @@ function Record({ number, mine }: { number: string; mine?: boolean }) {
           {known && !employee.self && employee.status !== 'active' && <HandoverPanel employee={employee} onSaved={reload} />}
           {employee.canEdit && <LeavePanel number={employee.number} own={employee.self} />}
           {known && !employee.self && <AttendancePanel employee={employee} />}
+          {employee.seesPrivate && <SalaryPanel employee={employee} />}
           {employee.seesPrivate && <Private employee={employee} onSaved={reload} />}
           {employee.seesPrivate && <DocumentsPanel employee={employee} />}
           {employee.self && <Corrections />}

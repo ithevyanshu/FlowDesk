@@ -743,6 +743,22 @@ For whoever runs payroll now, an accountant or a provider. HR only, under *Payro
 - **The file** is a CSV. Tick the box to add bank account, PAN and UAN: each person's history then says who took theirs.
 - **Payslips.** Add the PDFs that come back, each named with the employee number. If one doesn't fit, none are added. People get an email, without an amount, and find theirs on *My details*. Files are encrypted like other documents.
 
+### Working out pay
+
+Optional. FlowDesk works out what each person is paid and what's taken off. **It pays nobody and files nothing, and it comes with no rates.** Run it beside your payroll now for three months, and have an accountant check that both agree, before you rely on it.
+
+1. **Payroll setup, parts of pay.** Basic pay, allowances, deductions of your own; for each, whether it's less for days not paid, taxable, and counts for PF and ESI.
+2. **Payroll setup, rates.** PF, ESI, each state's professional tax and each income tax regime, from the official notice, with the day it starts. When one changes, add the new one: earlier months keep theirs.
+3. **Each person's pay**, on their page under *Pay*, from the first of a month. Nobody sets their own. If they were paid earlier this tax year outside FlowDesk, enter that pay and its tax, or the year's tax will be wrong.
+4. **Payroll, start the month.** Days to pay come from leave and attendance, as in the payroll file. Look at *To check* and at who was left out, and add what's only for this month, such as a bonus.
+5. **Finish the month.** If leave, pay or a rate changed since it was worked out, FlowDesk works it out again and asks you to look first. Then the figures are locked, and everyone gets an email and sees their payslip under *My payslips*. A mistake found later is put right in a coming month.
+
+**Files** for PF, ESI, professional tax, income tax and the bank are CSV figures to enter or check against, not in the format of any government site or bank.
+
+**What it doesn't do:** surcharge (you're told who is over the limit you entered), gratuity, bonus or leave encashment rules, relief for arrears, HRA exemption, or a yearly tax certificate. Enter a monthly tax figure on someone's pay when their case needs one. The tax year is April to March.
+
+**Who sees pay:** the person, and everyone with the HR role. Managers and admins never. Amounts are stored encrypted, and the history says who opened or changed someone's pay, without the amount.
+
 ### If nobody in HR can sign in
 
 The last active person in HR can't be removed or switched off, but they can lose their password, and admins can't reset it. Someone with access to the server gives another person the role:
@@ -769,7 +785,7 @@ Joining and leaving is in `src/hr/people-moves/`, and files in `src/hr/documents
 
 Attendance is in `src/hr/attendance/`; `attendance-days.ts` holds the rules without a database. Migration `0038_hr_attendance`.
 
-Payroll is in `src/hr/pay/`. Migration `0039_hr_payslips`.
+Payroll is in `src/hr/pay/`. Migrations `0039_hr_payslips` and `0040_hr_payroll`. The sums are in `pay-math.ts`, without a database; its tests use made-up rates.
 
 ## Merging duplicate tickets
 

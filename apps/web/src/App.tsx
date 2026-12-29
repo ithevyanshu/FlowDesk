@@ -104,6 +104,9 @@ import LeaveSetup from './pages/hr/LeaveSetup'
 import AttendanceSetup from './pages/hr/AttendanceSetup'
 import Checklists from './pages/hr/Checklists'
 import MyAttendance from './pages/hr/MyAttendance'
+import Payroll, { PayrollRun } from './pages/hr/Payroll'
+import PayrollSetup from './pages/hr/PayrollSetup'
+import Payslips, { PayslipPage } from './pages/hr/Payslips'
 import PayrollInputs from './pages/hr/PayrollInputs'
 import TeamAttendance from './pages/hr/TeamAttendance'
 import MyLeave from './pages/hr/MyLeave'
@@ -212,6 +215,8 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
           <Route path="/people/leave/team" element={<TeamLeave />} />
           <Route path="/people/attendance" element={<MyAttendance />} />
           <Route path="/people/attendance/team" element={<TeamAttendance />} />
+          <Route path="/people/payslips" element={<Payslips />} />
+          <Route path="/people/payslips/:id" element={<PayslipPage />} />
           <Route path="/people/tasks" element={<MyTasks />} />
           <Route path="/people/:ref" element={<EmployeeDetail />} />
         </>
@@ -222,6 +227,9 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
           <Route path="/people/import" element={<ImportEmployees />} />
           <Route path="/people/corrections" element={<CorrectionsList />} />
           <Route path="/people/setup" element={<HrSetup me={user} />} />
+          <Route path="/people/payroll" element={<Payroll />} />
+          <Route path="/people/payroll/setup" element={<PayrollSetup />} />
+          <Route path="/people/payroll/:id" element={<PayrollRun />} />
           <Route path="/people/payroll/inputs" element={<PayrollInputs />} />
           <Route path="/people/attendance/setup" element={<AttendanceSetup />} />
           <Route path="/people/checklists" element={<Checklists />} />

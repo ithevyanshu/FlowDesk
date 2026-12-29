@@ -11,6 +11,7 @@ const HR_TABLES = [
   'leave_types', 'leave_requests', 'leave_entries',
   'checklist_templates', 'checklists', 'checklist_tasks', 'hr_documents',
   'attendance_days', 'attendance_corrections',
+  'pay_rates', 'pay_components', 'salaries', 'pay_runs', 'pay_extras', 'pay_slips',
 ];
 /** Files outside src/hr that name one of the tables, and why that's fine. */
 const DECIDED = [

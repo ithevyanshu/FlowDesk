@@ -2147,3 +2147,118 @@ export const attendanceCorrections = pgTable(
   },
   (t) => [index().on(t.employeeId, t.day), index().on(t.orgId, t.state)],
 );
+
+// ---- Pay
+
+/** Rates and limits HR enters, each with the day it starts. None is written in the code. */
+export type PayRateData =
+  | { kind: 'pf'; employeePercent: number; employerPercent: number; pensionPercent: number; wageCeiling: number | null; capped: boolean; rounding: 'nearest' | 'up' | 'none' }
+  | { kind: 'esi'; employeePercent: number; employerPercent: number; wageLimit: number | null; rounding: 'nearest' | 'up' | 'none' }
+  | { kind: 'professional_tax'; slabs: { from: number; amount: number; specialAmount: number | null }[]; specialMonth: number | null }
+  | { kind: 'income_tax'; standardDeduction: number; slabs: { from: number; percent: number }[]; rebateUpTo: number | null; marginalRelief: boolean; cessPercent: number; surchargeOver: number | null };
+export type PayRateKind = PayRateData['kind'];
+export const payRateKindEnum = pgEnum('pay_rate_kind', ['pf', 'esi', 'professional_tax', 'income_tax']);
+export const payRates = pgTable(
+  'pay_rates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    kind: payRateKindEnum('kind').notNull(),
+    /** Which state or regime; empty for PF and ESI. */
+    name: text('name').notNull().default(''),
+    startsOn: date('starts_on').notNull(),
+    data: jsonb('data').$type<PayRateData>().notNull(),
+    addedByName: text('added_by_name').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('pay_rates_start_uq').on(t.orgId, t.kind, t.name, t.startsOn)],
+);
+
+export const payKindEnum = pgEnum('pay_kind', ['earning', 'deduction']);
+/** What pay is made of here, such as basic pay or an allowance. */
+export const payComponents = pgTable(
+  'pay_components',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    name: text('name').notNull(),
+    kind: payKindEnum('kind').notNull(),
+    prorated: boolean('prorated').notNull(),
+    taxable: boolean('taxable').notNull(),
+    countsForPf: boolean('counts_for_pf').notNull(),
+    countsForEsi: boolean('counts_for_esi').notNull(),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('pay_components_name_uq').on(t.orgId, sql`lower(${t.name})`)],
+);
+
+/** What someone is paid from the first of a month. The amounts are encrypted. */
+export const salaries = pgTable(
+  'salaries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id, { onDelete: 'cascade' }),
+    startsOn: date('starts_on').notNull(),
+    data: text('data').notNull(),
+    addedByName: text('added_by_name').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('salaries_start_uq').on(t.employeeId, t.startsOn)],
+);
+
+export const payRunStateEnum = pgEnum('pay_run_state', ['draft', 'finished']);
+export const payRuns = pgTable(
+  'pay_runs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    /** As 2026-12. */
+    month: text('month').notNull(),
+    state: payRunStateEnum('state').notNull().default('draft'),
+    calculatedAt: at('calculated_at'),
+    finishedAt: at('finished_at'),
+    finishedByName: text('finished_by_name'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('pay_runs_month_uq').on(t.orgId, t.month)],
+);
+
+/** Something paid or taken once, in one month. Name and amount are encrypted. */
+export const payExtras = pgTable(
+  'pay_extras',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    runId: uuid('run_id')
+      .notNull()
+      .references(() => payRuns.id, { onDelete: 'cascade' }),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id, { onDelete: 'cascade' }),
+    data: text('data').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.runId), index().on(t.employeeId)],
+);
+
+/** One person's month as it was worked out, encrypted. */
+export const paySlips = pgTable(
+  'pay_slips',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    runId: uuid('run_id')
+      .notNull()
+      .references(() => payRuns.id, { onDelete: 'cascade' }),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id, { onDelete: 'cascade' }),
+    data: text('data').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('pay_slips_run_uq').on(t.runId, t.employeeId), index().on(t.employeeId)],
+);

@@ -7,6 +7,7 @@ import { AttendanceService } from './attendance/attendance.service.js';
 import { LeaveService } from './leave/leave.service.js';
 import { DocumentsService } from './documents/documents.service.js';
 import { monthText } from './pay/pay-inputs.service.js';
+import { PayrollService } from './pay/payroll.service.js';
 import { ChecklistsService } from './people-moves/checklists.service.js';
 
 const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -27,6 +28,7 @@ export class HrMails implements OnModuleInit {
     private readonly checklists: ChecklistsService,
     private readonly documents: DocumentsService,
     private readonly attendance: AttendanceService,
+    private readonly payroll: PayrollService,
   ) {}
 
   onModuleInit() {
@@ -59,6 +61,10 @@ export class HrMails implements OnModuleInit {
     document_expiring: async (event) => {
       const document = await this.documents.forMail(event.hrId);
       return document?.expiresOn ? { subject: `A document of ${document.name} runs out on ${dayText(document.expiresOn)}`, lines: [`One of the documents on ${document.name}’s record runs out on ${dayText(document.expiresOn)}. Ask for a new one, and change the date or add the new file.`], path: `/people/${document.number}`, button: 'Open their record' } : null;
+    },
+    pay_ready: async (event) => {
+      const month = await this.payroll.slipMonth(event.hrId);
+      return month ? { subject: `Your payslip for ${monthText(month)}`, lines: [`Your payslip for ${monthText(month)} is ready.`], path: '/people/payslips', button: 'Open my payslips' } : null;
     },
     payslip_ready: async (event) => {
       const document = await this.documents.forMail(event.hrId);

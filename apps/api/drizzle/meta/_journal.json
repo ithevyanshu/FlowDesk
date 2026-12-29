@@ -281,6 +281,13 @@
       "when": 1798561556984,
       "tag": "0039_hr_payslips",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798562186839,
+      "tag": "0040_hr_payroll",
+      "breakpoints": true
     }
   ]
 }
