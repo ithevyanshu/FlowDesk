@@ -109,6 +109,7 @@ export function WinRatePanel({ title, figures: { winRate: w } }: { title: string
         <>
           <span className="sla-row-meter" aria-hidden="true">
             {w.won > 0 && <span className="met" style={{ flexGrow: w.won }} />}
+            {w.lost > 0 && <span className="rest" style={{ flexGrow: w.lost }} />}
           </span>
           <p className="muted small">
             <Link to="/crm/deals?kind=won">{w.won} won</Link> and <Link to="/crm/deals?kind=lost">{w.lost} lost</Link> in the last {w.days} days

@@ -9,9 +9,13 @@
     <script>
       // Set the theme before first paint to avoid a flash of the wrong colours.
       try {
+        // The names are those in theme.ts.
+        var light = ['light', 'sand', 'sage']
+        var dark = ['dark', 'graphite', 'forest', 'plum', 'contrast']
         var t = localStorage.getItem('flowdesk.theme')
-        if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-        document.documentElement.dataset.theme = t
+        if (light.concat(dark).indexOf(t) < 0) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        document.documentElement.dataset.theme = dark.indexOf(t) < 0 ? 'light' : 'dark'
+        document.documentElement.dataset.palette = t
       } catch (e) {}
     </script>
   </head>

@@ -104,7 +104,7 @@
 /* The film: one ticket followed by scrolling, always at night. Its camera is TicketFilm.tsx. */
 .film {
   --surface: #111d2d; --raised: #172538; --text: var(--scene-text); --text-2: #b0bdcc; --muted: #8595a8;
-  --line: rgb(198 214 235 / 0.12); --line-strong: rgb(198 214 235 / 0.22); --accent: #356fd4;
+  --line: rgb(198 214 235 / 0.12); --line-strong: rgb(198 214 235 / 0.22); --accent: #356fd4; --on-accent: #fff;
   --film-x: 74%; --film-y: 28%; --film-clock: #14243a;
   height: 640vh; height: 640svh; background: var(--ink); color: var(--text);
 }

@@ -240,6 +240,8 @@ Migration `0005_password_change_required`.
 
 **Access by role** became **access control rules** in the next change; see below.
 
+**Themes.** *Theme* in the account menu offers Light, Sand, Sage, Dark, Graphite, Forest, Plum, High contrast and *Match device*, which follows the computer's own light or dark setting and is what everyone starts with. The choice is kept in the browser, so it applies to every portal and tab there. A theme changes surfaces and the accent; red, amber and teal keep their meaning in all of them. To add one: a `[data-palette='…']` block in `index.css`, its name in `theme.ts`, and the same name in the list in `index.html`.
+
 **Availability.** The account menu (top right: name, status, theme, password, sign out) sets your status: available, busy, away or offline (`PATCH /api/me`). It shows next to people on the users and group pages.
 
 **Separate lists and forms.** Users, groups, categories and catalog items each have a list (`/users`) and a record page (`/users/:id`, `/users/new`), linked both ways with *Related* links. A group's page adds and removes members. `/incidents` and `/requests` are separate lists with separate forms (`/incidents/new`, `/requests/new`); old `/tickets/new` links redirect.

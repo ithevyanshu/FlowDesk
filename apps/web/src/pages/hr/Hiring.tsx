@@ -60,7 +60,7 @@ export default function Hiring() {
         (adding ? (
           <OpeningForm onDone={(o) => void navigate(`/hr/openings/${o.id}`)} onCancel={() => setAdding(false)} />
         ) : (
-          <button type="button" onClick={() => setAdding(true)}>
+          <button type="button" className="add-below" onClick={() => setAdding(true)}>
             Add an opening
           </button>
         ))}

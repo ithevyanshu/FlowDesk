@@ -6,7 +6,6 @@ import { brandLabel, HeaderBrand, useBrand } from './brand'
 import { getHomepage } from './dashboards'
 import { useTab } from './nav/addresses'
 import { AccountMenu } from './TopBar'
-import { applyTheme, currentTheme, watchSystemTheme, type Theme } from './theme'
 
 export interface BarLink {
   to: string
@@ -25,8 +24,6 @@ export function SectionBar({ user, name, home, links, away = [], children, onSig
   const [openOn, setOpenOn] = useState<string | null>(null)
   const open = openOn === location.pathname
   const bar = useRef<HTMLElement>(null)
-  const [theme, setTheme] = useState<Theme>(currentTheme)
-  useEffect(() => watchSystemTheme(setTheme), [])
 
   useEffect(() => {
     if (!open) return
@@ -66,12 +63,6 @@ export function SectionBar({ user, name, home, links, away = [], children, onSig
         user={user}
         open={open}
         onToggle={() => setOpenOn(open ? null : location.pathname)}
-        theme={theme}
-        onSwitchTheme={() => {
-          const next: Theme = theme === 'dark' ? 'light' : 'dark'
-          applyTheme(next)
-          setTheme(next)
-        }}
         onSignOut={() => api('/auth/sign-out', { method: 'POST' }).then(onSignedOut)}
         onChanged={onChanged}
       />

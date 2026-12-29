@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNo
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { api, ApiError, type User } from '../api'
 import { Logo } from '../Logo'
-import { currentTheme } from '../theme'
+import { useMode } from '../theme'
 import { OPERATOR } from './paths'
 import { HelpPreview, LeavePreview, TicketPath } from './Previews'
 import { TicketFilm } from './TicketFilm'
@@ -117,7 +117,7 @@ function SiteFooter() {
 
 /** The real dashboard with made-up tickets, in the page's own theme. Phones get the one a phone shows. */
 function Dashboard() {
-  const theme = currentTheme()
+  const theme = useMode()
   return (
     <picture>
       <source media="(max-width: 480px)" srcSet={`/screens/dashboard-phone-${theme}.webp`} width={880} height={1200} />

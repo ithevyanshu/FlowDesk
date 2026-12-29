@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AgentPanelToggle } from './DeskAgentPanel'
 import { GlobalSearch } from './GlobalSearch'
 import { Link, useLocation } from 'react-router'
-import { Check, ChevronDown, House, IdCard, LayoutDashboard, KeyRound, LogOut, Menu, Moon, Plug, Sun, X } from 'lucide-react'
+import { Check, ChevronDown, House, IdCard, LayoutDashboard, KeyRound, LogOut, Menu, Plug, X } from 'lucide-react'
 import { api, AVAILABILITY_LABEL, AVAILABILITY_NOTE, isCustomer, isStaff, type Availability, type User } from './api'
 import { brandLabel, HeaderBrand, useBrand } from './brand'
 import { ModuleSearch } from './nav/ModuleSearch'
@@ -11,7 +11,7 @@ import { getHomepage, loadUserSettings, setHomepage } from './dashboards'
 import { CurrentConfigSet } from './CurrentConfigSet'
 import { useRecordVisits } from './nav/modules'
 import { initNav } from './nav/navStore'
-import { applyTheme, currentTheme, watchSystemTheme, type Theme } from './theme'
+import { ThemePicker } from './ThemePicker'
 
 const ICON = { size: 16, strokeWidth: 1.5 } as const
 
@@ -29,8 +29,6 @@ export function TopBar({ user, onSignedOut, onChanged }: { user: User; onSignedO
   const open = menu?.path === location.pathname ? menu.which : null
   const setOpen = (which: 'nav' | 'account' | null) => setMenu(which ? { which, path: location.pathname } : null)
   const bar = useRef<HTMLElement>(null)
-  const [theme, setTheme] = useState<Theme>(currentTheme)
-  useEffect(() => watchSystemTheme(setTheme), [])
 
   // Close menus on outside click and Escape.
   useEffect(() => {
@@ -48,11 +46,6 @@ export function TopBar({ user, onSignedOut, onChanged }: { user: User; onSignedO
   }, [open])
 
   const toggle = (which: 'nav' | 'account') => setOpen(open === which ? null : which)
-  const next: Theme = theme === 'dark' ? 'light' : 'dark'
-  const switchTheme = () => {
-    applyTheme(next)
-    setTheme(next)
-  }
   const signOut = () => api('/auth/sign-out', { method: 'POST' }).then(onSignedOut)
 
   return (
@@ -85,8 +78,6 @@ export function TopBar({ user, onSignedOut, onChanged }: { user: User; onSignedO
           user={user}
           open={open === 'account'}
           onToggle={() => toggle('account')}
-          theme={theme}
-          onSwitchTheme={switchTheme}
           onSignOut={signOut}
           onChanged={onChanged}
         />
@@ -99,16 +90,12 @@ export function AccountMenu({
   user,
   open,
   onToggle,
-  theme,
-  onSwitchTheme,
   onSignOut,
   onChanged,
 }: {
   user: User
   open: boolean
   onToggle: () => void
-  theme: Theme
-  onSwitchTheme: () => void
   onSignOut: () => void
   onChanged: (user: User) => void
 }) {
@@ -184,10 +171,7 @@ export function AccountMenu({
             )}
           </div>}
           {!outside && <div className="menu-sep" />}
-          <button role="menuitem" className="menu-item" onClick={onSwitchTheme}>
-            {theme === 'dark' ? <Sun {...ICON} /> : <Moon {...ICON} />}
-            {theme === 'dark' ? 'Light mode' : 'Dark mode'}
-          </button>
+          <ThemePicker />
           {user.hrEnabled && (
             <Link role="menuitem" className="menu-item" to={pathname.startsWith('/hr') ? '/hr/me' : '/account/details'}>
               <IdCard {...ICON} />
