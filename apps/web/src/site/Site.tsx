@@ -395,7 +395,7 @@ function Privacy() {
     <article className="site-doc site-wrap">
       <h1>Privacy notice</h1>
       <p className="site-small">
-        Last updated <Fill>{OPERATOR.updated}</Fill>
+        Last updated <Fill>{OPERATOR.privacyUpdated}</Fill>
       </p>
       <DraftNote />
 
@@ -407,26 +407,47 @@ function Privacy() {
       <h2>What we keep</h2>
       <ul>
         <li>Account details: name, email, roles and a hashed password, never the password itself.</li>
-        <li>What you write and attach in tickets, comments, subtasks and articles.</li>
-        <li>A history of changes, so every ticket shows who did what and when.</li>
-        <li>Sign-in sessions, held in a cookie that only keeps you signed in. No advertising or tracking cookies.</li>
+        <li>What you write and attach in tickets, comments, subtasks, articles and the workspace’s other records, such as assets, changes and time logged.</li>
+        <li>Emails to a workspace’s support address, if it connects one: the text and files become a ticket or a reply, and we list who sent what, and when.</li>
+        <li>Customers, if a workspace keeps them: the names, emails, phone numbers, job titles and employers of people it deals with, notes about them, and its calls, meetings and deals with them.</li>
+        <li>Conversations with AI agents, if a workspace adds one: the messages and what the agent looked up or did.</li>
+        <li>A history of changes, so every record shows who did what and when.</li>
+        <li>Sign-in sessions, held in a cookie that only keeps you signed in. No advertising or tracking cookies. Your browser also remembers choices such as the theme and your recent pages.</li>
         <li>Server logs, to keep the service running and find faults.</li>
       </ul>
+
+      <h2>If you’re a customer or contact of a workspace</h2>
+      <p>
+        An organisation using FlowDesk may keep your details without you having an account here. It decides what it keeps and why, so ask it first. It can correct your details, or erase them from its customer records for good. That doesn’t change tickets that mention you, so ask about those too. If it gives you a customer portal, you see your own tickets there, your company’s if it allows that, and nothing it hasn’t chosen to show customers.
+      </p>
 
       <h2>Why</h2>
       <p>To run the service you signed up for, to send the emails it sends about your tickets, and to keep it secure.</p>
 
       <h2>Who else sees it</h2>
       <p>
-        People in your own workspace, as its admins allow. Nobody in another workspace. We don’t sell it. The server runs on <Fill>{OPERATOR.host}</Fill>, in its <Fill>{OPERATOR.region}</Fill> region, and emails go out through <Fill>{OPERATOR.emailProvider}</Fill>.
+        People in your own workspace, as its admins allow, and customers it lets into its portal, who see only what’s meant for them. Nobody in another workspace, unless an admin copies or moves yours there. We don’t sell it. The server runs on <Fill>{OPERATOR.host}</Fill>, in its <Fill>{OPERATOR.region}</Fill> region, and emails go out through <Fill>{OPERATOR.emailProvider}</Fill>.
       </p>
 
+      <h2>AI agents</h2>
+      <p>
+        AI is off until a workspace’s admin adds an agent from Anthropic (Claude), OpenAI (ChatGPT) or Google (Gemini), with the workspace’s own account there. When you chat with one, that provider receives your messages, your name and roles, your workspace’s name, current service notices, and the tickets and articles the agent looks up to answer you. The agent can only see what you can. The provider handles this under its own terms with the workspace, and may do so in another country. If you don’t want that, use the forms instead.
+      </p>
+      <p>You can also connect an AI assistant of your own with an access token. It then receives what it asks for, as you, until the token expires or you remove it.</p>
+
       <h2>How long</h2>
-      <p>While your workspace exists. When it is deleted, its data goes with it, and from backups within 30 days.</p>
+      <p>While your workspace exists, apart from these, which are deleted sooner:</p>
+      <ul>
+        <li>AI conversations: 90 days after they start.</li>
+        <li>The list of emails received: a year, while the mailbox stays connected. Tickets made from them stay.</li>
+        <li>Server logs: 30 days.</li>
+        <li>The copy kept when an admin replaces a workspace with a clone: 7 days.</li>
+      </ul>
+      <p>When a workspace is deleted, its data goes with it, and from backups within 30 days.</p>
 
       <h2>Your rights</h2>
       <p>
-        You can ask to see, correct, export or delete your data, and complain to your data protection authority. Write to <Fill>{OPERATOR.email}</Fill>.
+        You can ask to see, correct, export or delete your data, starting with the organisation whose workspace it’s in, and complain to your data protection authority. Write to <Fill>{OPERATOR.email}</Fill>.
       </p>
     </article>
   )
