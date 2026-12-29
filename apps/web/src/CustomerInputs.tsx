@@ -20,6 +20,7 @@ export function CustomerFields({
   contact,
   companyOff,
   contactOff,
+  required,
   hint,
 }: {
   me: User
@@ -27,6 +28,8 @@ export function CustomerFields({
   contact?: Mention | null
   companyOff?: boolean
   contactOff?: boolean
+  /** Whether there has to be a company. */
+  required?: boolean
   hint?: string
 }) {
   const was = company ? companyText(company) : ''
@@ -56,6 +59,7 @@ export function CustomerFields({
         name="company"
         value={text}
         disabled={companyOff}
+        required={required}
         hint={hint}
         onChange={(next) => {
           setText(next)

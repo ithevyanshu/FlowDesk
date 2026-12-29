@@ -121,6 +121,7 @@ export class OrganisationsController {
       showFlowdesk: org.showFlowdesk,
       requireTime: org.requireTime,
       crmEnabled: org.crmEnabled,
+      currency: org.currency,
       /** Changes whenever the logo does, so browsers never show an old one. */
       logoUrl: org.logoKey ? `/api/organisation/logo?v=${org.updatedAt.getTime()}` : null,
     };
@@ -218,7 +219,7 @@ export class OrganisationsController {
     if (!hasRole(user, 'admin')) throw new ForbiddenException('Only admins change the workspace');
     const before = await this.get();
     const changes: Record<string, { from: unknown; to: unknown }> = {};
-    for (const key of ['name', 'kind', 'brandName', 'showFlowdesk', 'requireTime', 'crmEnabled'] as const) {
+    for (const key of ['name', 'kind', 'brandName', 'showFlowdesk', 'requireTime', 'crmEnabled', 'currency'] as const) {
       if (body[key] !== undefined && body[key] !== before[key]) changes[key] = { from: before[key], to: body[key] };
     }
     if (!Object.keys(changes).length) return before;
@@ -229,7 +230,7 @@ export class OrganisationsController {
         .where(eq(organisations.id, orgId()));
       await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'organisation', entityId: orgId(), actorId: user.id, action: 'updated', changes });
     });
-    // Who has access to companies and contacts turns on it.
+    // Who has access to companies, contacts and deals turns on it.
     if (changes.crmEnabled) await this.access.reload();
     return this.get();
   }

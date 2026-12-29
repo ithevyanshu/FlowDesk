@@ -1,5 +1,5 @@
-export type Role = 'requester' | 'agent' | 'approver' | 'manager' | 'admin' | 'list_editor'
-export const ROLES: Role[] = ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor']
+export type Role = 'requester' | 'agent' | 'approver' | 'manager' | 'admin' | 'list_editor' | 'sales'
+export const ROLES: Role[] = ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor', 'sales']
 export const ROLE_LABEL: Record<Role, string> = {
   requester: 'Requester',
   agent: 'Agent',
@@ -7,6 +7,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   manager: 'Manager',
   admin: 'Admin',
   list_editor: 'List editor',
+  sales: 'Sales',
 }
 export const ROLE_NOTE: Record<Role, string> = {
   requester: 'Raises and follows their own tickets',
@@ -15,6 +16,7 @@ export const ROLE_NOTE: Record<Role, string> = {
   manager: 'Gets SLA escalations',
   admin: 'Manages people and setup',
   list_editor: 'Chooses the columns everyone sees on lists',
+  sales: 'Works their own deals, with companies and contacts, once the CRM is on. No tickets',
 }
 
 export interface User {
@@ -48,6 +50,7 @@ export type AccessTable =
   | 'assets'
   | 'companies'
   | 'contacts'
+  | 'deals'
   | 'users'
   | 'groups'
   | 'categories'
@@ -57,7 +60,7 @@ export type AccessTable =
   | 'slas'
   | 'services'
   | 'status_notices'
-export const ACCESS_TABLES: AccessTable[] = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'companies', 'contacts', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas', 'services', 'status_notices']
+export const ACCESS_TABLES: AccessTable[] = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'companies', 'contacts', 'deals', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas', 'services', 'status_notices']
 export const ACCESS_TABLE_LABEL: Record<AccessTable, string> = {
   incidents: 'Incidents',
   requests: 'Service requests',
@@ -67,6 +70,7 @@ export const ACCESS_TABLE_LABEL: Record<AccessTable, string> = {
   assets: 'Assets',
   companies: 'Companies',
   contacts: 'Contacts',
+  deals: 'Deals',
   users: 'Users',
   groups: 'Groups',
   categories: 'Categories',
@@ -78,22 +82,22 @@ export const ACCESS_TABLE_LABEL: Record<AccessTable, string> = {
   status_notices: 'Status notices',
 }
 /**
- * Whether some access rule lets this person do this with the table. For tickets a rule may hold
- * for some records only (their own, their groups'): the API decides per record.
+ * Whether some access rule lets this person do this with the table. For tickets and deals a rule may
+ * hold for some records only (their own, their groups'): the API decides per record.
  */
 export const can = (user: User, table: AccessTable, operation: AclOperation) => !!user.access?.[table]?.[operation]
 
 export type AclOperation = 'read' | 'create' | 'write'
 export const ACL_OPERATIONS: AclOperation[] = ['read', 'create', 'write']
 export const OPERATION_LABEL: Record<AclOperation, string> = { read: 'Read', create: 'Create', write: 'Write' }
-export type AclCondition = 'all' | 'requested_by_me' | 'my_groups' | 'assigned_to_me' | 'awaiting_my_approval'
-export const ACL_CONDITIONS: AclCondition[] = ['all', 'requested_by_me', 'my_groups', 'assigned_to_me', 'awaiting_my_approval']
+export type AclCondition = 'all' | 'requested_by_me' | 'my_groups' | 'assigned_to_me' | 'awaiting_my_approval' | 'owned_by_me'
 export const CONDITION_LABEL: Record<AclCondition, string> = {
   all: 'Every record',
   requested_by_me: 'Raised by or for them',
   my_groups: 'Assigned to one of their groups',
   assigned_to_me: 'Assigned to them',
   awaiting_my_approval: 'In their approval chain',
+  owned_by_me: 'Owned by them',
 }
 export interface AclRule {
   id: string
@@ -116,7 +120,8 @@ export interface AclFieldInfo {
 export interface AclRuleList {
   rules: AclRule[]
   fields: Partial<Record<AccessTable, AclFieldInfo[]>>
-  ticketTables: AccessTable[]
+  /** The conditions a rule can take, for the tables whose records belong to someone. */
+  conditions: Partial<Record<AccessTable, AclCondition[]>>
   /** The tables this workspace uses. */
   tables: AccessTable[]
 }
@@ -542,6 +547,9 @@ export const PRIORITY_LABEL: Record<Priority, string> = {
   P3: 'P3: One user or small group blocked',
   P4: 'P4: Minor issue or question',
 }
+
+/** Sales people who aren't staff too: their menu and home page are about deals, and tickets aren't theirs. */
+export const isSales = (user: User) => !isStaff(user) && user.roles.includes('sales') && can(user, 'deals', 'read')
 
 export const isStaff = (user: User) => user.roles.some((r) => r === 'agent' || r === 'manager' || r === 'admin')
 

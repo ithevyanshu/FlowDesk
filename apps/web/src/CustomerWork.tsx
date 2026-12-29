@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { api, can, STATUS_LABEL, type Page, type TicketListItem, type User } from './api'
+import { api, can, isStaff, STATUS_LABEL, type Page, type TicketListItem, type User } from './api'
 import { AssetState, type AssetListItem } from './assets'
+import { DealStageName, money, type Deal } from './deals'
 import { dayKey, duration } from './time'
 
 /** How many of each show before the reader is sent to the list. */
@@ -57,6 +58,40 @@ export function CustomerTickets({ query, raise }: { query: { company: string } |
         <p className="muted small">None yet.</p>
       )}
       {all.total > all.items.length && <Link to={`/tickets?${q}&status=`}>All {all.total} tickets</Link>}
+    </section>
+  )
+}
+
+/** The deals with a customer that this person may see, those closing soonest first. */
+export function CustomerDeals({ query, add }: { query: { company: string } | { contact: string }; add?: string }) {
+  const q = new URLSearchParams(query).toString()
+  const deals = useLoaded<Page<Deal>>(`/deals?${q}&sort=stage&pageSize=${SHOWN}`)
+  if (!deals) return null
+  return (
+    <section className="related-list" aria-labelledby="customer-deals-title">
+      <div className="related-list-head">
+        <h2 id="customer-deals-title">Deals</h2>
+        {add && (
+          <Link className="button secondary small" to={add}>
+            New deal
+          </Link>
+        )}
+      </div>
+      {deals.items.length ? (
+        <ul className="link-list">
+          {deals.items.map((d) => (
+            <li key={d.id}>
+              <Link to={`/deals/${d.number}`}>{d.number}</Link>
+              <span className="link-title">{d.title}</span>
+              {d.value !== null && <span>{money(d.value, d.currency)}</span>}
+              <DealStageName stage={d.stage} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted small">None yet.</p>
+      )}
+      {deals.total > deals.items.length && <Link to={`/deals?${q}&kind=`}>All {deals.total} deals</Link>}
     </section>
   )
 }
@@ -138,13 +173,14 @@ function CustomerTime({ company }: { company: string }) {
   )
 }
 
-/** What the desk does for a company: its tickets, its assets and the time spent. */
+/** What's going on with a company: deals with it, its tickets, its assets and the time spent. */
 export function CompanyWork({ me, company }: { me: User; company: string }) {
   return (
     <>
+      {can(me, 'deals', 'read') && <CustomerDeals query={{ company }} add={can(me, 'deals', 'create') ? `/deals/new?company=${company}` : undefined} />}
       {(can(me, 'incidents', 'read') || can(me, 'requests', 'read')) && <CustomerTickets query={{ company }} raise={can(me, 'incidents', 'create') ? `/incidents/new?company=${company}` : undefined} />}
       {can(me, 'assets', 'read') && <CustomerAssets company={company} />}
-      <CustomerTime company={company} />
+      {isStaff(me) && <CustomerTime company={company} />}
     </>
   )
 }

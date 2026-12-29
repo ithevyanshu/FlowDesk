@@ -337,10 +337,17 @@ export class CloneService {
           address: '',
           description: '',
         });
+      for (const d of tables.deals)
+        Object.assign(d, {
+          title: `Deal ${String(d.number)}`,
+          description: '',
+          lostReason: d.lostReason ? '(masked)' : '',
+        });
       // What companies were called is in the history too: theirs, and that of tickets and assets.
       for (const a of tables.audit_log) {
         const changes = a.changes as Record<string, unknown> | null;
-        if (a.entityType === 'company') a.changes = null;
+        if (a.entityType === 'company' || a.entityType === 'deal')
+          a.changes = null;
         else
           for (const key of ['company', 'companies'])
             if (changes?.[key]) changes[key] = { from: null, to: '(masked)' };

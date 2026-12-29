@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router'
-import { api, ApiError, can, canImport, isStaff, type User } from './api'
+import { api, ApiError, can, canImport, isSales, isStaff, type User } from './api'
 import { Logo } from './Logo'
 import SignInScene from './SignInScene'
 import { TopBar } from './TopBar'
@@ -63,6 +63,12 @@ import ConfigSetDetail from './pages/ConfigSetDetail'
 import Cloning from './pages/Cloning'
 import SystemLogs from './pages/SystemLogs'
 import UsersList from './pages/UsersList'
+import DealDetail from './pages/DealDetail'
+import DealsList from './pages/DealsList'
+import DealStages from './pages/DealStages'
+import NewDeal from './pages/NewDeal'
+import Pipeline from './pages/Pipeline'
+import SalesHome from './pages/SalesHome'
 import Organisation from './pages/Organisation'
 import Branding from './pages/Branding'
 import Agents from './pages/Agents'
@@ -150,19 +156,22 @@ export default function App() {
 
 /**
  * Two shells: the desk (module menus, dashboard) for agents, managers and admins, and the
- * self-service portal (/portal/...) for everyone else. People without desk access get the
+ * self-service portal (/portal/...) for everyone else. Sales people get the desk's shell with a menu
+ * and home page of their own, and no ticket pages. People without desk access get the
  * portal's routes only; their old desk links (emails, bookmarks) lead into the portal.
  * Staff can open the portal too.
  */
 function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => void }) {
   const location = useLocation()
   const staff = isStaff(user)
-  const portal = !staff || location.pathname.startsWith('/portal')
+  const sales = isSales(user)
+  const desk = staff || sales
+  const portal = !desk || location.pathname.startsWith('/portal')
   const admin = user.roles.includes('admin')
   const routes = (
     <Routes>
-      {/* Requesters land on the self-service portal; the desk on the dashboard. */}
-      <Route path="/" element={staff ? <Dashboard user={user} /> : <Navigate to="/portal" replace />} />
+      {/* Requesters land on the self-service portal, the desk on the dashboard, sales people on their deals. */}
+      <Route path="/" element={staff ? <Dashboard user={user} /> : sales ? <SalesHome user={user} /> : <Navigate to="/portal" replace />} />
       <Route path="/portal" element={<Portal user={user} />} />
       {can(user, 'incidents', 'create') && <Route path="/portal/report" element={<NewTicket user={user} kind="incident" />} />}
       {can(user, 'requests', 'create') && <Route path="/portal/request" element={<NewTicket user={user} kind="request" />} />}
@@ -186,6 +195,21 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
           <Route path="/approvals" element={<Navigate to="/portal/approvals" replace />} />
         </>
       )}
+      {desk && (
+        <>
+          <Route path="/search" element={<SearchResults />} />
+          {can(user, 'deals', 'read') && <Route path="/pipeline" element={<Pipeline user={user} />} />}
+          {can(user, 'deals', 'read') && <Route path="/deals" element={<DealsList me={user} />} />}
+          {can(user, 'deals', 'create') && <Route path="/deals/new" element={<NewDeal me={user} />} />}
+          {can(user, 'deals', 'read') && <Route path="/deals/:ref" element={<DealDetail me={user} />} />}
+          {can(user, 'companies', 'read') && <Route path="/companies" element={<CompaniesList me={user} />} />}
+          {can(user, 'companies', 'create') && <Route path="/companies/new" element={<NewCompany />} />}
+          {can(user, 'companies', 'read') && <Route path="/companies/:ref" element={<CompanyDetail me={user} />} />}
+          {can(user, 'contacts', 'read') && <Route path="/contacts" element={<ContactsList me={user} />} />}
+          {can(user, 'contacts', 'create') && <Route path="/contacts/new" element={<NewContact />} />}
+          {can(user, 'contacts', 'read') && <Route path="/contacts/:id" element={<ContactDetail me={user} />} />}
+        </>
+      )}
       {staff && (
         <>
 
@@ -201,7 +225,6 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       <Route path="/tickets" element={<TicketList user={user} />} />
       <Route path="/tickets/new" element={<NewTicketRedirect />} />
       <Route path="/tickets/:ref" element={<TicketDetail user={user} />} />
-      <Route path="/search" element={<SearchResults />} />
       {can(user, 'subtasks', 'read') && <Route path="/subtasks" element={<SubtasksList me={user} />} />}
       {staff && <Route path="/board" element={<TaskBoard user={user} />} />}
       {can(user, 'subtasks', 'create') && <Route path="/subtasks/new" element={<NewSubtask />} />}
@@ -225,12 +248,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'assets', 'create') && <Route path="/assets/new" element={<NewAsset me={user} />} />}
       {can(user, 'assets', 'read') && <Route path="/assets/:ref" element={<AssetDetail me={user} />} />}
       {admin && can(user, 'assets', 'read') && <Route path="/asset-classes" element={<AssetClasses />} />}
-      {can(user, 'companies', 'read') && <Route path="/companies" element={<CompaniesList me={user} />} />}
-      {can(user, 'companies', 'create') && <Route path="/companies/new" element={<NewCompany />} />}
-      {can(user, 'companies', 'read') && <Route path="/companies/:ref" element={<CompanyDetail me={user} />} />}
-      {can(user, 'contacts', 'read') && <Route path="/contacts" element={<ContactsList me={user} />} />}
-      {can(user, 'contacts', 'create') && <Route path="/contacts/new" element={<NewContact />} />}
-      {can(user, 'contacts', 'read') && <Route path="/contacts/:id" element={<ContactDetail me={user} />} />}
+      {admin && can(user, 'deals', 'read') && <Route path="/deal-stages" element={<DealStages />} />}
 
       {can(user, 'users', 'read') && <Route path="/users" element={<UsersList me={user} />} />}
       {can(user, 'users', 'create') && <Route path="/users/new" element={<UserForm me={user} />} />}
@@ -312,7 +330,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       <TopBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />
       <PinnedNav user={user} />
       <main className="content">{routes}</main>
-      <AgentPanel user={user} />
+      {staff && <AgentPanel user={user} />}
     </div>
     </ListLayoutsProvider>
   )

@@ -19,7 +19,7 @@ import {
 } from '../database/schema.js';
 import { orgId } from '../tenancy/tenant.js';
 import type { User } from '../users/user.js';
-import { ACL_FIELDS, DEFAULT_RULES, defaultRules, TICKET_TABLES, type RuleSpec } from './access-defaults.js';
+import { ACL_FIELDS, DEFAULT_RULES, defaultRules, TABLE_CONDITIONS, type RuleSpec } from './access-defaults.js';
 import { ConfigRecorder } from '../config-sets/recorder.service.js';
 
 export type AclRule = typeof aclRules.$inferSelect;
@@ -109,6 +109,19 @@ export class AccessService implements OnModuleInit {
     const rules = this.matching(user, tableFor(ticket.type), operation);
     if (operation === 'read' && ticket.affectedIds?.includes(user.id) && rules.some((r) => r.condition === 'requested_by_me')) return true;
     return this.holds(user, rules, ticket);
+  }
+
+  /** How much this rule set opens of the deals: every one, the person's own, or none. */
+  dealScope(user: User | null | undefined, operation: AclOperation): 'all' | 'own' | null {
+    const rules = this.matching(user, 'deals', operation);
+    if (!rules.length) return null;
+    return rules.some((r) => r.condition === 'all') ? 'all' : 'own';
+  }
+
+  /** May this person do this to this deal? */
+  canDeal(user: User | null | undefined, operation: AclOperation, deal: { ownerId: string | null }) {
+    const scope = this.dealScope(user, operation);
+    return scope === 'all' || (scope === 'own' && deal.ownerId === user!.id);
   }
 
   /**
@@ -219,7 +232,7 @@ export class AccessService implements OnModuleInit {
   }
 
   list() {
-    return { rules: this.ours().filter((r) => this.inUse(r.table)), fields: ACL_FIELDS, ticketTables: TICKET_TABLES, tables: ACCESS_TABLES.filter((t) => this.inUse(t)) };
+    return { rules: this.ours().filter((r) => this.inUse(r.table)), fields: ACL_FIELDS, conditions: TABLE_CONDITIONS, tables: ACCESS_TABLES.filter((t) => this.inUse(t)) };
   }
 
   get(id: string) {
@@ -302,7 +315,7 @@ export class AccessService implements OnModuleInit {
     return this.list();
   }
 
-  /** Conditions only apply to tickets, and not to creating one (there is no ticket yet). */
+  /** Conditions only apply to tickets and deals, and not to creating one (there is no record yet). */
   private validate(input: RuleInput) {
     const field = input.field || null;
     if (field) {
@@ -311,8 +324,8 @@ export class AccessService implements OnModuleInit {
       if (!known.operations.includes(input.operation)) throw new BadRequestException(`"${known.label}" can't have a ${input.operation} rule`);
     }
     const condition: AclCondition = input.condition ?? 'all';
-    if (condition !== 'all' && (!TICKET_TABLES.includes(input.table) || input.operation === 'create')) {
-      throw new BadRequestException('Conditions apply to reading and changing tickets only');
+    if (condition !== 'all' && (input.operation === 'create' || !TABLE_CONDITIONS[input.table]?.includes(condition))) {
+      throw new BadRequestException('Conditions apply to reading and changing tickets or deals only, each with their own');
     }
     return {
       table: input.table,

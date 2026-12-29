@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { timeRangeSchema } from '../time/time.schemas.js';
 import { listAssetsSchema } from '../assets/assets.schemas.js';
 import { listCompaniesSchema, listContactsSchema } from '../crm/crm.schemas.js';
+import { listDealsSchema } from '../crm/deals.schemas.js';
 import { listChangesSchema } from '../changes/changes.schemas.js';
 import { listProblemsSchema } from '../problems/problems.schemas.js';
 import { listSubtasksSchema } from '../subtasks/subtasks.schemas.js';
@@ -61,6 +62,7 @@ const subtaskFilters = listSubtasksSchema.omit({ page: true, pageSize: true });
 const assetFilters = listAssetsSchema.omit({ page: true, pageSize: true });
 const companyFilters = listCompaniesSchema.omit({ page: true, pageSize: true });
 const contactFilters = listContactsSchema.omit({ page: true, pageSize: true });
+const dealFilters = listDealsSchema.omit({ page: true, pageSize: true });
 const changeFilters = listChangesSchema.omit({ page: true, pageSize: true });
 const problemFilters = listProblemsSchema.omit({ page: true, pageSize: true });
 
@@ -81,9 +83,11 @@ function filtersFor(table: ExportTable, query: Record<string, unknown>) {
                 ? companyFilters
                 : table === 'contacts'
                   ? contactFilters
-                  : table === 'time'
-                    ? timeRangeSchema
-                    : z.object({});
+                  : table === 'deals'
+                    ? dealFilters
+                    : table === 'time'
+                      ? timeRangeSchema
+                      : z.object({});
   const parsed = schema.safeParse(rest);
   if (!parsed.success)
     throw new BadRequestException(

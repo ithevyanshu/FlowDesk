@@ -1,9 +1,9 @@
 // The fields each table has, and the rules that decide whether a field shows and must be filled.
 // Pure: no I/O, so the web app's copy of these rules can be checked against the tests.
-import { ASSET_STATUSES, CHANGE_STATUSES, COMPANY_STATUSES, KB_STATUSES, PROBLEM_STATUSES, SUBTASK_STATUSES, TICKET_STATUSES, type AccessTable, type CustomFieldType, type FieldStateRule } from '../database/schema.js';
+import { ASSET_STATUSES, CHANGE_STATUSES, COMPANY_STATUSES, DEAL_STAGE_KINDS, KB_STATUSES, PROBLEM_STATUSES, SUBTASK_STATUSES, TICKET_STATUSES, type AccessTable, type CustomFieldType, type FieldStateRule } from '../database/schema.js';
 
 /** The tables admins can shape: every table of records. */
-export const CUSTOM_TABLES = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'companies', 'contacts', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'slas'] as const satisfies readonly AccessTable[];
+export const CUSTOM_TABLES = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'companies', 'contacts', 'deals', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'slas'] as const satisfies readonly AccessTable[];
 export type CustomTable = (typeof CUSTOM_TABLES)[number];
 
 export interface BuiltInField {
@@ -117,6 +117,20 @@ export const TABLES: Record<CustomTable, { label: string; states: readonly strin
       field('company', 'Company', 'companyId'),
       field('account', 'Account', 'userId'),
       field('notes', 'Notes', 'notes'),
+    ],
+  },
+  deals: {
+    label: 'Deals',
+    states: DEAL_STAGE_KINDS,
+    fields: [
+      core('title', 'Title'),
+      core('company', 'Company', 'companyId'),
+      core('stage', 'Stage', 'stageId'),
+      core('owner', 'Owner', 'ownerId'),
+      field('contact', 'Contact', 'contactId'),
+      field('value', 'Value', 'value'),
+      field('close', 'Expected close', 'expectedClose'),
+      field('description', 'Description', 'description'),
     ],
   },
   users: { label: 'Users', states: [], fields: [core('name', 'Name'), core('email', 'Email'), core('roles', 'Roles')] },

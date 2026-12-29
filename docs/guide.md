@@ -49,7 +49,7 @@ Open http://localhost:5173 and sign in with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PAS
 ## Sign-in and roles
 
 - Email + password; sessions are `HttpOnly` cookies stored in PostgreSQL. Cross-site writes are refused.
-- Roles: `requester`, `agent`, `approver`, `manager`, `admin` (a user can have several). Every route is closed unless it declares a policy (`@Can(...)`) or is `@Public()`.
+- Roles: `requester`, `agent`, `approver`, `manager`, `admin`, `list_editor`, `sales` (a user can have several). Every route is closed unless it declares a policy (`@Can(...)`) or is `@Public()`.
 - Organisations sign up from the homepage (`POST /api/signup`): each gets its own workspace with the starter groups, SLAs, catalog and articles, and its first admin. `SIGNUP=closed` stops new workspaces. Inside a workspace, admins create users (`POST /api/users`).
 - Signed-out visitors get the public site (`apps/web/src/site/`): the homepage, Self-hosting, Help, Terms and Privacy. Terms and Privacy are plain-language drafts: fill in the operator's name, address, country, contact email and providers (`OPERATOR` in `site/paths.ts`, and the marked spots in `Site.tsx`) and have a lawyer review them before going live. The homepage's screenshots in `apps/web/public/screens/` are of the sample data.
 - **Adding SSO later:** `@nestjs/authentication` has a built-in OpenID Connect flow (Entra ID, Google, Okta). It creates the same session through `SignInService`, so `SessionAuth` and every policy stay unchanged. External accounts link to users through the `user_identities` table; `users.password_hash` is nullable for SSO-only accounts.
@@ -238,7 +238,7 @@ Migration `0007_availability_and_access`.
 
 ## Access control, SLA definitions and list columns
 
-**Access control.** *Administration, Access control* (`/acl`, admins only) lists rules. A rule names a table, an operation (read, create or write), optionally one field, the roles it's for (none ticked means everyone), and for incidents and requests which records: every record, raised by or for them, in their groups, assigned to them, or in their approval chain.
+**Access control.** *Administration, Access control* (`/acl`, admins only) lists rules. A rule names a table, an operation (read, create or write), optionally one field, the roles it's for (none ticked means everyone), and for incidents and requests which records: every record, raised by or for them, in their groups, assigned to them, or in their approval chain. A deal's rule can be for every deal or only those they own.
 - Someone may do something when any active rule for that table and operation names one of their roles and its condition holds for the record. With no rule, nobody can.
 - **Field rules** narrow one field. Once a field has a rule, only the people its rules let in may use it, and they still need the record rule. Ticket fields: priority, category, assignment group and assignee (write), work notes (read and write), and raising a ticket for someone else (create). Users: roles (write).
 - Incidents and service requests have their own rules, so each type of ticket can be opened up or closed down on its own.
@@ -257,7 +257,7 @@ Migrations `0008_acl_rules_sla_definitions_list_layouts` (new tables; the SLA po
 
 **Subtasks.** An incident or request being worked can be split into subtasks (*New subtask* on the ticket), each handed to any assignment group and, optionally, one of its members. They're numbered `TASK0001001` and onwards, listed under the ticket and in *Service desk, Subtasks* (`/subtasks`: open, closed or all, by queue). A subtask goes Open, In progress, On hold, then Complete (with a note) or Cancelled (with a reason). The parent can't be resolved while any subtask is open: its Resolve button says which ones are left, and the API refuses with 409. Subtask changes are on the subtask's history, and adding, closing or reopening one is on the parent's. Access rules cover the `subtasks` table like the others: staff can read, add and change them by default. `POST /api/tickets/:ref/subtasks`, `GET /api/subtasks`, `GET`/`PATCH /api/subtasks/:ref`, `POST /api/subtasks/:ref/transitions`, `GET /api/subtasks/:ref/activity`.
 
-**Tables and fields.** *Administration, Tables and fields* (`/tables`, admins only) shapes every table: incidents, requests, subtasks, problems, changes, assets, companies, contacts, users, groups, categories, catalog items, knowledge articles and SLA definitions.
+**Tables and fields.** *Administration, Tables and fields* (`/tables`, admins only) shapes every table: incidents, requests, subtasks, problems, changes, assets, companies, contacts, deals, users, groups, categories, catalog items, knowledge articles and SLA definitions.
 - **Add a column**: text, long text, number, date, yes or no, or a choice from a list, with optional help text. It shows on the table's forms, and as a column a list editor can add to its list. Added columns are stored in each record's `custom` values under `u_<name>`.
 - **Available, mandatory, hidden.** Any field that isn't the record's title-like core (title, priority, name and so on) can be switched off, made mandatory or hidden. Off removes it from forms and lists and never asks for it, keeping values already saved. Mandatory beats hidden.
 - **By state.** For tables with states (tickets, subtasks, articles) each state can say otherwise, for example *Asset tag mandatory when resolved*. A state's rule applies when a record moves into it and while it stays there; the API checks it, so it holds outside the forms too.
@@ -267,7 +267,7 @@ Migration `0010_subtasks_and_table_fields` adds both, the subtask access rules a
 
 ## Exporting data
 
-Every list has **Export** (CSV, XML or JSON): incidents, requests, subtasks, problems, changes, assets, companies, contacts, users, groups, categories, the catalog, knowledge and SLA definitions. The API is `GET /api/export/<table>?format=csv|xml|json`, with the list's own filters for tickets and subtasks (`status`, `priority`, `q`, `group`, `assignee`, `from`, `to`…).
+Every list has **Export** (CSV, XML or JSON): incidents, requests, subtasks, problems, changes, assets, companies, contacts, deals, users, groups, categories, the catalog, knowledge and SLA definitions. The API is `GET /api/export/<table>?format=csv|xml|json`, with the list's own filters for tickets and subtasks (`status`, `priority`, `q`, `group`, `assignee`, `from`, `to`…).
 
 - **What's in it:** what the person may see, nothing more. Tickets and subtasks use their list's filters and the access rules' read conditions (`listWhere` in each service). Requesters export only their own tickets. Only admins export people, and passwords or sign-in details never leave. Group members are left out for anyone who can't read users. Knowledge readers get published articles only.
 - **Columns:** the built-in fields, then every active added field. References are readable: people by email, groups and categories by name, a subtask's parent by number. `sys_id` holds the row's id, so a file can come back in as updates once import exists.
@@ -534,7 +534,7 @@ Access rules cover the `assets` table: staff read, create and change them by def
 
 ## Customers (CRM)
 
-**Companies** and **contacts**: who the workspace supports or hopes to. Off by default; an admin turns it on under *Platform, Workspace*, "Keep companies and contacts (CRM)" (`organisations.crm_enabled`). While it's off nobody has access to either table whatever the rules say, because `AccessService` answers no for them: the menu, API, search, import and export all follow. Turning it off keeps the records.
+**Companies** and **contacts**: who the workspace supports or hopes to. Off by default; an admin turns it on under *Platform, Workspace*, "Keep companies, contacts and deals (CRM)" (`organisations.crm_enabled`). While it's off nobody has access to these tables whatever the rules say, because `AccessService` answers no for them: the menu, API, search, import and export all follow. Turning it off keeps the records.
 
 - **Companies** (`/companies`) are numbered `ACC0001001`, with a status (prospect, customer, former customer), a website, email domains, an industry, an owner, an address and the company they're part of. Domains are stored bare (`acme.com`), and public ones such as gmail.com are refused (`src/crm/domains.ts`).
 - **Contacts** (`/contacts`) are people at a company. They aren't accounts and can't sign in; one may be linked to an account. "Asked not to be emailed" and "not to be called" are notes for the desk: FlowDesk doesn't email contacts yet. Someone who changes jobs is marked as having left.
@@ -558,7 +558,21 @@ With the CRM on, a ticket may be for a company and one of its contacts. Tickets 
 
 `GET /api/tickets`, `/api/assets` and `/api/time/report` take `company=` (Sys ID or number), tickets also `contact=` (Sys ID). `POST`/`PATCH /api/tickets` take `company` and `contactId`, assets `company`, SLA definitions `companies`. Migration `0030_customer_tickets`.
 
-`GET`/`POST /api/companies`, `GET /api/companies/similar`, `GET`/`PATCH /api/companies/:ref` (Sys ID or number), `GET …/activity`; the same for `/api/contacts/:id`, plus `POST /api/contacts/:id/erase`. Migration `0029_crm`. What comes next is in `docs/design/crm-poa.md`.
+`GET`/`POST /api/companies`, `GET /api/companies/similar`, `GET`/`PATCH /api/companies/:ref` (Sys ID or number), `GET …/activity`; the same for `/api/contacts/:id`, plus `POST /api/contacts/:id/erase`. Migration `0029_crm`.
+
+### Deals and the pipeline
+
+- **Sales people** have the `sales` role. On its own it gives a menu of deals, companies and contacts, a home page of their open deals, and nothing of the desk: no tickets, assets, time, reports or directory. They read, create and change companies and contacts, and work the deals they own. Someone who is also an agent, manager or admin keeps the desk's menu and home page. Give someone Requester as well for them to raise their own tickets in the portal.
+- **Deals** (`/deals`) are numbered `OPP0001001`, always with a company, and may have a contact there, a value, an expected close date and a description. By default managers and admins see every deal, sales people only their own (someone else's answers 404), and agents none. Those rules are ordinary access rules on the `deals` table, with the condition *Owned by them*, so an admin can change them.
+- **Owners.** Whoever adds a deal owns it. Only someone who may change every deal can hand one to somebody else, and only to an active person who can see deals.
+- **Stages** (`/deal-stages`, admins) are New, Qualified, Proposal, Negotiation, Won and Lost to start with. Each has a chance of winning and is open, won or lost, which can't be changed later. A stage with deals in it, or the last of its kind, can't be deleted.
+- **Pipeline** (`/pipeline`) shows a lane for each stage with its number of deals and their value. Drag a card, or use its *Move to…* menu. It loads up to 100 open deals, those due soonest first, and the latest 20 that were won or lost; a lane with more links to the list.
+- **Losing a deal** needs a reason. Opening it again clears the reason and the day it closed. Winning one doesn't change the company's status: do that on the company.
+- **Money.** Values are exact decimals in one currency per workspace (*Platform, Workspace*; INR unless changed). Changing the currency relabels the amounts and converts nothing.
+
+Deals take custom fields, condition filters, global search and export; there's no import. Clones carry deals and stages, and a test clone masks titles, descriptions, reasons and history. A clone file made before migration `0031_sales` restores without stages: an admin adds them before the first deal. Stages aren't part of config sets.
+
+`GET`/`POST /api/deals`, `GET /api/deals/summary` (count and value by stage, with the list's filters), `GET /api/deals/owners`, `GET`/`PATCH /api/deals/:ref` (Sys ID or number), `GET …/activity`. The list takes `kind=` (open, won, lost), `stage=`, `owner=` (me, none or a Sys ID), `company=`, `contact=` and `closeBefore=`. `GET`/`POST /api/deal-stages`, `PUT /api/deal-stages/order`, `PATCH`/`DELETE /api/deal-stages/:id`. Migration `0031_sales` adds both tables, the role, the stages and the rules to every workspace. Back up before applying it to the pilot. What comes next is in `docs/design/crm-poa.md`.
 
 ## Merging duplicate tickets
 

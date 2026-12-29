@@ -8,6 +8,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   primaryKey,
@@ -32,8 +33,8 @@ const updatedAt = () =>
 
 // ---------------------------------------------------------------- enums
 
-/** list_editor chooses the columns everyone sees on each list. */
-export const ROLES = ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor'] as const;
+/** list_editor chooses the columns everyone sees on each list; sales works deals, and no tickets (isStaff). */
+export const ROLES = ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor', 'sales'] as const;
 export type Role = (typeof ROLES)[number];
 export const roleEnum = pgEnum('role', ROLES);
 
@@ -43,16 +44,16 @@ export type Availability = (typeof AVAILABILITY)[number];
 export const availabilityEnum = pgEnum('availability', AVAILABILITY);
 
 /** The tables an admin grants per role, and how far: none, read, or read and write. */
-export const ACCESS_TABLES = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'companies', 'contacts', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas', 'services', 'status_notices'] as const;
+export const ACCESS_TABLES = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'companies', 'contacts', 'deals', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas', 'services', 'status_notices'] as const;
 export type AccessTable = (typeof ACCESS_TABLES)[number];
 /** The CRM's tables: nobody has access to them until the workspace turns the CRM on (organisations.crm_enabled). */
-export const CRM_TABLES: readonly AccessTable[] = ['companies', 'contacts'];
+export const CRM_TABLES: readonly AccessTable[] = ['companies', 'contacts', 'deals'];
 /** Nothing in FlowDesk is deleted: people are deactivated and articles archived, which are writes. */
 export const ACL_OPERATIONS = ['read', 'create', 'write'] as const;
 export type AclOperation = (typeof ACL_OPERATIONS)[number];
 export const aclOperationEnum = pgEnum('acl_operation', ACL_OPERATIONS);
-/** Which tickets a rule covers. Other tables only use 'all'. */
-export const ACL_CONDITIONS = ['all', 'requested_by_me', 'my_groups', 'assigned_to_me', 'awaiting_my_approval'] as const;
+/** Which tickets, or (owned_by_me) which deals, a rule covers. Other tables only use 'all'. */
+export const ACL_CONDITIONS = ['all', 'requested_by_me', 'my_groups', 'assigned_to_me', 'awaiting_my_approval', 'owned_by_me'] as const;
 export type AclCondition = (typeof ACL_CONDITIONS)[number];
 export const aclConditionEnum = pgEnum('acl_condition', ACL_CONDITIONS);
 
@@ -111,6 +112,10 @@ export const assetRelationEnum = pgEnum('asset_relation', ASSET_RELATIONS);
 export const COMPANY_STATUSES = ['prospect', 'customer', 'former'] as const;
 export type CompanyStatus = (typeof COMPANY_STATUSES)[number];
 export const companyStatusEnum = pgEnum('company_status', COMPANY_STATUSES);
+/** What a pipeline stage means for the deals in it: still being worked, or how they ended. */
+export const DEAL_STAGE_KINDS = ['open', 'won', 'lost'] as const;
+export type DealStageKind = (typeof DEAL_STAGE_KINDS)[number];
+export const dealStageKindEnum = pgEnum('deal_stage_kind', DEAL_STAGE_KINDS);
 /** The kinds of column an admin can add to a table. */
 export const CUSTOM_FIELD_TYPES = ['text', 'textarea', 'number', 'date', 'checkbox', 'choice'] as const;
 export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
@@ -149,6 +154,7 @@ export const organisations = pgTable('organisations', {
   changeCounter: integer('change_counter').notNull().default(1000),
   assetCounter: integer('asset_counter').notNull().default(1000),
   companyCounter: integer('company_counter').notNull().default(1000),
+  dealCounter: integer('deal_counter').notNull().default(1000),
   /** The workspace's own logo, on the attachments disk; null shows FlowDesk's. */
   logoKey: text('logo_key'),
   /** The name shown beside the logo in the header; null uses the workspace name. */
@@ -165,6 +171,8 @@ export const organisations = pgTable('organisations', {
   requireTime: boolean('require_time').notNull().default(false),
   /** Companies and contacts. Off, nobody has access to them, whatever the rules say; the records stay. */
   crmEnabled: boolean('crm_enabled').notNull().default(false),
+  /** What every deal's value is in (ISO 4217). Changing it relabels amounts; nothing is converted. */
+  currency: text('currency').notNull().default('INR'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -693,6 +701,58 @@ export const contacts = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [index().on(t.orgId, t.email), index().on(t.companyId), uniqueIndex('contacts_user_uq').on(t.userId)],
+);
+
+/** The steps a deal goes through, in order. Admins set them up; at least one of each kind stays. */
+export const dealStages = pgTable(
+  'deal_stages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    name: text('name').notNull(),
+    position: integer('position').notNull(),
+    /** The chance of winning a deal here, in percent: 100 once won, 0 once lost. */
+    probability: integer('probability').notNull(),
+    kind: dealStageKindEnum('kind').notNull().default('open'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.orgId, t.position)],
+);
+
+/** Something the workspace hopes to sell to a company. A lead is a deal in the first stage. */
+export const deals = pgTable(
+  'deals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    /** OPP0001001: counted per workspace (organisations.deal_counter). */
+    number: text('number').notNull(),
+    title: text('title').notNull(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    contactId: uuid('contact_id').references(() => contacts.id),
+    stageId: uuid('stage_id')
+      .notNull()
+      .references(() => dealStages.id),
+    /** An exact amount in the workspace's currency (organisations.currency); null until someone knows. */
+    value: numeric('value', { precision: 14, scale: 2 }),
+    expectedClose: date('expected_close', { mode: 'string' }),
+    /** Whose deal it is: sales people see only their own (acl_rules, owned_by_me). */
+    ownerId: uuid('owner_id').references(() => users.id),
+    lostReason: text('lost_reason').notNull().default(''),
+    description: text('description').notNull().default(''),
+    /** When it was won or lost; null while it's open. */
+    closedAt: at('closed_at'),
+    custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
+    createdById: uuid('created_by_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('deals_org_number_uq').on(t.orgId, t.number), index().on(t.stageId), index().on(t.companyId), index().on(t.contactId), index().on(t.ownerId)],
 );
 
 /** Times nothing should change, such as year-end close. A change inside one needs a reason. */

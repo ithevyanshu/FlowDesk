@@ -3,6 +3,7 @@
 // first workspace) and by sign-up (every other one). Everything here can be changed afterwards.
 import { STARTER_CLASSES } from '../assets/starter-classes.js';
 import { defaultRules } from '../access/access-defaults.js';
+import { DEFAULT_STAGES } from '../crm/deal-defaults.js';
 import type { Db } from '../database/db.js';
 import {
   businessCalendars,
@@ -13,6 +14,7 @@ import {
   organisations,
   aclRules,
   assetClasses,
+  dealStages,
   slaPolicies,
   users,
   type CatalogField,
@@ -169,6 +171,7 @@ export async function provisionOrganisation(db: Db, input: NewOrganisation) {
     );
 
     await tx.insert(assetClasses).values(STARTER_CLASSES.map((c) => ({ orgId, ...c })));
+    await tx.insert(dealStages).values(DEFAULT_STAGES.map((s) => ({ orgId, ...s })));
     await tx.insert(aclRules).values(defaultRules(orgId));
     return { orgId, adminId: admin.id };
   });

@@ -90,10 +90,10 @@ With me building, expect roughly an hour of working time per phase, and more for
 - [x] CRM-10: SLA definitions that apply to chosen companies
 
 **Phase 3**
-- [ ] CRM-11: `sales` role with its own menu and home page
-- [ ] CRM-12: Deals, and stage setup for admins
-- [ ] CRM-13: Pipeline board
-- [ ] CRM-14: Owner-based access rules
+- [x] CRM-11: `sales` role with its own menu and home page
+- [x] CRM-12: Deals, and stage setup for admins
+- [x] CRM-13: Pipeline board
+- [x] CRM-14: Owner-based access rules
 
 **Phase 4**
 - [ ] CRM-15: Activities and a timeline on each record
@@ -113,7 +113,7 @@ With me building, expect roughly an hour of working time per phase, and more for
 | One workspace sees another's customers | Every table carries its workspace; tests for each endpoint, as for existing modules |
 | Shared domains such as gmail.com match the wrong company | Never match on public email domains; only link automatically when exactly one company fits |
 | More personal data is held | Record contact preferences; let admins export and erase a contact. FlowDesk deletes nothing today, so erasing is a new kind of action |
-| The new role breaks the database update | Postgres can't use a new role value in the transaction that adds it, and default access rules need it. Settle this at the start of phase 3 and test on a copy of the pilot database |
+| The new role breaks the database update | Settled in phase 3. Postgres can't use a new role value in the transaction that adds it, and default access rules need it, so migration `0031_sales` rebuilds the type instead. Tested on a copy of the pilot database: everyone kept their roles |
 | The product loses focus | The CRM is off unless a workspace turns it on |
 
 Each phase needs a database backup first, the full test run, and a pilot refresh only when you ask.
@@ -126,7 +126,7 @@ Marketing campaigns, quotes and invoices, telephone integration, reading persona
 
 1. **Who are the customers?** Decided: both, with support first.
 2. **Are you using a CRM now?** If so, which one, and does its data need to move across?
-3. **Can all sales people see every deal, or only their own?** The plan assumes they see their own and managers see all.
-4. **Which currency?** The plan assumes INR.
+3. **Can all sales people see every deal, or only their own?** Built as the plan assumed: they see their own, managers and admins see all. An admin can change it in the access rules.
+4. **Which currency?** Built with INR as the default. An admin can change it under *Platform, Workspace*.
 
 Nothing here blocks phase 1. Question 2 is best answered before importing real customers, and 3 and 4 before phase 3.

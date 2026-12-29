@@ -11,12 +11,18 @@ interface Organisation {
   createdAt: string
   requireTime: boolean
   crmEnabled: boolean
+  currency: string
 }
 
 interface Limits {
   plan: 'free' | 'standard' | 'business' | 'enterprise'
   limits: { key: string; label: string; value: number; planValue: number }[]
 }
+
+const currencyNames = new Intl.DisplayNames(undefined, { type: 'currency' })
+const CURRENCIES = Intl.supportedValuesOf('currency')
+  .map((code) => ({ code, name: currencyNames.of(code) ?? code }))
+  .sort((a, b) => a.name.localeCompare(b.name))
 
 const PLAN_LABEL: Record<Limits['plan'], string> = { free: 'Free', standard: 'Standard', business: 'Business', enterprise: 'Enterprise' }
 
@@ -74,7 +80,7 @@ export default function OrganisationPage({ onAccessChanged }: { onAccessChanged:
     setError('')
     setNotice('')
     try {
-      const body = { name: String(form.get('name')).trim(), kind: form.get('kind'), requireTime: form.has('requireTime'), crmEnabled: form.has('crmEnabled') }
+      const body = { name: String(form.get('name')).trim(), kind: form.get('kind'), requireTime: form.has('requireTime'), crmEnabled: form.has('crmEnabled'), currency: form.get('currency') ?? undefined }
       const saved = await api<Organisation>('/organisation', { method: 'PATCH', body })
       setOrg(saved)
       setNotice('Saved.')
@@ -115,10 +121,26 @@ export default function OrganisationPage({ onAccessChanged }: { onAccessChanged:
           <label className="check">
             <input name="crmEnabled" type="checkbox" defaultChecked={org.crmEnabled} />
             <span>
-              Keep companies and contacts (CRM)
-              <span className="hint">Agents, managers and admins see and edit them, unless your access rules say otherwise. Turning it off hides them and keeps the records.</span>
+              Keep companies, contacts and deals (CRM)
+              <span className="hint">
+                Agents, managers and admins see companies and contacts. People with the Sales role see those and the deals they own; managers and admins see every deal. Your access rules can change
+                that. Turning it off hides them and keeps the records.
+              </span>
             </span>
           </label>
+          {org.crmEnabled && (
+            <label>
+              Currency of deals
+              <select name="currency" defaultValue={org.currency}>
+                {CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.name} ({c.code})
+                  </option>
+                ))}
+              </select>
+              <span className="hint">Changing it doesn’t convert the amounts deals have already.</span>
+            </label>
+          )}
           <p className="muted small">
             Everything in this workspace stays in it: people in other workspaces on this server can’t see your tickets, people or settings. Read the <a href="/privacy">privacy notice</a>.
           </p>

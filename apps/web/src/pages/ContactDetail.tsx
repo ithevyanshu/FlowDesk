@@ -5,7 +5,7 @@ import { ContactState, type Contact } from '../crm'
 import { ContactFields, readContactForm } from '../CrmInputs'
 import { CustomFacts } from '../FieldInputs'
 import { useFields } from '../fields'
-import { CustomerTickets } from '../CustomerWork'
+import { CustomerDeals, CustomerTickets } from '../CustomerWork'
 import { recordVisit } from '../nav/navStore'
 import { describeEdit, ErrorLine, History, useRun } from '../RecordParts'
 import { Fact } from './TicketDetail'
@@ -100,6 +100,7 @@ export default function ContactDetail({ me }: { me: User }) {
           )}
           {rules.show('notes') && contact.notes && <p className="prewrap">{contact.notes}</p>}
           {!contact.canEdit && !contact.erasedAt && <CustomFacts fields={rules.custom} values={contact.custom} />}
+          {can(me, 'deals', 'read') && <CustomerDeals key={`deals:${contact.id}`} query={{ contact: contact.id }} />}
           {(can(me, 'incidents', 'read') || can(me, 'requests', 'read')) && <CustomerTickets key={contact.id} query={{ contact: contact.id }} />}
           <History activity={activity} describe={describe} />
         </article>

@@ -4,7 +4,6 @@ import {
   api,
   ApiError,
   ACCESS_TABLE_LABEL,
-  ACL_CONDITIONS,
   ACL_OPERATIONS,
   CONDITION_LABEL,
   OPERATION_LABEL,
@@ -61,8 +60,9 @@ export default function AclForm() {
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }))
   const fields = (list?.fields[draft.table] ?? []).filter((f) => f.operations.includes(draft.operation))
-  // Conditions are about whose ticket it is, so they need a ticket: not for other tables or creating.
-  const conditional = !!list?.ticketTables.includes(draft.table) && draft.operation !== 'create'
+  // Conditions are about whose ticket or deal it is, so they need one: not for other tables or creating.
+  const conditions = list?.conditions[draft.table] ?? (['all'] as AclCondition[])
+  const conditional = conditions.length > 1 && draft.operation !== 'create'
   const locked = !!rule?.locked
 
   async function submit(event: FormEvent) {
@@ -194,13 +194,13 @@ export default function AclForm() {
           <label>
             Which records
             <select value={conditional ? draft.condition : 'all'} onChange={(e) => set('condition', e.target.value as AclCondition)} disabled={!conditional}>
-              {ACL_CONDITIONS.map((c) => (
+              {conditions.map((c) => (
                 <option key={c} value={c}>
                   {CONDITION_LABEL[c]}
                 </option>
               ))}
             </select>
-            {!conditional && <span className="hint">Only reading and changing incidents and requests can depend on the ticket.</span>}
+            {!conditional && <span className="hint">Only reading and changing incidents, requests and deals can depend on whose they are.</span>}
           </label>
           <label>
             Description

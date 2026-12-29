@@ -3,7 +3,7 @@ import { AgentPanelToggle } from './DeskAgentPanel'
 import { GlobalSearch } from './GlobalSearch'
 import { Link, useLocation } from 'react-router'
 import { Check, ChevronDown, KeyRound, LogOut, Menu, Moon, Plug, Sun, X } from 'lucide-react'
-import { api, AVAILABILITY_LABEL, AVAILABILITY_NOTE, type Availability, type User } from './api'
+import { api, AVAILABILITY_LABEL, AVAILABILITY_NOTE, isStaff, type Availability, type User } from './api'
 import { brandLabel, HeaderBrand, useBrand } from './brand'
 import { NavMenus, NavPanel } from './nav/Navigator'
 import { CurrentConfigSet } from './CurrentConfigSet'
@@ -77,7 +77,7 @@ export function TopBar({ user, onSignedOut, onChanged }: { user: User; onSignedO
       <div className="topbar-end">
         {user.roles.includes('admin') && <CurrentConfigSet />}
         <GlobalSearch />
-        <AgentPanelToggle />
+        {isStaff(user) && <AgentPanelToggle />}
         <AccountMenu
           user={user}
           open={open === 'account'}

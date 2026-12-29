@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
-import { api, can, isStaff, type User } from './api'
+import { api, can, isSales, isStaff, type User } from './api'
 import { brandLabel, HeaderBrand, useBrand } from './brand'
 import { AccountMenu } from './TopBar'
 import { applyTheme, currentTheme, watchSystemTheme, type Theme } from './theme'
@@ -54,9 +54,9 @@ export function PortalBar({ user, onSignedOut, onChanged }: { user: User; onSign
             {l.label}
           </NavLink>
         ))}
-        {staff && (
+        {(staff || isSales(user)) && (
           <Link to="/" className="portal-back">
-            Back to the desk
+            {staff ? 'Back to the desk' : 'Back to sales'}
           </Link>
         )}
       </nav>

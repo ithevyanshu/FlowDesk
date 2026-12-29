@@ -1,0 +1,50 @@
+import { Link } from 'react-router'
+import { can, isStaff, type User } from '../api'
+import { dealColumns, dealFilterFields, type Deal } from '../deals'
+import { useFields } from '../fields'
+import { PagedList } from '../PagedList'
+
+/** The deals this person may see: their own, or for managers everyone's. */
+export default function DealsList({ me }: { me: User }) {
+  const { info } = useFields('deals')
+  return (
+    <PagedList<Deal>
+      me={me}
+      path="/deals"
+      list="deals"
+      exportTable="deals"
+      title="Deals"
+      noun={['deal', 'deals']}
+      views={[
+        { label: 'Open', query: { kind: 'open' } },
+        { label: 'Won', query: { kind: 'won' } },
+        { label: 'Lost', query: { kind: 'lost' } },
+        { label: 'All', query: { kind: '' } },
+      ]}
+      queues={
+        isStaff(me)
+          ? [
+              { label: 'Every owner', query: { owner: '' } },
+              { label: 'Mine', query: { owner: 'me' } },
+              { label: 'Without an owner', query: { owner: 'none' } },
+            ]
+          : undefined
+      }
+      placeholder="Search title, number, company or Sys ID"
+      columns={dealColumns(info)}
+      filterFields={dealFilterFields(info)}
+      related={[
+        { to: '/pipeline', label: 'Pipeline' },
+        ...(can(me, 'companies', 'read') ? [{ to: '/companies', label: 'Companies' }] : []),
+      ]}
+      actions={
+        can(me, 'deals', 'create') && (
+          <Link className="button" to="/deals/new">
+            New deal
+          </Link>
+        )
+      }
+      empty="No deals in this view"
+    />
+  )
+}

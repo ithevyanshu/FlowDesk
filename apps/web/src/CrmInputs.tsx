@@ -74,7 +74,12 @@ export function CompanyFields({ company, show, required, custom }: { company?: C
   useEffect(() => {
     api<(User & { active: boolean })[]>('/users')
       .then((u) => setPeople(u.filter((p) => p.active)))
-      .catch(() => {})
+      // Sales people don't see the directory, but can still say a company is theirs.
+      .catch(() =>
+        api<User>('/me')
+          .then((me) => setPeople([{ ...me, active: true }]))
+          .catch(() => {}),
+      )
   }, [])
   const query = new URLSearchParams({ name: name.trim(), domains, ...(company && { not: company.id }) }).toString()
   // While editing, only what was changed can bring up another company.

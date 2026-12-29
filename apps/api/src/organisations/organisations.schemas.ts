@@ -38,8 +38,13 @@ export const updateOrganisationSchema = z
     showFlowdesk: z.boolean().optional(),
     /** Tickets can't be resolved until time is logged on them. */
     requireTime: z.boolean().optional(),
-    /** Companies and contacts, for whoever the access rules let in. */
+    /** Companies, contacts and deals, for whoever the access rules let in. */
     crmEnabled: z.boolean().optional(),
+    /** What deals are valued in, e.g. INR. */
+    currency: z
+      .string()
+      .refine((code) => Intl.supportedValuesOf('currency').includes(code), 'Not a currency code, such as INR')
+      .optional(),
   })
   .strict();
 export type UpdateOrganisationDto = z.infer<typeof updateOrganisationSchema>;

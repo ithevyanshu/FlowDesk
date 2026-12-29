@@ -16,6 +16,7 @@ import {
   type TicketType,
   type User,
 } from '../api'
+import { Board } from '../Board'
 import { RecordHeader } from '../Record'
 import { useFields } from '../fields'
 import { decodeConditions, encodeConditions, type Condition } from '../conditions'
@@ -122,8 +123,6 @@ export default function TaskBoard({ user }: { user: User }) {
   const [total, setTotal] = useState(0)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-  const [dragging, setDragging] = useState<Card | null>(null)
-  const [over, setOver] = useState<string | null>(null)
   const [pending, setPending] = useState<{ card: Card; to: string; requires: Note } | null>(null)
   const [busy, setBusy] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -253,92 +252,41 @@ export default function TaskBoard({ user }: { user: User }) {
       {!cards && !error && <p className="muted">Loading…</p>}
 
       {cards && (
-        <div className="board" style={{ gridTemplateColumns: `repeat(${lanes.length}, minmax(232px, 1fr))` }}>
-          {lanes.map((lane) => {
-            const laneCards = cards.filter((c) => laneOf(c) === lane.value)
-            const allowed = dragging ? targets(dragging).some((t) => t.value === lane.value) : false
-            const home = dragging && laneOf(dragging) === lane.value
-            return (
-              <section
-                key={lane.value}
-                className={`board-lane${dragging && !home ? (allowed ? ' drop-ok' : ' drop-no') : ''}${over === lane.value && allowed ? ' drop-over' : ''}`}
-                aria-labelledby={`lane-${lane.value}`}
-                onDragOver={(e) => {
-                  if (!allowed) return
-                  e.preventDefault()
-                  e.dataTransfer.dropEffect = 'move'
-                  setOver(lane.value)
-                }}
-                onDragLeave={() => setOver((o) => (o === lane.value ? null : o))}
-                onDrop={(e) => {
-                  e.preventDefault()
-                  const card = dragging
-                  setDragging(null)
-                  setOver(null)
-                  if (card && allowed) request(card, lane.value)
-                }}
-              >
-                <h2 id={`lane-${lane.value}`} className="board-lane-head">
-                  {laneField === 'status' ? <span className={`state ${kind === 'subtask' ? 'sub-' : ''}${lane.value}`}>{lane.label}</span> : <span className={`prio ${lane.value}`}>{lane.label}</span>}
-                  <span className="group-count">{laneCards.length}</span>
-                </h2>
-                <ol className="board-cards">
-                  {laneCards.map((card) => {
-                    const moves = targets(card)
-                    return (
-                      <li
-                        key={card.id}
-                        className={`board-card${dragging?.id === card.id ? ' dragging' : ''}${moves.length ? '' : ' fixed'}`}
-                        draggable={moves.length > 0 && !busy}
-                        onDragStart={(e) => {
-                          e.dataTransfer.effectAllowed = 'move'
-                          e.dataTransfer.setData('text/plain', card.number)
-                          setDragging(card)
-                        }}
-                        onDragEnd={() => {
-                          setDragging(null)
-                          setOver(null)
-                        }}
-                      >
-                        <div className="board-card-top">
-                          <Link to={kind === 'subtask' ? `/subtasks/${card.number}` : `/tickets/${card.number}`}>{card.number}</Link>
-                          {laneField === 'status' ? <span className={`prio ${card.priority}`}>{card.priority}</span> : <span className={`state ${kind === 'subtask' ? 'sub-' : ''}${card.status}`}>{kind === 'subtask' ? SUBTASK_STATUS_LABEL[card.status as keyof typeof SUBTASK_STATUS_LABEL] : STATUS_LABEL[card.status as keyof typeof STATUS_LABEL]}</span>}
-                        </div>
-                        <p className="board-card-title">{card.title}</p>
-                        <div className="board-card-meta">
-                          <span>{card.who ?? 'Unassigned'}</span>
-                          {card.parent && <span>for {card.parent}</span>}
-                          {card.sla && card.sla.state !== 'met' && (
-                            <span className={`sla-due ${card.sla.state}`} title={SLA_LABEL[card.sla.state]}>
-                              Due {formatDate(card.sla.dueAt)}
-                            </span>
-                          )}
-                        </div>
-                        {moves.length > 0 && (
-                          <select
-                            className="board-move"
-                            aria-label={`Move ${card.number}`}
-                            value=""
-                            disabled={busy}
-                            onChange={(e) => e.target.value && request(card, e.target.value)}
-                          >
-                            <option value="">Move to…</option>
-                            {moves.map((m) => (
-                              <option key={m.value} value={m.value}>
-                                {laneLabel(m.value)}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ol>
-                {laneCards.length === 0 && <p className="board-empty">Nothing here</p>}
-              </section>
-            )
-          })}
-        </div>
+        <Board
+          lanes={lanes.map((lane) => ({
+            ...lane,
+            head: (
+              <>
+                {laneField === 'status' ? <span className={`state ${kind === 'subtask' ? 'sub-' : ''}${lane.value}`}>{lane.label}</span> : <span className={`prio ${lane.value}`}>{lane.label}</span>}
+                <span className="group-count">{cards.filter((c) => laneOf(c) === lane.value).length}</span>
+              </>
+            ),
+          }))}
+          cards={cards}
+          laneOf={laneOf}
+          targets={(card) => targets(card).map((t) => t.value)}
+          onMove={request}
+          busy={busy}
+        >
+          {(card) => (
+            <>
+              <div className="board-card-top">
+                <Link to={kind === 'subtask' ? `/subtasks/${card.number}` : `/tickets/${card.number}`}>{card.number}</Link>
+                {laneField === 'status' ? <span className={`prio ${card.priority}`}>{card.priority}</span> : <span className={`state ${kind === 'subtask' ? 'sub-' : ''}${card.status}`}>{kind === 'subtask' ? SUBTASK_STATUS_LABEL[card.status as keyof typeof SUBTASK_STATUS_LABEL] : STATUS_LABEL[card.status as keyof typeof STATUS_LABEL]}</span>}
+              </div>
+              <p className="board-card-title">{card.title}</p>
+              <div className="board-card-meta">
+                <span>{card.who ?? 'Unassigned'}</span>
+                {card.parent && <span>for {card.parent}</span>}
+                {card.sla && card.sla.state !== 'met' && (
+                  <span className={`sla-due ${card.sla.state}`} title={SLA_LABEL[card.sla.state]}>
+                    Due {formatDate(card.sla.dueAt)}
+                  </span>
+                )}
+              </div>
+            </>
+          )}
+        </Board>
       )}
 
       <dialog ref={dialog} className="builder" aria-labelledby="board-note-title" onClose={() => setPending(null)}>

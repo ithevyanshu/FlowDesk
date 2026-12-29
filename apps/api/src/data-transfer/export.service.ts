@@ -14,6 +14,9 @@ import {
   categories,
   companies,
   contacts,
+  deals,
+  dealStages,
+  organisations,
   groupMembers,
   groups,
   kbArticles,
@@ -38,6 +41,8 @@ import { AssetsService } from '../assets/assets.service.js';
 import type { ListAssetsQuery } from '../assets/assets.schemas.js';
 import { CompaniesService } from '../crm/companies.service.js';
 import { ContactsService } from '../crm/contacts.service.js';
+import { DealsService } from '../crm/deals.service.js';
+import type { ListDealsQuery } from '../crm/deals.schemas.js';
 import type {
   ListCompaniesQuery,
   ListContactsQuery,
@@ -74,6 +79,7 @@ export const EXPORT_TABLES = [
   'assets',
   'companies',
   'contacts',
+  'deals',
   'users',
   'groups',
   'categories',
@@ -94,6 +100,7 @@ export type ChangeFilters = Omit<ListChangesQuery, 'page' | 'pageSize'>;
 export type AssetFilters = Omit<ListAssetsQuery, 'page' | 'pageSize'>;
 export type CompanyFilters = Omit<ListCompaniesQuery, 'page' | 'pageSize'>;
 export type ContactFilters = Omit<ListContactsQuery, 'page' | 'pageSize'>;
+export type DealFilters = Omit<ListDealsQuery, 'page' | 'pageSize'>;
 /** One list's filters, as the table's own schema checked them. */
 export type ExportFilters =
   | TicketFilters
@@ -103,6 +110,7 @@ export type ExportFilters =
   | AssetFilters
   | CompanyFilters
   | ContactFilters
+  | DealFilters
   | TimeRange;
 
 const requester = alias(users, 'requester');
@@ -148,6 +156,7 @@ export class ExportService {
     private readonly assetsService: AssetsService,
     private readonly companiesService: CompaniesService,
     private readonly contactsService: ContactsService,
+    private readonly dealsService: DealsService,
     private readonly timeService: TimeService,
   ) {}
 
@@ -216,6 +225,8 @@ export class ExportService {
         return this.companies(user, filters as CompanyFilters);
       case 'contacts':
         return this.contacts(user, filters as ContactFilters);
+      case 'deals':
+        return this.deals(user, filters as DealFilters);
       case 'users':
         return this.users(user);
       case 'groups':
@@ -728,6 +739,62 @@ export class ExportService {
         ['no_phone', 'Don’t call'],
         ['active', 'Active'],
         ['notes', 'Notes'],
+        ['created_at', 'Created'],
+        ['updated_at', 'Updated'],
+      ),
+      rows: this.capped(rows),
+    };
+  }
+
+  private async deals(user: User, filters: DealFilters) {
+    const where = await this.dealsService.listWhere(user, filters);
+    const rows = await this.db
+      .select({
+        sys_id: deals.id,
+        number: deals.number,
+        title: deals.title,
+        company: companies.name,
+        contact: contacts.email,
+        stage: dealStages.name,
+        outcome: dealStages.kind,
+        value: deals.value,
+        currency: organisations.currency,
+        expected_close: deals.expectedClose,
+        owner: assignee.email,
+        lost_reason: deals.lostReason,
+        description: deals.description,
+        closed_at: deals.closedAt,
+        created_at: deals.createdAt,
+        updated_at: deals.updatedAt,
+        custom: deals.custom,
+      })
+      .from(deals)
+      .innerJoin(organisations, eq(organisations.id, deals.orgId))
+      .innerJoin(dealStages, eq(dealStages.id, deals.stageId))
+      .innerJoin(companies, eq(companies.id, deals.companyId))
+      .leftJoin(contacts, eq(contacts.id, deals.contactId))
+      .leftJoin(assignee, eq(assignee.id, deals.ownerId))
+      .where(where)
+      .orderBy(asc(deals.number))
+      .limit(MAX_EXPORT_ROWS + 1);
+    return {
+      columns: cols(
+        ['sys_id', 'Sys ID'],
+        ['number', 'Number'],
+        ['title', 'Title'],
+        ...this.companyColumn(user),
+        ...(this.access.can(user, 'contacts', 'read')
+          ? ([['contact', 'Contact']] as [string, string][])
+          : []),
+        ['stage', 'Stage'],
+        ['outcome', 'Outcome'],
+        ['value', 'Value'],
+        ['currency', 'Currency'],
+        ['expected_close', 'Expected close'],
+        ['owner', 'Owner'],
+        ['lost_reason', 'Lost reason'],
+        ['description', 'Description'],
+        ['closed_at', 'Closed'],
         ['created_at', 'Created'],
         ['updated_at', 'Updated'],
       ),

@@ -64,7 +64,7 @@ describe('CRM (e2e)', () => {
 
     expect((await get('/me')).body.access.companies).toMatchObject({ read: true, create: true, write: true });
     expect((await get('/tables')).body).toHaveProperty('companies');
-    expect((await get('/acl-rules', admin)).body.rules.filter((r: { table: string }) => r.table === 'contacts')).toHaveLength(3);
+    expect((await get('/acl-rules', admin)).body.rules.filter((r: { table: string }) => r.table === 'contacts')).toHaveLength(6);
     // The workspace next door hasn't.
     await get('/companies', other).expect(403);
   });

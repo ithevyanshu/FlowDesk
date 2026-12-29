@@ -12,6 +12,9 @@ import {
   Logs,
   MailOpen,
   Workflow,
+  Milestone,
+  SquareKanban as PipelineIcon,
+  BadgeDollarSign,
   Palette,
   CheckSquare,
   FilePlus,
@@ -45,7 +48,7 @@ import {
   UsersRound,
   type LucideProps,
 } from 'lucide-react'
-import { can, canImport, isStaff, type User } from '../api'
+import { can, canImport, isSales, isStaff, type User } from '../api'
 import { recordVisit, type Entry } from './navStore'
 
 export interface Module extends Entry {
@@ -67,7 +70,25 @@ export function modulesFor(user: User): ModuleGroup[] {
     const shown = items.filter((m): m is Module => !!m)
     if (shown.length) groups.push({ name, items: shown })
   }
-  if (!staff) {
+  const sales = isSales(user)
+  const customers = () =>
+    add('Customers', [
+      can(user, 'deals', 'read') && { path: '/pipeline', label: 'Pipeline', icon: PipelineIcon },
+      can(user, 'deals', 'read') && { path: '/deals', label: 'Deals', icon: BadgeDollarSign },
+      can(user, 'companies', 'read') && { path: '/companies', label: 'Companies', icon: Handshake },
+      can(user, 'contacts', 'read') && { path: '/contacts', label: 'Contacts', icon: Contact },
+    ])
+  const newCustomers = [
+    can(user, 'deals', 'create') && { path: '/deals/new', label: 'New deal', icon: BadgeDollarSign },
+    can(user, 'companies', 'create') && { path: '/companies/new', label: 'New company', icon: Handshake },
+    can(user, 'contacts', 'create') && { path: '/contacts/new', label: 'New contact', icon: Contact },
+  ]
+  if (sales) {
+    // Tickets only as anyone raises them, in the portal, for those who also have the Requester role.
+    add('Sales', [{ path: '/', label: 'Home', icon: Home }, (incidents || requests) && { path: '/portal', label: 'Self-service portal', icon: LayoutGrid }])
+    customers()
+    add('Create', newCustomers)
+  } else if (!staff) {
     add('Self-service', [
       { path: '/', label: 'Home', icon: Home },
       { path: '/tickets?requester=me', label: 'My tickets', icon: Inbox },
@@ -91,10 +112,7 @@ export function modulesFor(user: User): ModuleGroup[] {
       can(user, 'services', 'read') && { path: '/status', label: 'Service status', icon: Activity },
       { path: '/portal', label: 'Self-service portal', icon: LayoutGrid },
     ])
-    add('Customers', [
-      can(user, 'companies', 'read') && { path: '/companies', label: 'Companies', icon: Handshake },
-      can(user, 'contacts', 'read') && { path: '/contacts', label: 'Contacts', icon: Contact },
-    ])
+    customers()
     add('My work', [
       { path: '/tickets?assignee=me', label: 'Assigned to me', icon: UserCheck },
       { path: '/tickets?group=mine', label: "My groups' queue", icon: UsersRound },
@@ -108,8 +126,7 @@ export function modulesFor(user: User): ModuleGroup[] {
       can(user, 'problems', 'create') && { path: '/problems/new', label: 'New problem', icon: SearchAlert },
       can(user, 'changes', 'create') && { path: '/changes/new', label: 'New change', icon: GitPullRequestArrow },
       can(user, 'assets', 'create') && { path: '/assets/new', label: 'New asset', icon: HardDrive },
-      can(user, 'companies', 'create') && { path: '/companies/new', label: 'New company', icon: Handshake },
-      can(user, 'contacts', 'create') && { path: '/contacts/new', label: 'New contact', icon: Contact },
+      ...newCustomers,
       can(user, 'knowledge', 'create') && { path: '/kb/new', label: 'New article', icon: FilePlus },
     ])
     add('Knowledge', [can(user, 'knowledge', 'read') && { path: '/kb', label: 'Knowledge base', icon: BookOpen }])
@@ -124,6 +141,7 @@ export function modulesFor(user: User): ModuleGroup[] {
     admin && can(user, 'changes', 'read') && { path: '/changes/setup', label: 'Change setup', icon: CalendarCog },
     can(user, 'services', 'write') && { path: '/status/services', label: 'Services on the status page', icon: Activity },
     admin && can(user, 'assets', 'read') && { path: '/asset-classes', label: 'Asset classes', icon: Shapes },
+    admin && can(user, 'deals', 'read') && { path: '/deal-stages', label: 'Deal stages', icon: Milestone },
     can(user, 'slas', 'read') && { path: '/slas', label: 'SLA definitions', icon: Timer },
     can(user, 'slas', 'read') && { path: '/ticket-slas', label: 'Ticket SLAs', icon: Hourglass },
   ])
@@ -166,6 +184,8 @@ function describe(path: string, pathname: string, user: User): Entry | null {
   if (asset) return { path: pathname, label: decodeURIComponent(asset[1]), meta: 'Asset' }
   const company = pathname.match(/^\/companies\/(ACC\d+)$/i)
   if (company) return { path: pathname, label: company[1].toUpperCase(), meta: 'Company' }
+  const deal = pathname.match(/^\/deals\/(OPP\d+)$/i)
+  if (deal) return { path: pathname, label: deal[1].toUpperCase(), meta: 'Deal' }
   const article = pathname.match(/^\/kb\/([^/]+)$/)
   if (article) {
     const words = decodeURIComponent(article[1]).replace(/-/g, ' ')

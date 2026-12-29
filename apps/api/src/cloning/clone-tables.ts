@@ -28,6 +28,8 @@ import {
   changeTickets,
   companies,
   contacts,
+  deals,
+  dealStages,
   groupMembers,
   groups,
   holidays,
@@ -182,6 +184,8 @@ export const CLONE_TABLES: CloneTable[] = [
   // Before the tickets and assets that name them.
   { name: 'companies', table: companies, where: inOrg(companies.orgId) },
   { name: 'contacts', table: contacts, where: inOrg(contacts.orgId) },
+  { name: 'deal_stages', table: dealStages, where: inOrg(dealStages.orgId) },
+  { name: 'deals', table: deals, where: inOrg(deals.orgId) },
   { name: 'problems', table: problems, where: inOrg(problems.orgId) },
   { name: 'tickets', table: tickets, where: inOrg(tickets.orgId) },
   {

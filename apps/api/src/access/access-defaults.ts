@@ -28,8 +28,13 @@ function ticketFields(kind: string) {
   ];
 }
 
-/** Ticket tables are the only ones whose records belong to someone, so only they take conditions. */
-export const TICKET_TABLES: readonly AccessTable[] = ['incidents', 'requests'];
+const TICKET_CONDITIONS: AclCondition[] = ['all', 'requested_by_me', 'my_groups', 'assigned_to_me', 'awaiting_my_approval'];
+/** The tables whose records belong to someone, and the conditions their rules can take: only on reading and changing. */
+export const TABLE_CONDITIONS: Partial<Record<AccessTable, AclCondition[]>> = {
+  incidents: TICKET_CONDITIONS,
+  requests: TICKET_CONDITIONS,
+  deals: ['all', 'owned_by_me'],
+};
 
 const STAFF: Role[] = ['agent', 'manager', 'admin'];
 
@@ -77,6 +82,18 @@ export const DEFAULT_RULES: RuleSpec[] = [
   { table: 'contacts', operation: 'read', roles: STAFF, description: 'The desk sees every contact, once the CRM is on.' },
   { table: 'contacts', operation: 'create', roles: STAFF, description: 'The desk adds contacts.' },
   { table: 'contacts', operation: 'write', roles: STAFF, description: 'The desk keeps contacts up to date. Only admins erase one.' },
+  { table: 'companies', operation: 'read', roles: ['sales'], description: 'Sales people see every company, once the CRM is on.' },
+  { table: 'companies', operation: 'create', roles: ['sales'], description: 'Sales people add companies.' },
+  { table: 'companies', operation: 'write', roles: ['sales'], description: 'Sales people keep companies up to date.' },
+  { table: 'contacts', operation: 'read', roles: ['sales'], description: 'Sales people see every contact, once the CRM is on.' },
+  { table: 'contacts', operation: 'create', roles: ['sales'], description: 'Sales people add contacts.' },
+  { table: 'contacts', operation: 'write', roles: ['sales'], description: 'Sales people keep contacts up to date.' },
+
+  { table: 'deals', operation: 'read', roles: ['sales'], condition: 'owned_by_me', description: 'Sales people see the deals they own.' },
+  { table: 'deals', operation: 'read', roles: ['manager', 'admin'], description: 'Managers see every deal, once the CRM is on.' },
+  { table: 'deals', operation: 'create', roles: ['sales', 'manager', 'admin'], description: 'Sales people and managers add deals.' },
+  { table: 'deals', operation: 'write', roles: ['sales'], condition: 'owned_by_me', description: 'Sales people work the deals they own.' },
+  { table: 'deals', operation: 'write', roles: ['manager', 'admin'], description: 'Managers change any deal, and who owns it.' },
 
   { table: 'users', operation: 'read', roles: ['admin'], description: 'Admins see everyone.', locked: true },
   { table: 'users', operation: 'create', roles: ['admin'], description: 'Admins add people.', locked: true },

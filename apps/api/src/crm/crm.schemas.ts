@@ -31,7 +31,7 @@ const website = z
     ctx.addIssue('Not a web address, such as https://acme.com');
     return '';
   });
-const custom = z.record(z.string().max(60), z.unknown());
+export const custom = z.record(z.string().max(60), z.unknown());
 
 const company = {
   name: z.string().trim().min(2).max(200),
@@ -73,9 +73,9 @@ export type CreateContactDto = z.infer<typeof createContactSchema>;
 export const updateContactSchema = z.object(contact).partial().strict();
 export type UpdateContactDto = z.infer<typeof updateContactSchema>;
 
-const list = <T extends z.ZodType>(item: T) =>
+export const list = <T extends z.ZodType>(item: T) =>
   z.preprocess((v) => (v === undefined ? undefined : Array.isArray(v) ? v : typeof v === 'string' ? v.split(',').filter(Boolean) : v), z.array(item).optional());
-const paging = {
+export const paging = {
   q: z.string().trim().max(200).optional(),
   filter: z.string().max(4000).optional(),
   sort: z

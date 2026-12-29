@@ -1211,22 +1211,22 @@ span.filter-join { padding-left: 4px; }
 .board-control { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; color: var(--text-2); }
 .board { display: grid; gap: 12px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
 .board-lane {
-  display: grid; gap: 8px; align-content: start; min-height: 240px; padding: 12px; border-radius: 12px;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; min-height: 240px; padding: 12px; border-radius: 12px;
   background: var(--raised); border: 1px dashed transparent; transition: border-color 120ms var(--ease), opacity 120ms var(--ease);
 }
 .board-lane.drop-ok { border-color: var(--accent); }
 .board-lane.drop-over { border-style: solid; background: var(--accent-soft); }
 .board-lane.drop-no { opacity: 0.55; }
 .board-lane-head { display: flex; align-items: center; justify-content: space-between; margin: 0; font-size: 14px; font-weight: 600; font-family: var(--font-ui); }
-.board-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.board-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .board-card {
-  display: grid; gap: 6px; padding: 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line);
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line);
   cursor: grab; font-size: 14px;
 }
 .board-card.fixed { cursor: default; }
 .board-card.dragging { opacity: 0.5; }
 .board-card:focus-within { border-color: var(--line-strong); }
-.board-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.board-card-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; }
 .board-card-title { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 .board-card-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--muted); }
 .board-move { height: 30px; font-size: 13px; }
@@ -1381,3 +1381,16 @@ span.filter-join { padding-left: 4px; }
 .email-approval textarea { width: 100%; }
 .email-approval button.danger { background: var(--error); border-color: var(--error); color: var(--surface); }
 .support-mailbox caption { text-align: left; padding: 0 0 8px; }
+
+/* Sales: the pipeline's lane totals, stage setup and the sales home page */
+.lane-sum { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.board-lane-head:has(.lane-sum) { justify-content: flex-start; flex-wrap: wrap; gap: 4px 8px; }
+.setup-list li > .stage-actions { align-items: center; gap: 8px; }
+.sales-home { max-width: 960px; }
+.stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 16px; }
+.sales-home .limits-table thead th:not(:first-child) { text-align: right; padding-right: 0; }
+@media (max-width: 720px) {
+  .sales-home .link-list { grid-template-columns: minmax(0, 1fr); }
+  .sales-home .link-list li { flex-wrap: wrap; gap: 4px 12px; }
+  .sales-home .link-list .link-title { flex: 1 1 100%; order: -1; white-space: normal; }
+}
