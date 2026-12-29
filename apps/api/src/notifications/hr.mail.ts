@@ -21,7 +21,7 @@ export class HrMail implements Mailable<{ recipient: { name: string }; content: 
   render({ recipient, content }: { recipient: { name: string }; content: HrMailContent }) {
     return {
       subject: content.subject,
-      html: layout({ ...content, name: recipient.name, button: { url: `${appUrl()}${content.path}`, label: content.button }, about: 'From HR', why: 'You get this email because it’s about you, or yours to do.' }),
+      html: layout({ ...content, name: recipient.name, button: { url: `${appUrl()}${content.path}`, label: content.button }, about: 'From HR', why: 'You get this email because itâ€™s about you, or yours to do.' }),
     };
   }
 }

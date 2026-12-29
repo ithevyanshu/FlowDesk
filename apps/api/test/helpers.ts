@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { getQueueToken } from '@nestjs/bullmq';
 import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 import { OutboxRelay } from '@nestjs/outbox';
@@ -29,8 +30,9 @@ export async function createApp(
     .overrideProvider(MailTransport)
     .useValue(new InMemoryMailTransport());
   const moduleRef = await customize(builder).compile();
-  const app = moduleRef.createNestApplication<INestApplication<App>>();
+  const app = moduleRef.createNestApplication<NestExpressApplication>();
   app.setGlobalPrefix('api');
+  app.useBodyParser('json', { limit: '1mb' });
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.enableCsrfProtection();
   await app.init();

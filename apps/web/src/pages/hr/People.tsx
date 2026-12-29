@@ -71,6 +71,7 @@ export default function People() {
             ? [
                 { to: '/people/me', label: 'My details' },
                 { to: '/people/leave', label: 'My leave' },
+                { to: '/people/attendance', label: 'My attendance' },
               ]
             : []),
           { to: '/people/leave/team', label: me?.hr || me?.team ? 'Leave requests' : 'Leave calendar' },

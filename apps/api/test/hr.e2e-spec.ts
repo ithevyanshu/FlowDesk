@@ -55,6 +55,8 @@ const FOR_HR = [
   'DELETE /api/hr/documents/:id',
   'GET /api/hr/retention',
   'DELETE /api/hr/employees/:ref',
+  'POST /api/hr/attendance/import',
+  'PUT /api/hr/employees/:ref/attendance/:day',
 ];
 /** Open to everyone inside; OWN_ONLY are refused on someone else's record. */
 const FOR_ALL = ['GET /api/hr/me', 'GET /api/hr/employees', 'GET /api/hr/employees/:ref', 'GET /api/hr/chart', 'GET /api/hr/departments', 'GET /api/hr/me/corrections', 'POST /api/hr/me/corrections',
@@ -63,9 +65,11 @@ const FOR_ALL = ['GET /api/hr/me', 'GET /api/hr/employees', 'GET /api/hr/employe
   'POST /api/hr/leave/:id/decide', 'POST /api/hr/leave/:id/cancel',
   // Tasks and files: hr-moves.e2e-spec.ts.
   'GET /api/hr/tasks', 'PATCH /api/hr/tasks/:id', 'GET /api/hr/documents/:id/file',
+  // hr-attendance.e2e-spec.ts
+  'GET /api/hr/attendance/mine', 'POST /api/hr/attendance/check', 'GET /api/hr/attendance/corrections', 'POST /api/hr/attendance/corrections', 'POST /api/hr/attendance/corrections/:id/decide', 'GET /api/hr/attendance/summary',
 ];
 const OWN_ONLY = ['GET /api/hr/employees/:ref/private', 'GET /api/hr/employees/:ref/log', 'GET /api/hr/employees/:ref/leave',
-  'GET /api/hr/employees/:ref/checklists', 'GET /api/hr/employees/:ref/handover', 'GET /api/hr/employees/:ref/documents', 'POST /api/hr/employees/:ref/documents'];
+  'GET /api/hr/employees/:ref/checklists', 'GET /api/hr/employees/:ref/handover', 'GET /api/hr/employees/:ref/documents', 'POST /api/hr/employees/:ref/documents', 'GET /api/hr/employees/:ref/attendance'];
 
 const PRIVATE = { dateOfBirth: '1994-02-11', homeAddress: '7 Test Lane', emergencyName: 'Kin', bankAccount: '123456789012', bankIfsc: 'TEST0123456', pan: 'ABCDE1234F', uan: '100200300400' };
 const EMPLOYMENT = ['type', 'status', 'joinedOn', 'probationEndsOn', 'lastWorkingDay'];

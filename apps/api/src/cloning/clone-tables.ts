@@ -355,4 +355,6 @@ export const NOT_CLONED = [
   'checklists',
   'checklist_tasks',
   'hr_documents',
+  'attendance_days',
+  'attendance_corrections',
 ];

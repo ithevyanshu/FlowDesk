@@ -337,7 +337,7 @@ export class LeaveService {
   }
 
   /** HR, anyone above them, and whoever is standing in. Never the person themselves. */
-  private async mayDecide(user: User, employee: Employee) {
+  async mayDecide(user: User, employee: Employee) {
     if (employee.userId === user.id) return false;
     if (this.access.isHr(user)) return true;
     if ((await this.approver(employee))?.userId === user.id) return true;

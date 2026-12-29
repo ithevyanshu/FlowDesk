@@ -1887,6 +1887,14 @@ export const hrSettings = pgTable('hr_settings', {
   switchOffLeavers: boolean('switch_off_leavers').notNull().default(true),
   /** How long records are kept after someone leaves; empty until HR decides. */
   retentionMonths: integer('retention_months'),
+  /** Attendance is kept from this day; empty means it isn't. */
+  attendanceSince: date('attendance_since'),
+  /** Whether people check in here, or it all comes from a file. */
+  selfCheckIn: boolean('self_check_in').notNull().default(true),
+  /** This long after the calendar's start counts as late. */
+  graceMinutes: integer('grace_minutes').notNull().default(15),
+  /** Less than this is a short day. */
+  fullDayMinutes: integer('full_day_minutes').notNull().default(480),
   updatedAt: updatedAt(),
 });
 
@@ -2086,4 +2094,52 @@ export const hrDocuments = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index().on(t.employeeId, t.createdAt), index().on(t.orgId, t.expiresOn)],
+);
+
+// ---- Attendance
+
+/** When someone came in and left on one day. An open one has no check-out. */
+export const attendanceDays = pgTable(
+  'attendance_days',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id, { onDelete: 'cascade' }),
+    /** The day they came in, for a night shift too. */
+    day: date('day').notNull(),
+    checkIn: at('check_in').notNull(),
+    checkOut: at('check_out'),
+    /** self, correction, hr or import: how the times got here. */
+    source: text('source').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('attendance_days_employee_day_uq').on(t.employeeId, t.day), index().on(t.orgId, t.day)],
+);
+
+export const ATTENDANCE_STATES = ['pending', 'approved', 'declined'] as const;
+export const attendanceStateEnum = pgEnum('attendance_state', ATTENDANCE_STATES);
+
+export const attendanceCorrections = pgTable(
+  'attendance_corrections',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id, { onDelete: 'cascade' }),
+    day: date('day').notNull(),
+    checkIn: at('check_in').notNull(),
+    checkOut: at('check_out').notNull(),
+    /** Encrypted: it may be about health. */
+    reason: text('reason').notNull(),
+    state: attendanceStateEnum('state').notNull().default('pending'),
+    note: text('note').notNull().default(''),
+    decidedByName: text('decided_by_name'),
+    decidedAt: at('decided_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.employeeId, t.day), index().on(t.orgId, t.state)],
 );

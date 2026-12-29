@@ -3,6 +3,7 @@ import { withOrg } from '../tenancy/tenant.js';
 import { HrMailSource, type HrMailContent } from '../notifications/hr.mail.js';
 import type { HrEvent } from '../notifications/notification-events.js';
 import { leaveActions } from './leave/leave-links.js';
+import { AttendanceService } from './attendance/attendance.service.js';
 import { LeaveService } from './leave/leave.service.js';
 import { DocumentsService } from './documents/documents.service.js';
 import { ChecklistsService } from './people-moves/checklists.service.js';
@@ -24,6 +25,7 @@ export class HrMails implements OnModuleInit {
     private readonly leave: LeaveService,
     private readonly checklists: ChecklistsService,
     private readonly documents: DocumentsService,
+    private readonly attendance: AttendanceService,
   ) {}
 
   onModuleInit() {
@@ -56,6 +58,14 @@ export class HrMails implements OnModuleInit {
     document_expiring: async (event) => {
       const document = await this.documents.forMail(event.hrId);
       return document?.expiresOn ? { subject: `A document of ${document.name} runs out on ${dayText(document.expiresOn)}`, lines: [`One of the documents on ${document.name}’s record runs out on ${dayText(document.expiresOn)}. Ask for a new one, and change the date or add the new file.`], path: `/people/${document.number}`, button: 'Open their record' } : null;
+    },
+    attendance_asked: async (event) => {
+      const c = await this.attendance.byId(event.hrId);
+      return c?.state === 'pending' ? { subject: `${c.employee.name} asks to correct ${dayText(c.day)}`, lines: [`${c.employee.name} says their attendance on ${dayText(c.day)} isn’t right.`], path: '/people/attendance/team', button: 'See what they ask' } : null;
+    },
+    attendance_decided: async (event) => {
+      const c = await this.attendance.byId(event.hrId);
+      return c && c.state !== 'pending' ? { subject: `Your correction for ${dayText(c.day)} is ${c.state}`, lines: [`Your attendance on ${dayText(c.day)} ${c.state === 'approved' ? 'was corrected' : 'stays as it was'}.`], path: '/people/attendance', button: 'Open my attendance' } : null;
     },
   };
 

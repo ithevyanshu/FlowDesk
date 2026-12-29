@@ -203,6 +203,10 @@ export function describeHr({ action, changes }: HrLogEntry): string {
       return `changed the leave type ${String(one?.from)}`
     case 'leave_opening_imported':
       return `brought in ${String(one?.to)} opening leave balances`
+    case 'attendance_set':
+      return one?.to ? `set the attendance of ${formatDay(Object.keys(changes)[0])} to ${String(one.to)}` : `cleared the attendance of ${formatDay(Object.keys(changes)[0])}`
+    case 'attendance_imported':
+      return `brought in ${String(one?.to)} days of attendance`
     case 'checklist_added':
     case 'checklist_changed':
       return `${action === 'checklist_added' ? 'added' : 'changed'} the checklist ${String(one?.to)}`

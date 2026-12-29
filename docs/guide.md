@@ -724,6 +724,16 @@ Not there yet: encashing leave, and leave counted in hours.
 
 **Deleting.** Set how long to keep records under *HR setup*, after asking whoever advises you on employment law. Until you do, nothing is listed. People who left longer ago are then listed there. FlowDesk never deletes one by itself: HR opens the record and types its number. The details, leave, documents and history go for good; HR's own log keeps the number, who deleted it and when. Backups made before still hold them, so delete those in time too.
 
+### Attendance
+
+Off until HR chooses the day it's kept from, under *Attendance setup*. **Tell people first.** It keeps when someone came in and left, never where from, and only they, those above them and HR see it.
+
+- **Checking in.** *My attendance* has one button: *Check in*, then *Check out*. Once each a day; a night shift can be checked out the next morning, up to 16 hours later. Untick *People check in and out here* if it all comes from a door system.
+- **From a file.** `employee`, `day`, `in` and `out`, one line for each person and day, up to 20,000 lines or 900 kB. A day in the file replaces the one here, so the same file can be brought in twice.
+- **What a day was.** *Late* counts from the start of the day in the person's calendar, plus the minutes you allow. *Short* is less than a full day from coming in to leaving, breaks included. Weekends, holidays and approved leave are never absences, nor is today, or a day before someone joined. Half a day of leave with nothing recorded is half an absence.
+- **Corrections.** People ask for a day to be corrected, with a reason; whoever decides their leave decides this, and HR can too. Nobody decides their own. HR can also set a day directly, for anyone but themselves. The history says so.
+- **The month.** *Team attendance* adds up each person's days, hours, late and short days, leave and absences, also as CSV: a manager gets their team, HR everyone.
+
 ### If nobody in HR can sign in
 
 The last active person in HR can't be removed or switched off, but they can lose their password, and admins can't reset it. Someone with access to the server gives another person the role:
@@ -747,6 +757,8 @@ Everything is in `src/hr/`, under `/api/hr`. `EmployeesService.open()` decides h
 Leave is in `src/hr/leave/`: `leave-days.ts` holds the counting rules without a database, and `LeaveService` the rest. HR's hourly round (`hr.jobs.ts`, `HR_JOBS=off` to stop it) credits leave and sends reminders; every step can run twice without harm. HR's emails are written in `hr-mails.ts`, so the notifications module never reads an HR table. Migration `0036_hr_leave`.
 
 Joining and leaving is in `src/hr/people-moves/`, and files in `src/hr/documents/`, under `hr/` in the storage folder. They're encrypted with `SECRETS_KEY`, so a backup needs that key as well as the folder. Migration `0037_hr_joining_leaving`.
+
+Attendance is in `src/hr/attendance/`; `attendance-days.ts` holds the rules without a database. Migration `0038_hr_attendance`.
 
 ## Merging duplicate tickets
 

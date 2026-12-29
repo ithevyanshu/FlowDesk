@@ -149,6 +149,7 @@ export function modulesFor(user: User): ModuleGroup[] {
     !!user.hrEnabled && { path: '/people/me', label: 'My details', icon: UserCheck },
     !!user.hrEnabled && { path: '/people/leave', label: 'My leave', icon: TreePalm },
     !!user.hrEnabled && { path: '/people/leave/team', label: 'Leave requests', icon: CalendarCheck2 },
+    !!user.hrEnabled && { path: '/people/attendance', label: 'My attendance', icon: Timer },
     !!user.hrEnabled && { path: '/people/tasks', label: 'Joining and leaving tasks', icon: CheckSquare },
     can(user, 'users', 'read') && { path: '/users', label: 'Users', icon: Users },
     can(user, 'groups', 'read') && { path: '/groups', label: 'Groups', icon: UsersRound },
@@ -158,6 +159,7 @@ export function modulesFor(user: User): ModuleGroup[] {
     hr && { path: '/people/import', label: 'Import employees', icon: Upload },
     hr && { path: '/people/corrections', label: 'Corrections', icon: ClipboardPen },
     hr && { path: '/people/leave/setup', label: 'Leave setup', icon: CalendarRange },
+    hr && { path: '/people/attendance/setup', label: 'Attendance setup', icon: CalendarCog },
     hr && { path: '/people/checklists', label: 'Checklists', icon: ListChecks },
     hr && { path: '/people/setup', label: 'HR setup', icon: SlidersHorizontal },
   ])

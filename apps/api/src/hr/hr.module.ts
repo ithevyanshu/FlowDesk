@@ -3,6 +3,8 @@ import { Module } from '@nestjs/common';
 import { SubtasksModule } from '../subtasks/subtasks.module.js';
 import { TicketsModule } from '../tickets/tickets.module.js';
 import { UsersModule } from '../users/users.module.js';
+import { AttendanceController } from './attendance/attendance.controller.js';
+import { AttendanceService } from './attendance/attendance.service.js';
 import { DocumentsService } from './documents/documents.service.js';
 import { EmployeeImportService } from './employee-import.service.js';
 import { EmployeesService } from './employees.service.js';
@@ -23,7 +25,7 @@ import { MovesController } from './people-moves/moves.controller.js';
 /** Employee records (docs/design/hrms-poa.md). Exports nothing: no other module reads them. */
 @Module({
   imports: [HrPeopleModule, UsersModule, TicketsModule, SubtasksModule, BullModule.registerQueue({ name: HR_QUEUE })],
-  controllers: [LeaveController, MovesController, HrSettingsController, HrController, LeaveLinksController],
-  providers: [EmployeesService, EmployeeImportService, HrPolicy, HrSettingsService, LeaveService, LeaveLinksService, ChecklistsService, DocumentsService, LeaversService, HrMails, HrDaily, HrJobs, HrJobScheduler],
+  controllers: [LeaveController, MovesController, AttendanceController, HrSettingsController, HrController, LeaveLinksController],
+  providers: [EmployeesService, EmployeeImportService, HrPolicy, HrSettingsService, LeaveService, LeaveLinksService, ChecklistsService, DocumentsService, LeaversService, AttendanceService, HrMails, HrDaily, HrJobs, HrJobScheduler],
 })
 export class HrModule {}
