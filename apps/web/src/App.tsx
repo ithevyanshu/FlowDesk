@@ -107,6 +107,7 @@ import EmailApproval from './pages/EmailApproval'
 import EmailLeave from './pages/EmailLeave'
 import HomepageSettings, { Home } from './pages/Homepage'
 import { getHomepage } from './dashboards'
+import Themes from './pages/Themes'
 import HrHome from './pages/hr/HrHome'
 import LeaveReport from './pages/hr/LeaveReport'
 import LeaveSetup from './pages/hr/LeaveSetup'
@@ -240,6 +241,8 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {/* The page they chose, or the usual one: the portal for requesters, a dashboard for the desk, their deals for sales people. */}
       <Route path="/" element={<Home user={user} />} />
       {!isCustomer(user) && <Route path="/dashboards/:id?" element={<Dashboard user={user} />} />}
+      {/* A customer has no settings on the server to keep one in. */}
+      {!isCustomer(user) && <Route path="/account/themes" element={<Themes user={user} />} />}
       {!isCustomer(user) && <Route path="/account/homepage" element={<HomepageSettings user={user} />} />}
       {isCustomer(user) && <Route path="/customer/:section?" element={<Customer user={user} />} />}
       {desk && seesCustomers(user) && <Route path="/crm" element={<SalesHome user={user} />} />}

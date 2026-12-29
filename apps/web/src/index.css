@@ -772,7 +772,21 @@ a.menu-item:hover { text-decoration: none; }
 .theme-choice { justify-content: flex-start; gap: 8px; height: 32px; padding: 0 8px 0 12px; background: transparent; color: var(--text); font-size: 13px; font-weight: 400; white-space: nowrap; }
 .theme-choice:hover { filter: none; background: var(--raised); }
 .theme-choice[aria-checked='true'] { background: var(--accent-soft); font-weight: 600; }
-.theme-now { margin-left: auto; font-size: 13px; color: var(--muted); }
+.theme-own-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.theme-make { grid-column: 1 / -1; height: 32px; font-size: 13px; }
+.link-list.own-themes { margin-bottom: 16px; }
+.theme-colours { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px; align-items: start; }
+.theme-colours input { width: 100%; padding: 4px; cursor: pointer; }
+.theme-preview { padding: 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg); color: var(--text); }
+.theme-preview-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.theme-preview-head strong { flex: 1; font-family: var(--font-display); font-size: 20px; }
+.theme-preview .button { pointer-events: none; }
+.theme-preview-card { display: grid; gap: 8px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; font-size: 14px; }
+.theme-preview-card p { margin: 0; }
+.theme-preview-link { font-weight: 500; color: var(--accent-ink); }
+.theme-preview-chosen { padding: 4px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-ink); }
+.theme-preview .bar-track > span { display: block; width: 62%; height: 100%; border-radius: inherit; background: var(--bar); }
+.theme-now { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: auto; font-size: 13px; color: var(--muted); }
 .theme-open { transform: rotate(180deg); }
 .theme-swatch { flex: none; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--line-strong); background: linear-gradient(135deg, var(--surface) 50%, var(--accent) 50%); }
 .theme-swatch-pair { display: flex; }
