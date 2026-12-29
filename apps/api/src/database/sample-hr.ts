@@ -47,6 +47,34 @@ const row = ([name, job, department, location, manager, type, joined, probation,
   ].join(',');
 };
 
+const plus = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+/** The first such weekday from `days` on, so sample leave starts on a working day. */
+const weekday = (days: number, day: number) => {
+  let n = days;
+  while (new Date(`${plus(n)}T00:00:00Z`).getUTCDay() !== day) n++;
+  return n;
+};
+
+/** Leave types, a holiday, and leave taken, asked for and approved. */
+async function addLeave(hr: string, password: string) {
+  const types = await call<{ id: string; name: string }[]>(hr, 'POST', '/hr/leave/types/starter', {});
+  const typeId = (name: string) => types.find((t) => t.name === name)!.id;
+  const [calendar] = await call<{ id: string }[]>(hr, 'GET', '/hr/calendars');
+  const monday = weekday(5, 1);
+  await call(hr, 'PUT', `/hr/calendars/${calendar.id}/holidays/${plus(monday + 1)}`, { name: 'Sample holiday' });
+  // Not her own: someone else in HR sets that.
+  for (const [name] of PEOPLE.filter(([who, , , , , type]) => type === 'permanent' && who !== HR)) await call(hr, 'POST', `/hr/employees/${await number(hr, name)}/leave`, { typeId: typeId('Earned leave'), days: 6, reason: 'Balance before FlowDesk' });
+  await call(hr, 'POST', '/hr/leave', { typeId: typeId('Sick leave'), fromDay: plus(weekday(-9, 3)), toDay: plus(weekday(-9, 3) + 1), employee: await number(hr, 'Arun Pillai') });
+  const vikram = await signIn(sampleEmail('Vikram Shah'), password);
+  const neha = await signIn(sampleEmail('Neha Iyer'), password);
+  const rahul = await signIn(sampleEmail('Rahul Menon'), password);
+  // Three working days across the holiday, already approved; another waiting, on days that overlap it.
+  const { id } = await call<{ id: string }>(vikram, 'POST', '/hr/leave', { typeId: typeId('Earned leave'), fromDay: plus(monday), toDay: plus(monday + 3), reason: 'A family wedding' });
+  await call(rahul, 'POST', `/hr/leave/${id}/decide`, { decision: 'approve' });
+  await call(neha, 'POST', '/hr/leave', { typeId: typeId('Casual leave'), fromDay: plus(monday + 2), toDay: plus(monday + 2), halfEnd: true, reason: 'Moving house' });
+}
+const number = async (hr: string, name: string) => (await call<{ items: { number: string }[] }>(hr, 'GET', `/hr/employees?q=${encodeURIComponent(name)}`)).items[0].number;
+
 async function main() {
   const databaseUrl = process.env.DATABASE_URL;
   const password = process.env.SAMPLE_PASSWORD;
@@ -80,6 +108,7 @@ async function main() {
   if (!created.length) return console.log('The sample employees are already here, so none were added.');
   const neha = await signIn(sampleEmail('Neha Iyer'), password);
   await call(neha, 'POST', '/hr/me/corrections', { message: 'I moved last month. My address is now 21 Sample Avenue, Bengaluru.' });
+  await addLeave(hr, password);
   console.log(`Added ${created.length} made-up employees. ${HR} works in HR and signs in with the sample password.`);
   console.log('Before real employees go in this workspace, give the HR role to someone real and take it from her.');
 }

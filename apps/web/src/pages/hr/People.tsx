@@ -67,7 +67,13 @@ export default function People() {
         }
         related={[
           { to: '/people/chart', label: 'Organisation chart' },
-          ...(me?.number ? [{ to: '/people/me', label: 'My details' }] : []),
+          ...(me?.number
+            ? [
+                { to: '/people/me', label: 'My details' },
+                { to: '/people/leave', label: 'My leave' },
+              ]
+            : []),
+          { to: '/people/leave/team', label: me?.hr || me?.team ? 'Leave requests' : 'Leave calendar' },
           ...(me?.hr
             ? [
                 { to: '/people/corrections', label: me.openCorrections ? `Corrections to make (${me.openCorrections})` : 'Corrections' },

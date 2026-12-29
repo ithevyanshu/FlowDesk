@@ -98,13 +98,18 @@ import AgentSessions from './pages/AgentSessions'
 import AgentSessionDetail from './pages/AgentSessionDetail'
 import SupportMailbox from './pages/SupportMailbox'
 import EmailApproval from './pages/EmailApproval'
+import EmailLeave from './pages/EmailLeave'
+import LeaveReport from './pages/hr/LeaveReport'
+import LeaveSetup from './pages/hr/LeaveSetup'
+import MyLeave from './pages/hr/MyLeave'
+import TeamLeave from './pages/hr/TeamLeave'
 import { isPublicDoc } from './site/paths'
 
 export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
 
   // The buttons in approval emails work signed out, and the same when signed in.
-  const emailLink = window.location.pathname.startsWith('/approval/')
+  const emailLink = /^\/(leave-)?approval\//.test(window.location.pathname)
 
   useEffect(() => {
     if (emailLink) return
@@ -118,6 +123,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/approval/:token" element={<EmailApproval />} />
+          <Route path="/leave-approval/:token" element={<EmailLeave />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
@@ -196,6 +202,8 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
           <Route path="/people" element={<People />} />
           <Route path="/people/me" element={<MyDetails />} />
           <Route path="/people/chart" element={<OrgChart />} />
+          <Route path="/people/leave" element={<MyLeave />} />
+          <Route path="/people/leave/team" element={<TeamLeave />} />
           <Route path="/people/:ref" element={<EmployeeDetail />} />
         </>
       )}
@@ -205,6 +213,8 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
           <Route path="/people/import" element={<ImportEmployees />} />
           <Route path="/people/corrections" element={<CorrectionsList />} />
           <Route path="/people/setup" element={<HrSetup me={user} />} />
+          <Route path="/people/leave/setup" element={<LeaveSetup />} />
+          <Route path="/people/leave/report" element={<LeaveReport />} />
         </>
       )}
       {!staff && (

@@ -410,7 +410,7 @@ function Privacy() {
         <li>What you write and attach in tickets, comments, subtasks, articles and the workspace’s other records, such as assets, changes and time logged.</li>
         <li>Emails to a workspace’s support address, if it connects one: the text and files become a ticket or a reply, and we list who sent what, and when.</li>
         <li>Customers, if a workspace keeps them: the names, emails, phone numbers, job titles and employers of people it deals with, notes about them, and its calls, meetings and deals with them.</li>
-        <li>Employees, if a workspace keeps their records: job, department, manager and work contact details; employment type, status and dates; and private details, which are date of birth, home address, emergency contact, bank account, PAN and UAN. Private details are stored encrypted.</li>
+        <li>Employees, if a workspace keeps their records: job, department, manager and work contact details; employment type, status and dates; and private details, which are date of birth, home address, emergency contact, bank account, PAN and UAN. Also their leave: dates, type, balances and the reason they gave, which may say something about their health. Private details and reasons for leave are stored encrypted.</li>
         <li>Conversations with AI agents, if a workspace adds one: the messages and what the agent looked up or did.</li>
         <li>A history of changes, so every record shows who did what and when.</li>
         <li>Sign-in sessions, held in a cookie that only keeps you signed in. No advertising or tracking cookies. Your browser also remembers choices such as the theme and your recent pages.</li>
@@ -424,7 +424,7 @@ function Privacy() {
 
       <h2>If your employer keeps your record here</h2>
       <p>
-        Colleagues see your name, job, department, location, manager and work contact details. The people you report to also see your employment type, status and dates. Only you and the people your employer puts in HR can open your private details, and your record shows you each time HR does. You can see all of it under My details, and ask HR there to correct it. If HR entered someone as your emergency contact, tell them.
+        Colleagues see your name, job, department, location, manager and work contact details. The people you report to, and whoever stands in for them, also see your employment type, status and dates, and the dates and type of your leave, but not the reason. Only you and the people your employer puts in HR can open your private details, and your record shows you each time HR does. You can see all of it under My details, and ask HR there to correct it. If HR entered someone as your emergency contact, tell them.
       </p>
 
       <h2>Why</h2>

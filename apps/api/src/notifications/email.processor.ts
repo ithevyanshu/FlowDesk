@@ -9,7 +9,8 @@ import { activities, approvals, changes, companies, contacts, deals, emailThread
 import { ChangeMail } from './change.mail.js';
 import { EMAILS_QUEUE, type EmailJob } from './email.jobs.js';
 import { FollowUpMail } from './follow-up.mail.js';
-import type { ChangeEvent, FollowUpEvent, StatusEvent, TicketEvent } from './notification-events.js';
+import { HrMail, HrMailSource } from './hr.mail.js';
+import type { ChangeEvent, FollowUpEvent, HrEvent, StatusEvent, TicketEvent } from './notification-events.js';
 import { maySignIn } from '../crm/portal-access.js';
 import { isCustomer, type User } from '../users/user.js';
 import { LINK_DAYS, signApprovalLink } from '../tickets/approval-links.js';
@@ -27,6 +28,7 @@ export class EmailProcessor extends WorkerHost {
     @InjectDrizzle() private readonly db: Db,
     private readonly mailer: Mailer,
     private readonly sentEmails: SentEmailsRepository,
+    private readonly hr: HrMailSource,
   ) {
     super();
   }
@@ -44,7 +46,7 @@ export class EmailProcessor extends WorkerHost {
   private async send({ key, userId, event }: EmailJob) {
     const recipient = await this.db.query.users.findFirst({ where: eq(users.id, userId) });
     if (!recipient?.active) return 'nothing to send';
-    const mail = 'ticketId' in event ? await this.ticketMail(event, recipient) : 'changeId' in event ? await this.changeMail(event, recipient) : 'noticeId' in event ? await this.statusMail(event, recipient) : await this.followUpMail(event, recipient);
+    const mail = 'ticketId' in event ? await this.ticketMail(event, recipient) : 'changeId' in event ? await this.changeMail(event, recipient) : 'noticeId' in event ? await this.statusMail(event, recipient) : 'hrId' in event ? await this.hrMail(event, recipient) : await this.followUpMail(event, recipient);
     if (!mail) return 'nothing to send';
     // Answers to a ticket's email go to the workspace's support mailbox, when it has one.
     const replyTo = 'ticketId' in event ? await this.db.query.mailboxes.findFirst({ where: and(eq(mailboxes.orgId, recipient.orgId), eq(mailboxes.enabled, true)), columns: { address: true } }) : null;
@@ -119,6 +121,11 @@ export class EmailProcessor extends WorkerHost {
       message: update.body,
     };
     return { mailable: StatusMail, data };
+  }
+
+  private async hrMail(event: HrEvent, recipient: Pick<User, 'id' | 'name' | 'orgId'>) {
+    const content = await this.hr.compose(event, recipient);
+    return content && { mailable: HrMail, data: { recipient: { name: recipient.name }, content } };
   }
 
   /** The follow-ups that are still theirs and still to do; nothing when there are none left. */

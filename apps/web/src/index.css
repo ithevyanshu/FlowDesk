@@ -1458,3 +1458,27 @@ span.filter-join { padding-left: 4px; }
 .org-person { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
 .org-count { margin-left: 12px; }
 @media (max-width: 1120px) { .portal-nav { gap: 0; } .portal-nav a { padding: 0 8px; } .portal-nav a.active::after { left: 8px; right: 8px; } }
+
+/* leave */
+.qty { text-align: right; font-variant-numeric: tabular-nums; }
+.leave-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 12px; align-items: start; }
+.leave-halves { display: flex; flex-wrap: wrap; gap: 8px 20px; border: 0; margin: 0; padding: 0; }
+.leave-count { margin: 0; min-height: 1.5em; font-weight: 500; }
+.leave-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.leave-actions { display: flex; gap: 8px; }
+.leave-card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.leave-card summary { cursor: pointer; }
+.leave-card > :not(summary) { margin-top: 12px; }
+.csv-import { display: grid; gap: 12px; justify-items: start; }
+.csv-import p { margin: 0; }
+.leave-calendar { margin-top: 24px; }
+.table-scroll:has(> .leave-month) { overflow-x: auto; }
+.leave-month { border-collapse: collapse; width: 100%; min-width: 860px; background: var(--surface); font-size: 13px; }
+.leave-month th, .leave-month td { border: 1px solid var(--line); padding: 4px 0; text-align: center; font-weight: 400; height: 24px; }
+.leave-month th:first-child { text-align: left; padding: 4px 12px; min-width: 140px; position: sticky; left: 0; background: var(--surface); }
+.leave-month .off { background: var(--raised); color: var(--muted); }
+.leave-month .today { font-weight: 700; color: var(--accent-ink); }
+.leave-day { display: inline-block; box-sizing: border-box; width: 16px; height: 16px; border-radius: 4px; background: var(--accent); border: 2px solid var(--accent); vertical-align: middle; }
+.leave-day.pending { background: transparent; border-style: dashed; }
+.leave-day.half { width: 8px; }
+.leave-key { display: flex; flex-wrap: wrap; gap: 4px 20px; }

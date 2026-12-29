@@ -52,7 +52,15 @@ export function toCsv(
 ): string {
   const lines = [columns.map((c) => csvField(c.label)).join(',')];
   for (const row of rows)
-    lines.push(columns.map((c) => csvField(cellText(row[c.key]))).join(','));
+    lines.push(
+      columns
+        .map((c) => {
+          const cell = row[c.key];
+          // A number is no formula, less than 0 or not.
+          return typeof cell === 'number' ? String(cell) : csvField(cellText(cell));
+        })
+        .join(','),
+    );
   return `\uFEFF${lines.join('\r\n')}\r\n`;
 }
 

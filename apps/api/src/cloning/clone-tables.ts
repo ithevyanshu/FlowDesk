@@ -347,4 +347,8 @@ export const NOT_CLONED = [
   'employee_private',
   'employee_corrections',
   'hr_log',
+  'hr_settings',
+  'leave_types',
+  'leave_requests',
+  'leave_entries',
 ];

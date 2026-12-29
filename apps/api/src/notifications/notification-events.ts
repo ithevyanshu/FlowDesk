@@ -37,9 +37,21 @@ export interface FollowUpEvent {
   activityIds: string[];
 }
 
-export type NotificationEvent = TicketEvent | ChangeEvent | StatusEvent | FollowUpEvent;
+/**
+ * Something in HR. What it says comes from the HR module when it's sent (HrMailSource): the
+ * records are closed to this one, and the outbox keeps ids only.
+ */
+export interface HrEvent {
+  type: 'hr';
+  kind: string;
+  /** The record it's about. */
+  hrId: string;
+  userIds: string[];
+}
+
+export type NotificationEvent = TicketEvent | ChangeEvent | StatusEvent | FollowUpEvent | HrEvent;
 
 /** The record an event is about: its emails go out in order. */
-export const subjectOf = (event: NotificationEvent) => ('ticketId' in event ? event.ticketId : 'changeId' in event ? event.changeId : 'noticeId' in event ? event.noticeId : event.ownerId);
+export const subjectOf = (event: NotificationEvent) => ('ticketId' in event ? event.ticketId : 'changeId' in event ? event.changeId : 'noticeId' in event ? event.noticeId : 'hrId' in event ? event.hrId : event.ownerId);
 
 export const NOTIFICATION_TOPIC = 'ticket.notification';

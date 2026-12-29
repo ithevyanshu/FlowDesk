@@ -23,6 +23,8 @@ const employee = {
   joinedOn: day.nullable(),
   probationEndsOn: day.nullable(),
   lastWorkingDay: day.nullable(),
+  /** Whose working days they follow; null for the workspace's. */
+  calendarId: z.uuid().nullable(),
 };
 export const createEmployeeSchema = z.object(employee).partial().extend({ name: employee.name }).strict();
 export type CreateEmployeeDto = z.infer<typeof createEmployeeSchema>;

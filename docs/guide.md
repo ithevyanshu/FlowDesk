@@ -649,7 +649,7 @@ An email address has one account across all workspaces. Someone who already has 
 
 ## Employee records (HR)
 
-Who works here: a directory for everyone inside, and a record of each employee that only they and HR see in full. Off by default. The plan, and what comes later (leave, joining and leaving), is in [design/hrms-poa.md](design/hrms-poa.md).
+Who works here: a directory for everyone inside, and a record of each employee that only they and HR see in full, and their leave. Off by default. The plan, and what comes later, is in [design/hrms-poa.md](design/hrms-poa.md).
 
 **Use made-up people until the server has HTTPS.** Without it, home addresses and bank accounts cross the network unencrypted, and the pilot has none.
 
@@ -682,6 +682,31 @@ To try it in dev, run `pnpm --filter api db:samples`, then `pnpm --filter api db
 
 Employee records are kept out of clones, pulls, config sets, exports, global search and AI. A cloned workspace starts with HR off and nobody in it, and a workspace holding employee records can't be refreshed from a clone. Nothing deletes a record yet: retention is phase 3 of the plan.
 
+### Leave
+
+**Setting it up.** HR opens *Leave setup*. Do this in order:
+
+1. Set the month the leave year starts in. It's April until you change it, and can't move once leave has been credited.
+2. Add holidays to the calendar. Leave uses the same business calendars as SLAs, so a holiday also stops SLA clocks. A site with other days off gets a calendar of its own, chosen on each employee's record.
+3. Add leave types. *Add the usual four* makes casual (12 days a year), sick (12), earned (15, keeping up to 30) and unpaid leave. **Those numbers are only a start: set your own policy's.**
+4. Bring in what people had left, from a CSV file with `employee`, `leave_type` and `days`. Each balance can be brought in once.
+
+| | Everyone inside | The employee | Those above them | HR |
+| --- | --- | --- | --- | --- |
+| Dates and type of leave | No | Yes | Yes | Yes |
+| Balances | No | Yes | No | Yes |
+| Reason, and the note with the answer | No | Yes | No | Yes |
+
+- **Asking.** *My leave* shows what's left and counts the days before you send. Weekends and holidays inside the dates are free. A request can't overlap another or go over the balance, counting requests that are waiting. Leave across a year's end is taken from both years.
+- **Deciding.** The direct manager is asked, by email and under *Leave requests*. While they're on approved leave, it goes to the stand-in they chose, or else to the next manager up; with nobody above, to HR. Anyone higher up and HR can answer instead, but never the person who asked. Declining needs a reason.
+- **From the email.** *Approve* and *Decline* open a page that shows the request and asks to confirm, without signing in. A link works for 7 days, for one person and one answer. Emails say who and when, never the type or the reason. After three days without an answer, or the day before the leave starts, one reminder goes out.
+- **Balances** are the sum of entries that are never changed: credited, taken, given back, lapsed, corrected. To put one right, HR adds a correction with a reason, on the employee's page. HR can't correct their own.
+- **Credits** come all at once when the leave year starts, or a twelfth each month. Someone who joins part-way gets their share. When a new year starts, whatever is over the type's limit lapses.
+- **HR can enter leave** for someone, which counts as approved, even past the balance.
+- **The calendar** shows a month: your own leave, your team's, or everyone's for HR. The *Leave report* gives each person's year, also as CSV.
+
+Not there yet: encashing leave, and leave counted in hours.
+
 ### If nobody in HR can sign in
 
 The last active person in HR can't be removed or switched off, but they can lose their password, and admins can't reset it. Someone with access to the server gives another person the role:
@@ -701,6 +726,8 @@ It's written in *HR setup, Changes here* as done on the server. Two people in HR
 ### For developers
 
 Everything is in `src/hr/`, under `/api/hr`. `EmployeesService.open()` decides how much of a record someone gets, and `HrPolicy.use` and `HrPolicy.manage` guard the routes. `hr-tables.spec.ts` fails if a table about employees is added without deciding whether it's cloned, or if code outside `src/hr` reads one; `test/hr.e2e-spec.ts` tries every route as an admin, a manager, a colleague, an agent and signed out. Migration `0035_hr_people` adds the tables and the role. Back up before applying it to the pilot.
+
+Leave is in `src/hr/leave/`: `leave-days.ts` holds the counting rules without a database, and `LeaveService` the rest. HR's hourly round (`hr.jobs.ts`, `HR_JOBS=off` to stop it) credits leave and sends reminders; every step can run twice without harm. HR's emails are written in `hr-mails.ts`, so the notifications module never reads an HR table. Migration `0036_hr_leave`.
 
 ## Merging duplicate tickets
 

@@ -32,7 +32,7 @@ const OPEN = [
   'GET /api/tickets/:ref/attachments/:id',
 ].sort();
 /** What a sign-in makes no difference to: open to anyone, or opened by a token of its own (approval links, MCP). */
-const PUBLIC = ['/api', '/api/health', '/api/auth/sign-in', '/api/auth/sign-out', '/api/signup', '/api/approval-links/:token', '/api/mcp', '/api/pull', '/api/pull/', '/api/pull/config-sets', '/api/pull/config-sets/:id', '/api/pull/clone'];
+const PUBLIC = ['/api', '/api/health', '/api/auth/sign-in', '/api/auth/sign-out', '/api/signup', '/api/approval-links/:token', '/api/leave-links/:token', '/api/mcp', '/api/pull', '/api/pull/', '/api/pull/config-sets', '/api/pull/config-sets/:id', '/api/pull/clone'];
 
 class FakeMailbox extends MailboxClient {
   messages: { uid: number; receivedAt: Date; source: Buffer }[] = [];

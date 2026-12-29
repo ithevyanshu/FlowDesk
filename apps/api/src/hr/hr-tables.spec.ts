@@ -6,7 +6,10 @@ import * as schema from '../database/schema.js';
 import { NOT_CLONED } from '../cloning/clone-tables.js';
 
 const SRC = join(import.meta.dirname, '..');
-const HR_TABLES = ['departments', 'employees', 'employee_private', 'employee_corrections', 'hr_log'];
+const HR_TABLES = [
+  'departments', 'employees', 'employee_private', 'employee_corrections', 'hr_log', 'hr_settings',
+  'leave_types', 'leave_requests', 'leave_entries',
+];
 /** Files outside src/hr that name one of the tables, and why that's fine. */
 const DECIDED = [
   'database/schema.ts', // defines them
@@ -29,7 +32,7 @@ describe('employee records', () => {
     const exported = tables.filter(([, t]) => HR_TABLES.includes(getTableConfig(t).name)).map(([name]) => name);
     expect(exported).toHaveLength(HR_TABLES.length);
     const imported = new RegExp(`import[^;]*\\b(${exported.join('|')})\\b[^;]*from '[^']*database/schema\\.js'`);
-    const raw = /\b(from|join|into|update)\s+"?(departments|employees|employee_private|employee_corrections|hr_log)\b|schema\.(departments|employees|employeePrivate|employeeCorrections|hrLog)\b/i;
+    const raw = new RegExp(`\\b(from|join|into|update)\\s+"?(${HR_TABLES.join('|')})\\b|schema\\.(${exported.join('|')})\\b`, 'i');
     const found = files(SRC)
       .map((path) => ({ name: relative(SRC, path).replaceAll('\\', '/'), text: readFileSync(path, 'utf8') }))
       .filter(({ name, text }) => !name.startsWith('hr/') && !DECIDED.includes(name) && (imported.test(text) || raw.test(text)))

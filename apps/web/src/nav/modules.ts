@@ -35,6 +35,9 @@ import {
   CalendarDays,
   CalendarCog,
   IdCard,
+  TreePalm,
+  CalendarCheck2,
+  CalendarRange,
   Network,
   UserPlus,
   ClipboardPen,
@@ -144,6 +147,8 @@ export function modulesFor(user: User): ModuleGroup[] {
     !!user.hrEnabled && { path: '/people', label: 'Directory', icon: IdCard },
     !!user.hrEnabled && { path: '/people/chart', label: 'Organisation chart', icon: Network },
     !!user.hrEnabled && { path: '/people/me', label: 'My details', icon: UserCheck },
+    !!user.hrEnabled && { path: '/people/leave', label: 'My leave', icon: TreePalm },
+    !!user.hrEnabled && { path: '/people/leave/team', label: 'Leave requests', icon: CalendarCheck2 },
     can(user, 'users', 'read') && { path: '/users', label: 'Users', icon: Users },
     can(user, 'groups', 'read') && { path: '/groups', label: 'Groups', icon: UsersRound },
   ])
@@ -151,6 +156,7 @@ export function modulesFor(user: User): ModuleGroup[] {
     hr && { path: '/people/new', label: 'Add employee', icon: UserPlus },
     hr && { path: '/people/import', label: 'Import employees', icon: Upload },
     hr && { path: '/people/corrections', label: 'Corrections', icon: ClipboardPen },
+    hr && { path: '/people/leave/setup', label: 'Leave setup', icon: CalendarRange },
     hr && { path: '/people/setup', label: 'HR setup', icon: SlidersHorizontal },
   ])
   add('Service setup', [

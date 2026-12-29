@@ -14,6 +14,7 @@ interface Account {
 export function EmployeeFields({ employee }: { employee?: Employee }) {
   const [departments, setDepartments] = useState<Department[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
+  const [calendars, setCalendars] = useState<{ id: string; name: string; usual: boolean }[]>([])
   const [status, setStatus] = useState<EmployeeStatus>(employee?.status ?? 'active')
   useEffect(() => {
     api<Department[]>('/hr/departments')
@@ -21,6 +22,9 @@ export function EmployeeFields({ employee }: { employee?: Employee }) {
       .catch(() => {})
     api<Account[]>('/hr/accounts')
       .then(setAccounts)
+      .catch(() => {})
+    api<{ id: string; name: string; usual: boolean }[]>('/hr/calendars')
+      .then(setCalendars)
       .catch(() => {})
   }, [])
   // Their own account stays choosable once it's switched off.
@@ -93,6 +97,21 @@ export function EmployeeFields({ employee }: { employee?: Employee }) {
         Probation ends
         <input name="probationEndsOn" type="date" defaultValue={employee?.probationEndsOn ?? ''} />
       </label>
+      {calendars.length > 1 && (
+        <label>
+          Working days and holidays
+          <select name="calendarId" defaultValue={employee?.calendarId ?? ''}>
+            <option value="">The usual ones ({calendars.find((c) => c.usual)?.name})</option>
+            {calendars
+              .filter((c) => !c.usual || c.id === employee?.calendarId)
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
       {employee && (
         <label>
           Status
@@ -132,6 +151,7 @@ export async function readEmployeeForm(form: FormData) {
     type: text('type'),
     joinedOn: orNone('joinedOn'),
     probationEndsOn: orNone('probationEndsOn'),
+    calendarId: orNone('calendarId'),
     status: text('status'),
     lastWorkingDay: orNone('lastWorkingDay'),
   }

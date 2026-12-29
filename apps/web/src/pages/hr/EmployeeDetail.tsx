@@ -6,6 +6,7 @@ import { RecordHeader } from '../../Record'
 import { ErrorLine, useRun } from '../../RecordParts'
 import { Fact } from '../TicketDetail'
 import { EmployeeFields, readEmployeeForm } from './EmployeeFields'
+import { LeavePanel } from './LeavePanel'
 
 /** The person signed in's own record. */
 export function MyDetails() {
@@ -113,6 +114,7 @@ function Record({ number, mine }: { number: string; mine?: boolean }) {
               </ul>
             </>
           )}
+          {employee.canEdit && <LeavePanel number={employee.number} own={employee.self} />}
           {employee.seesPrivate && <Private employee={employee} onSaved={reload} />}
           {employee.self && <Corrections />}
           {log && (

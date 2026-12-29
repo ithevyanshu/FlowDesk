@@ -1,6 +1,6 @@
 # HRMS for FlowDesk: plan of action
 
-Status: **phase 1 built**, 29 December 2026. Phases 2 and 3 are next; the rest waits. How it works is in [guide.md](../guide.md#employee-records-hr).
+Status: **phases 1 and 2 built**, 29 December 2026. How it works is in [guide.md](../guide.md#employee-records-hr).
 
 ## Answer
 
@@ -133,12 +133,12 @@ These points come from a web search on 29 December 2026, mostly law-firm and pay
 - [x] HR-7: Workspace switch, off by default, and made-up sample employees
 
 **Phase 2**
-- [ ] HR-8: Leave types and their settings
-- [ ] HR-9: Balances as entries, monthly build-up and year-end carry-forward
-- [ ] HR-10: Requests that skip weekends and holidays, with half days and overlap warnings
-- [ ] HR-11: Manager's decision in the app and by email, with a stand-in when they're away
-- [ ] HR-12: Team calendar, reminders and a leave report
-- [ ] HR-13: Opening balances by import
+- [x] HR-8: Leave types and their settings
+- [x] HR-9: Balances as entries, monthly build-up and year-end carry-forward
+- [x] HR-10: Requests that skip weekends and holidays, with half days and overlap warnings
+- [x] HR-11: Manager's decision in the app and by email, with a stand-in when they're away
+- [x] HR-12: Team calendar, reminders and a leave report
+- [x] HR-13: Opening balances by import
 
 **Phase 3**
 - [ ] HR-14: Checklist templates for joining and leaving

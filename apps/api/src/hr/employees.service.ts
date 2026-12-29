@@ -5,7 +5,7 @@ import { and, asc, count, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQ
 import { AccessService } from '../access/access.service.js';
 import { dayIn } from '../crm/days.js';
 import type { Db } from '../database/db.js';
-import { departments, employeeCorrections, employeePrivate, employees, hrLog, users, type CorrectionState } from '../database/schema.js';
+import { businessCalendars, departments, employeeCorrections, employeePrivate, employees, hrLog, users, type CorrectionState } from '../database/schema.js';
 import { nextNumber } from '../tenancy/numbers.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { isCustomer, type User } from '../users/user.js';
@@ -14,7 +14,7 @@ import type { CreateEmployeeDto, DecideDto, DepartmentDto, ListEmployeesQuery, U
 import { PRIVATE_FIELDS, seal, unseal, type PrivateDetails } from './private-details.js';
 
 const managers = alias(employees, 'managers');
-type Employee = typeof employees.$inferSelect;
+export type Employee = typeof employees.$inferSelect;
 
 /** What everyone inside sees of a colleague. */
 const DIRECTORY = {
@@ -38,7 +38,7 @@ const EMPLOYMENT = {
 };
 
 /** How far someone's access to one record reaches. */
-type Level = 'hr' | 'self' | 'manager' | 'colleague';
+export type Level = 'hr' | 'self' | 'manager' | 'colleague';
 
 const uniqueConstraint = (e: unknown) => {
   const pg = ((e as { cause?: unknown }).cause ?? e) as { code?: string; constraint?: string };
@@ -60,7 +60,7 @@ export class EmployeesService {
   // ---------------------------------------------------------------- who sees what
 
   /** The record of the person asking, if they have one. */
-  private async own(user: User) {
+  async own(user: User) {
     const [row] = await this.db
       .select({ id: employees.id, number: employees.number, status: employees.status })
       .from(employees)
@@ -69,7 +69,7 @@ export class EmployeesService {
   }
 
   /** Everyone below someone, at any depth. UNION drops repeats, so even a loop would end. */
-  private below(managerId: string): SQL {
+  below(managerId: string): SQL {
     return sql`${employees.id} in (
       with recursive team as (
         select id from employees where manager_id = ${managerId} and org_id = ${orgId()}
@@ -79,17 +79,17 @@ export class EmployeesService {
   }
 
   /** Who the directory shows: not people who have left, or whose first day hasn't come. */
-  private listed() {
+  listed() {
     return and(ne(employees.status, 'left'), or(isNull(employees.joinedOn), sql`${employees.joinedOn} <= ${dayIn(new Date())}`))!;
   }
 
-  private async teamOf(user: User): Promise<SQL | null> {
+  async teamOf(user: User): Promise<SQL | null> {
     const own = await this.own(user);
     return own && own.status !== 'left' ? this.below(own.id) : null;
   }
 
   /** The record and how much of it this person sees. One they can't see at all doesn't exist for them. */
-  private async open(user: User, ref: string): Promise<{ employee: Employee; level: Level }> {
+  async open(user: User, ref: string): Promise<{ employee: Employee; level: Level }> {
     const [employee] = await this.db.select().from(employees).where(this.byRef(ref));
     if (!employee) throw new NotFoundException('No such employee');
     if (this.access.isHr(user)) return { employee, level: 'hr' };
@@ -167,6 +167,7 @@ export class EmployeesService {
       /** Whether private details can be opened: the employee's own, or HR. Asked for apart, as each opening is logged. */
       seesPrivate: hr || level === 'self',
       canEdit: hr,
+      ...(hr && { calendarId: employee.calendarId }),
       updatedAt: hr ? employee.updatedAt : undefined,
     };
   }
@@ -302,13 +303,14 @@ export class EmployeesService {
 
   /** People, departments and accounts by name in the log, as their ids say nothing to a reader. */
   private async namesFor(tx: Tx, ...rows: Partial<Employee>[]) {
-    const ids = (key: 'managerId' | 'departmentId' | 'userId') => rows.map((r) => r[key]).filter((id): id is string => !!id);
+    const ids = (key: 'managerId' | 'departmentId' | 'userId' | 'calendarId') => rows.map((r) => r[key]).filter((id): id is string => !!id);
     const names = new Map<string, string>();
     const add = async (found: Promise<{ id: string; name: string }[]>) => (await found).forEach((r) => names.set(r.id, r.name));
     if (ids('managerId').length) await add(tx.select({ id: employees.id, name: employees.name }).from(employees).where(inArray(employees.id, ids('managerId'))));
     if (ids('departmentId').length) await add(tx.select({ id: departments.id, name: departments.name }).from(departments).where(inArray(departments.id, ids('departmentId'))));
     if (ids('userId').length) await add(tx.select({ id: users.id, name: users.email }).from(users).where(inArray(users.id, ids('userId'))));
-    return (key: keyof Employee, value: unknown) => (['managerId', 'departmentId', 'userId'].includes(key) ? (names.get(value as string) ?? null) : value);
+    if (ids('calendarId').length) await add(tx.select({ id: businessCalendars.id, name: businessCalendars.name }).from(businessCalendars).where(inArray(businessCalendars.id, ids('calendarId'))));
+    return (key: keyof Employee, value: unknown) => (['managerId', 'departmentId', 'userId', 'calendarId'].includes(key) ? (names.get(value as string) ?? null) : value);
   }
 
   private async managerId(tx: Tx, ref: string) {
@@ -327,6 +329,10 @@ export class EmployeesService {
     if (values.userId && values.userId !== before?.userId) {
       const [account] = await tx.select({ roles: users.roles }).from(users).where(and(eq(users.id, values.userId), inOrg(users.orgId)));
       if (!account || isCustomer(account)) throw new BadRequestException('Choose the account of someone who works here');
+    }
+    if (values.calendarId && values.calendarId !== before?.calendarId) {
+      const [found] = await tx.select({ id: businessCalendars.id }).from(businessCalendars).where(and(eq(businessCalendars.id, values.calendarId), inOrg(businessCalendars.orgId)));
+      if (!found) throw new BadRequestException('No such calendar');
     }
     if (values.managerId && values.managerId !== before?.managerId) {
       const [manager] = await tx.select({ status: employees.status }).from(employees).where(eq(employees.id, values.managerId));

@@ -1802,6 +1802,10 @@ export const employees = pgTable(
     joinedOn: date('joined_on'),
     probationEndsOn: date('probation_ends_on'),
     lastWorkingDay: date('last_working_day'),
+    /** Whose working days and holidays they follow; empty for the one in hr_settings. */
+    calendarId: uuid('calendar_id').references(() => businessCalendars.id, { onDelete: 'set null' }),
+    /** Who decides for them on their team's requests while they're on leave. */
+    standInId: uuid('stand_in_id').references((): AnyPgColumn => employees.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1868,4 +1872,115 @@ export const hrLog = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index().on(t.employeeId, t.createdAt), index().on(t.orgId, t.createdAt)],
+);
+
+/** How this workspace runs HR. Made the first time it's needed; its counters number HR's own records. */
+export const hrSettings = pgTable('hr_settings', {
+  orgId: uuid('org_id')
+    .primaryKey()
+    .references(() => organisations.id, { onDelete: 'cascade' }),
+  /** The month a leave year starts in: 4 for April to March. */
+  leaveYearStart: integer('leave_year_start').notNull().default(1),
+  calendarId: uuid('calendar_id').references(() => businessCalendars.id, { onDelete: 'set null' }),
+  leaveCounter: integer('leave_counter').notNull().default(1000),
+  updatedAt: updatedAt(),
+});
+
+// ---- Leave
+
+export const LEAVE_ACCRUALS = ['yearly', 'monthly', 'none'] as const;
+export type LeaveAccrual = (typeof LEAVE_ACCRUALS)[number];
+export const leaveAccrualEnum = pgEnum('leave_accrual', LEAVE_ACCRUALS);
+
+export const leaveTypes = pgTable(
+  'leave_types',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    name: text('name').notNull(),
+    paid: boolean('paid').notNull().default(true),
+    /** none: there's no balance to run out of, as with unpaid leave. */
+    accrual: leaveAccrualEnum('accrual').notNull().default('yearly'),
+    yearlyDays: numeric('yearly_days', { precision: 6, scale: 2, mode: 'number' }).notNull().default(0),
+    /** What's kept at the end of a leave year; the rest lapses. */
+    carryForwardDays: numeric('carry_forward_days', { precision: 6, scale: 2, mode: 'number' }).notNull().default(0),
+    halfDays: boolean('half_days').notNull().default(true),
+    /** Whether HR wants a document, such as a medical certificate. */
+    documentNeeded: boolean('document_needed').notNull().default(false),
+    employmentTypes: employmentTypeEnum('employment_types').array().notNull().default(['permanent', 'fixed_term', 'intern']),
+    /** Nothing builds up before this day: the one it was added on. */
+    startsOn: date('starts_on').notNull(),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('leave_types_org_name_uq').on(t.orgId, sql`lower(${t.name})`)],
+);
+
+export const LEAVE_STATES = ['pending', 'approved', 'declined', 'cancelled'] as const;
+export type LeaveState = (typeof LEAVE_STATES)[number];
+export const leaveStateEnum = pgEnum('leave_state', LEAVE_STATES);
+
+export const leaveRequests = pgTable(
+  'leave_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    /** LVE0001001, from hr_settings.leave_counter. */
+    number: text('number').notNull(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id, { onDelete: 'cascade' }),
+    typeId: uuid('type_id')
+      .notNull()
+      .references(() => leaveTypes.id),
+    fromDay: date('from_day').notNull(),
+    toDay: date('to_day').notNull(),
+    /** The first day is only its second half; the last, only its first. For one day, either makes it half. */
+    halfStart: boolean('half_start').notNull().default(false),
+    halfEnd: boolean('half_end').notNull().default(false),
+    /** Working days it takes, as they were when it was asked for. */
+    days: numeric('days', { precision: 6, scale: 2, mode: 'number' }).notNull(),
+    /** Encrypted: it may be medical. HR and the employee only. */
+    reason: text('reason'),
+    state: leaveStateEnum('state').notNull().default('pending'),
+    /** Encrypted, like the reason. */
+    note: text('note'),
+    decidedById: uuid('decided_by_id').references(() => users.id, { onDelete: 'set null' }),
+    decidedAt: at('decided_at'),
+    remindedAt: at('reminded_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('leave_requests_org_number_uq').on(t.orgId, t.number), index().on(t.employeeId, t.fromDay), index().on(t.orgId, t.state)],
+);
+
+export const LEAVE_ENTRY_KINDS = ['opening', 'accrued', 'lapsed', 'used', 'returned', 'adjusted'] as const;
+export type LeaveEntryKind = (typeof LEAVE_ENTRY_KINDS)[number];
+export const leaveEntryKindEnum = pgEnum('leave_entry_kind', LEAVE_ENTRY_KINDS);
+
+/** Days added to or taken from a balance. Never changed or deleted: a balance is their sum, so each can be explained. */
+export const leaveEntries = pgTable(
+  'leave_entries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id, { onDelete: 'cascade' }),
+    typeId: uuid('type_id')
+      .notNull()
+      .references(() => leaveTypes.id),
+    kind: leaveEntryKindEnum('kind').notNull(),
+    /** Less than 0 for days taken away. */
+    days: numeric('days', { precision: 6, scale: 2, mode: 'number' }).notNull(),
+    /** The day it counts from: which leave year it's in follows. */
+    day: date('day').notNull(),
+    requestId: uuid('request_id').references(() => leaveRequests.id, { onDelete: 'cascade' }),
+    reason: text('reason').notNull().default(''),
+    /** What the system adds once, such as accrued:2026-04. Null for what people add. */
+    key: text('key'),
+    actorName: text('actor_name').notNull().default('FlowDesk'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('leave_entries_key_uq').on(t.employeeId, t.typeId, t.key), index().on(t.employeeId, t.day), index().on(t.requestId)],
 );

@@ -31,10 +31,26 @@ const FOR_HR = [
   'PUT /api/hr/people/:id',
   'DELETE /api/hr/people/:id',
   'GET /api/hr/log',
+  'GET /api/hr/settings',
+  'PATCH /api/hr/settings',
+  'GET /api/hr/calendars',
+  'POST /api/hr/calendars',
+  'PUT /api/hr/calendars/:id/holidays/:day',
+  'DELETE /api/hr/calendars/:id/holidays/:day',
+  'POST /api/hr/leave/types',
+  'POST /api/hr/leave/types/starter',
+  'PATCH /api/hr/leave/types/:id',
+  'GET /api/hr/leave/report',
+  'POST /api/hr/leave/opening',
+  'POST /api/hr/employees/:ref/leave',
 ];
-/** Open to everyone inside. The last two are refused on someone else's record. */
-const FOR_ALL = ['GET /api/hr/me', 'GET /api/hr/employees', 'GET /api/hr/employees/:ref', 'GET /api/hr/chart', 'GET /api/hr/departments', 'GET /api/hr/me/corrections', 'POST /api/hr/me/corrections'];
-const OWN_ONLY = ['GET /api/hr/employees/:ref/private', 'GET /api/hr/employees/:ref/log'];
+/** Open to everyone inside; OWN_ONLY are refused on someone else's record. */
+const FOR_ALL = ['GET /api/hr/me', 'GET /api/hr/employees', 'GET /api/hr/employees/:ref', 'GET /api/hr/chart', 'GET /api/hr/departments', 'GET /api/hr/me/corrections', 'POST /api/hr/me/corrections',
+  // Leave: whose they get is tried in hr-leave.e2e-spec.ts.
+  'GET /api/hr/leave', 'POST /api/hr/leave', 'GET /api/hr/leave/mine', 'POST /api/hr/leave/preview', 'GET /api/hr/leave/calendar', 'PUT /api/hr/leave/stand-in', 'GET /api/hr/leave/types',
+  'POST /api/hr/leave/:id/decide', 'POST /api/hr/leave/:id/cancel',
+];
+const OWN_ONLY = ['GET /api/hr/employees/:ref/private', 'GET /api/hr/employees/:ref/log', 'GET /api/hr/employees/:ref/leave'];
 
 const PRIVATE = { dateOfBirth: '1994-02-11', homeAddress: '7 Test Lane', emergencyName: 'Kin', bankAccount: '123456789012', bankIfsc: 'TEST0123456', pan: 'ABCDE1234F', uan: '100200300400' };
 const EMPLOYMENT = ['type', 'status', 'joinedOn', 'probationEndsOn', 'lastWorkingDay'];
@@ -240,7 +256,7 @@ describe('Employee records (e2e)', () => {
       const [method, path] = name.split(' ');
       // The top of the reporting line, so nobody asking is above them; it isn't their own either.
       const ref = numbers.colleague;
-      const url = path.replace(':ref', ref).replace(':id', randomUUID());
+      const url = path.replace(':ref', ref).replace(':id', randomUUID()).replace(':day', '2026-01-26');
       for (const [who, cookie] of Object.entries(people)) {
         const { status } = await http()[method.toLowerCase() as Method](url).set('Cookie', cookie).send({});
         if (status !== 403) answered.push(`${who}: ${name} → ${status}`);

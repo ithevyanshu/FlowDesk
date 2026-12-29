@@ -35,6 +35,8 @@ export interface Employee extends EmployeeListItem {
   seesPrivate: boolean
   canEdit: boolean
   updatedAt?: string
+  /** For HR: whose working days they follow, when not the workspace's. */
+  calendarId?: string | null
 }
 export interface HrMe {
   hr: boolean
@@ -147,6 +149,7 @@ const FIELD_LABEL: Record<string, string> = {
   joinedOn: 'joining date',
   probationEndsOn: 'end of probation',
   lastWorkingDay: 'last working day',
+  calendarId: 'calendar',
   ...Object.fromEntries(PRIVATE_FIELDS.map((f) => [f.key, f.key === 'pan' || f.key === 'uan' || f.key === 'bankIfsc' ? f.label : f.label.toLowerCase()])),
 }
 
@@ -190,6 +193,22 @@ export function describeHr({ action, changes }: HrLogEntry): string {
       return `renamed the department ${String(one?.from)} to ${String(one?.to)}`
     case 'department_removed':
       return `removed the department ${String(one?.from)}`
+    case 'leave_adjusted':
+      return `corrected the balance of ${Object.keys(changes)[0]} by ${String(one?.to)}`
+    case 'leave_entered':
+      return `entered leave: ${Object.keys(changes)[0]}, ${String(one?.to)}`
+    case 'leave_type_added':
+      return `added the leave type ${String(one?.to)}`
+    case 'leave_type_changed':
+      return `changed the leave type ${String(one?.from)}`
+    case 'leave_opening_imported':
+      return `brought in ${String(one?.to)} opening leave balances`
+    case 'settings_changed':
+      return 'changed the HR settings'
+    case 'calendar_added':
+      return `added the calendar ${String(one?.to)}`
+    case 'holiday_changed':
+      return `${one?.to ? `set the holiday ${String(one.to)}` : `removed the holiday ${String(one?.from)}`} (${Object.keys(changes)[0]})`
     default:
       return action.replaceAll('_', ' ')
   }
