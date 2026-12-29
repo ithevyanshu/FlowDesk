@@ -4,6 +4,7 @@ import { api, ApiError, type User } from '../api'
 import { Notice, RecordHeader } from '../Record'
 import { defaultGreeting, type VirtualAgentInfo } from '../VirtualAgent'
 import { PROVIDER_LABEL, type Agent } from './agentTypes'
+import { Loading } from '../RecordParts'
 
 interface Values {
   enabled: boolean
@@ -26,7 +27,7 @@ export default function VirtualAgentSettings({ me }: { me: User }) {
     api<Agent[]>('/agents').then(setAgents)
   }, [])
 
-  if (!info) return <p className="muted">Loading…</p>
+  if (!info) return <Loading />
   const values: Values = draft ?? { enabled: info.enabled, name: info.name, greeting: info.greeting, agentId: info.agentId ?? '' }
   const picked = agents.find((a) => a.id === values.agentId)
   const firstName = me.name.split(' ')[0] ?? me.name

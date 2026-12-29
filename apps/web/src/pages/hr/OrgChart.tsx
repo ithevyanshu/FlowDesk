@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../../api'
 import { RecordHeader } from '../../Record'
+import { ErrorLine, Loading } from '../../RecordParts'
 
 interface Node {
   id: string
@@ -33,8 +34,8 @@ export default function OrgChart() {
   return (
     <section>
       <RecordHeader back={{ to: '/hr/people', label: 'People' }} title="Organisation chart" meta={people ? `${people.length} ${people.length === 1 ? 'person' : 'people'}` : undefined} />
-      {error && <p className="error">{error}</p>}
-      {!people && !error && <p className="muted">Loading…</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!people && !error && <Loading />}
       {people?.length === 0 && <p className="empty">Nobody has been added yet.</p>}
       {heads.length > 0 && (
         <ul className="org-tree">

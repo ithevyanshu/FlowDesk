@@ -3,7 +3,7 @@ import { api } from '../../api'
 import { useLoad } from '../../leave'
 import { KIND_LABEL, OWNER_LABEL, type TaskOwner } from '../../moves'
 import { RecordHeader } from '../../Record'
-import { ErrorLine, useRun } from '../../RecordParts'
+import { ErrorLine, Loading, useRun } from '../../RecordParts'
 
 interface Step {
   title: string
@@ -35,7 +35,8 @@ export default function Checklists() {
     <section className="narrow-wide">
       <RecordHeader back={{ to: '/hr/tasks', label: 'Tasks' }} title="Checklists" />
       <p className="muted">Start one from an employee’s page. HR, the manager and the employee get their tasks; IT’s become subtasks of one request on the service desk. Changing a checklist here doesn’t change the ones already started.</p>
-      {(templates.error || groups.error) && <p className="error">{templates.error || groups.error}</p>}
+      <ErrorLine>{templates.error || groups.error}</ErrorLine>
+      {!templates.data && !templates.error && <Loading />}
       {templates.data?.length === 0 && open !== 'new' && (
         <form
           className="noteform"

@@ -6,6 +6,7 @@ import { Notice, RecordHeader } from '../Record'
 import { readCustom, useFields } from '../fields'
 import { CustomInputs } from '../FieldInputs'
 import type { Person } from './UsersList'
+import { ErrorLine, Loading } from '../RecordParts'
 
 /** One group: its details (/groups/new, /groups/:id) and, once it exists, its members. */
 export default function GroupForm({ me }: { me: User }) {
@@ -91,7 +92,7 @@ export default function GroupForm({ me }: { me: User }) {
     return (
       <section className="narrow">
         <RecordHeader back={{ to: '/groups', label: 'Groups' }} title="Group" />
-        {error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}
+        {error ? <ErrorLine>{error}</ErrorLine> : <Loading />}
       </section>
     )
   }

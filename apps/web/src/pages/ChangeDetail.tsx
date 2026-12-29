@@ -20,8 +20,9 @@ import { readCustom, useFields } from '../fields'
 import { LinkedAssets } from '../LinkedAssets'
 import { recordVisit } from '../nav/navStore'
 import { problemState } from '../problems'
-import { AssignmentInputs, describeEdit, ErrorLine, History, LinkedRecords, readAssignment, StatusActions, useRun } from '../RecordParts'
+import { AssignmentInputs, describeEdit, ErrorLine, History, LinkedRecords, Loading, readAssignment, StatusActions, useRun } from '../RecordParts'
 import { Approval, Fact } from './TicketDetail'
+import { RecordHeader } from '../Record'
 
 const MOVE_LABEL: Record<ChangeStatus, string> = {
   new: 'New',
@@ -65,35 +66,35 @@ export default function ChangeDetail({ me }: { me: User }) {
     if (change) recordVisit({ path: `/changes/${change.number}`, label: change.title, meta: change.number })
   }, [change])
 
-  const back = can(me, 'changes', 'read') ? { to: '/changes', label: 'Back to changes' } : { to: '/approvals', label: 'Back to approvals' }
+  const back = can(me, 'changes', 'read') ? { to: '/changes', label: 'Changes' } : { to: '/approvals', label: 'Approvals' }
   if (error)
     return (
       <section>
-        <p className="error">{error}</p>
+        <ErrorLine>{error}</ErrorLine>
         <Link to={back.to}>{back.label}</Link>
       </section>
     )
-  if (!change || (ref.toUpperCase() !== change.number && ref !== change.id)) return <p className="muted">Loading…</p>
+  if (!change || (ref.toUpperCase() !== change.number && ref !== change.id)) return <Loading />
   const path = `/changes/${change.number}`
   const link = (record: string) => api(`${path}/links`, { body: { record } }).then(reload)
   const unlink = (record: { number: string }) => api(`${path}/links/${record.number}`, { method: 'DELETE' }).then(reload)
 
   return (
     <section className="detail">
-      <Link className="back" to={back.to}>
-        {back.label}
-      </Link>
-      <div className="detail-head">
-        <span className="number">{change.number}</span>
-        <h1>{change.title}</h1>
-        <div className="badges">
-          <ChangeState status={change.status} />
-          <span className="muted">{CHANGE_TYPE_LABEL[change.type]} change</span>
-          <span className="muted">
-            {LEVEL_LABEL[change.risk]} risk, {LEVEL_LABEL[change.impact].toLowerCase()} impact
-          </span>
-        </div>
-      </div>
+      <RecordHeader
+        back={{ to: back.to, label: back.label }}
+        number={change.number}
+        title={change.title}
+        badges={
+          <>
+            <ChangeState status={change.status} />
+            <span className="muted">{CHANGE_TYPE_LABEL[change.type]} change</span>
+            <span className="muted">
+              {LEVEL_LABEL[change.risk]} risk, {LEVEL_LABEL[change.impact].toLowerCase()} impact
+            </span>
+          </>
+        }
+      />
 
       <StatusActions<ChangeStatus>
         moves={change.allowedTransitions}

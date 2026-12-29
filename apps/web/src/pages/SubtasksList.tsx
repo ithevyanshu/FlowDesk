@@ -8,6 +8,7 @@ import { RecordHeader } from '../Record'
 import { ExportButton } from '../ExportButton'
 import { useFields } from '../fields'
 import { subtaskColumns } from '../subtasks'
+import { ErrorLine, Loading } from '../RecordParts'
 
 const VIEWS = [
   { label: 'Open', state: 'open' },
@@ -104,15 +105,14 @@ export default function SubtasksList({ me }: { me: User }) {
         />
       </div>
 
-      {error && <p className="error">{error}</p>}
-      {!data && !error && <p className="muted">Loading…</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!data && !error && <Loading />}
       {data && (
         <ListTable
           list="subtasks"
           columns={subtaskColumns(info)}
           rows={data.items}
           rowKey={(s) => s.id}
-          me={me}
           sort={sort}
           onSortChange={(next) => update({ sort: next.key, dir: next.dir })}
           filter={params.get('filter')}

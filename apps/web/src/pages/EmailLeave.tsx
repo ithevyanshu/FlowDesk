@@ -3,6 +3,7 @@ import { useParams } from 'react-router'
 import { api, ApiError } from '../api'
 import { daysText, spanText, type LeaveSpan } from '../leave'
 import { Logo } from '../Logo'
+import { ErrorLine, Loading } from '../RecordParts'
 
 interface Closed {
   state: 'invalid' | 'expired' | 'decided'
@@ -58,7 +59,7 @@ export default function EmailLeave() {
   return (
     <main className="email-approval">
       <Logo size={28} />
-      {!view && !error && <p className="muted">Loading…</p>}
+      {!view && !error && <Loading />}
       {view && view.state !== 'open' && view.state !== 'done' && (
         <section role="status">
           <h1>{HEADING[view.state]}</h1>
@@ -95,11 +96,7 @@ export default function EmailLeave() {
             <textarea name="note" rows={3} maxLength={2000} required={view.decision === 'decline'} minLength={view.decision === 'decline' ? 3 : undefined} />
             <span className="hint">They and HR see this.</span>
           </label>
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
+          <ErrorLine>{error}</ErrorLine>
           <div className="actions">
             <button type="submit" className={view.decision === 'decline' ? 'danger' : undefined} disabled={busy}>
               {view.decision === 'approve' ? 'Approve leave' : 'Decline leave'}
@@ -111,9 +108,7 @@ export default function EmailLeave() {
         </form>
       )}
       {!view && error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
+        <ErrorLine>{error}</ErrorLine>
       )}
     </main>
   )

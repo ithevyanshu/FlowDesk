@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, ApiError } from '../api'
 import type { Connection } from '../connections'
+import { ErrorLine } from '../RecordParts'
 
 interface Report {
   name: string
@@ -112,11 +113,7 @@ export default function CloneRestore({ connection, onPulled }: { connection?: Co
         </div>
       </form>
 
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
 
       {report && (
         <div role="status" className="clone-report">

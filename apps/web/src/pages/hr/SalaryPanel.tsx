@@ -35,7 +35,7 @@ function Pay({ employee }: { employee: Employee }) {
   const path = `/hr/employees/${employee.number}/salary`
   const { data, error, reload } = useLoad<{ components: Component[]; history: Salary[] }>(path)
   const [editing, setEditing] = useState(false)
-  if (error) return <p className="error">{error}</p>
+  if (error) return <ErrorLine>{error}</ErrorLine>
   if (!data) return null
   const name = (id: string) => data.components.find((c) => c.id === id)?.name ?? ''
   const mayEdit = employee.canEdit && !employee.self

@@ -7,6 +7,7 @@ import { Avatar } from '../TopBar'
 import { RecordHeader } from '../Record'
 import { ExportButton } from '../ExportButton'
 import { customColumns, useFields } from '../fields'
+import { ErrorLine, Loading } from '../RecordParts'
 
 export type Person = User & { active: boolean; custom?: Record<string, unknown> }
 
@@ -123,13 +124,13 @@ export default function UsersList({ me }: { me: User }) {
           ))}
         </div>
       </div>
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
       {people === null && !error ? (
-        <p className="muted">Loading…</p>
+        <Loading />
       ) : shown.length === 0 ? (
         <p className="empty">No users match.</p>
       ) : (
-        <ListTable list="users" columns={columns} rows={shown} rowKey={(p) => p.id} me={me} rowClassName={(p) => (p.active ? undefined : 'inactive')} />
+        <ListTable list="users" columns={columns} rows={shown} rowKey={(p) => p.id} rowClassName={(p) => (p.active ? undefined : 'inactive')} />
       )}
     </section>
   )

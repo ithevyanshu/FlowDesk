@@ -6,6 +6,7 @@ import { RecordHeader } from '../Record'
 import { ExportButton } from '../ExportButton'
 import { customColumns, useFields } from '../fields'
 import { definitionSchedule } from '../sla'
+import { ErrorLine, Loading } from '../RecordParts'
 
 /** Every SLA definition: the response and resolution targets per priority and ticket type. */
 export default function SlaList({ me }: { me: User }) {
@@ -75,10 +76,10 @@ export default function SlaList({ me }: { me: User }) {
           { to: '/requests', label: 'Service requests' },
         ]}
       />
-      {error && <p className="error">{error}</p>}
-      {!definitions && !error && <p className="muted">Loading…</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!definitions && !error && <Loading />}
       {definitions && (
-        <ListTable list="sla-definitions" columns={columns} rows={definitions} rowKey={(d) => d.id} me={me} rowClassName={(d) => (d.active ? undefined : 'inactive')} />
+        <ListTable list="sla-definitions" columns={columns} rows={definitions} rowKey={(d) => d.id} rowClassName={(d) => (d.active ? undefined : 'inactive')} />
       )}
     </section>
   )

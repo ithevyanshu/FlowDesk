@@ -6,7 +6,7 @@ import { boardName, CHANGE_TYPE_LABEL, fromLocalInput, LEVEL_LABEL, readServices
 import { CustomInputs } from '../FieldInputs'
 import { readCustom, useFields } from '../fields'
 import { Notice, RecordHeader } from '../Record'
-import { AssignmentInputs, readAssignment, useRun } from '../RecordParts'
+import { AssignmentInputs, ErrorLine, Loading, readAssignment, useRun } from '../RecordParts'
 
 /** Raises a change, on its own or for a record (/changes/new?for=PRB0001001). */
 export default function NewChange() {
@@ -68,7 +68,7 @@ export default function NewChange() {
     })
   }
 
-  if (record && !source) return missing ? <p className="error">No record {record} you can open.</p> : <p className="muted">Loading…</p>
+  if (record && !source) return missing ? <ErrorLine>{`No record ${record} you can open.`}</ErrorLine> : <Loading />
   // Inputs a template fills start again when another is chosen.
   const key = template?.id ?? 'own'
   return (

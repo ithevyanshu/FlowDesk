@@ -4,6 +4,7 @@ import { api, formatDate, STATUS_LABEL, type CatalogItem, type Page, type Ticket
 import { useArticles } from '../useArticles'
 import { ServiceNotices } from '../ServiceNotices'
 import { ArticleList } from './Knowledge'
+import { Loading } from '../RecordParts'
 
 const OPEN = 'new,pending_approval,assigned,in_progress,on_hold,resolved'
 
@@ -91,7 +92,7 @@ export default function Portal({ user }: { user: User }) {
           <Link to="/portal/tickets">All your tickets</Link>
         </div>
         {mine === null ? (
-          <p className="muted">Loading…</p>
+          <Loading />
         ) : mine.length === 0 ? (
           <p className="muted">You have no open tickets.</p>
         ) : (

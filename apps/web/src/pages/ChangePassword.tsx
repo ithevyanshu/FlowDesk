@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api, ApiError, type User } from '../api'
+import { ErrorLine } from '../RecordParts'
 
 /**
  * Sets a new password. `forced`: the password was chosen by an admin, so this is the
@@ -60,11 +61,7 @@ export default function ChangePassword({ forced = false, onChanged, onSignOut }:
         New password again
         <input name="confirm" type="password" autoComplete="new-password" required minLength={12} maxLength={128} />
       </label>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
       {done && !forced && (
         <p role="status" className="muted">
           Password changed. You stay signed in here; other devices were signed out.

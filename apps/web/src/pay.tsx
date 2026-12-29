@@ -54,7 +54,7 @@ export const RATE_LABEL: Record<RateKind, string> = { pf: 'Provident fund', esi:
 export function Lines({ title, lines, total }: { title: string; lines: PayLine[]; total?: [string, number] }) {
   if (!lines.length) return null
   return (
-    <table className="tickets people-table pay-lines">
+    <table className="tickets pay-lines">
       <thead>
         <tr>
           <th>{title}</th>

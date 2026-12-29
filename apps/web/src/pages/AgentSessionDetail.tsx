@@ -4,6 +4,7 @@ import { api, ApiError, formatDate } from '../api'
 import { Markdown } from '../Markdown'
 import { RecordHeader } from '../Record'
 import { SURFACE_LABEL, type AgentSession } from './agentSessionTypes'
+import { ErrorLine, Loading } from '../RecordParts'
 
 /** One agent session's transcript: every message, and each tool the agent called on the way. */
 export default function AgentSessionDetail() {
@@ -20,11 +21,11 @@ export default function AgentSessionDetail() {
   if (error)
     return (
       <section className="narrow">
-        <p className="error">{error}</p>
+        <ErrorLine>{error}</ErrorLine>
         <Link to="/agent-sessions">All agent sessions</Link>
       </section>
     )
-  if (!session) return <p className="muted">Loading…</p>
+  if (!session) return <Loading />
 
   return (
     <section className="agent-session">

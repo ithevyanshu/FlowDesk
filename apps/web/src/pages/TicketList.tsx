@@ -7,6 +7,7 @@ import { useOpenSysId } from '../search'
 import { RecordHeader, type RelatedLink } from '../Record'
 import { customColumns, useFields, type TableInfo } from '../fields'
 import { ExportButton } from '../ExportButton'
+import { ErrorLine, Loading } from '../RecordParts'
 
 const OPEN = 'new,pending_approval,assigned,in_progress,on_hold'
 /** Staff queues: which slice of the desk to look at. */
@@ -181,14 +182,14 @@ export default function TicketList({ user, type }: { user: User; type?: TicketTy
         />
       </div>
 
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!data && !error && <Loading />}
       {data && (
         <ListTable
           list={type === 'incident' ? 'incidents' : type === 'service_request' ? 'requests' : 'tickets'}
           columns={ticketColumns(user, type ? added : undefined)}
           rows={data.items}
           rowKey={(t) => t.id}
-          me={user}
           sort={sort}
           onSortChange={(next) => update({ sort: next.key, dir: next.dir })}
           filter={params.get('filter')}

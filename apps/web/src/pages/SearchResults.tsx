@@ -6,6 +6,7 @@ import { api } from '../api'
 import { RecordHeader } from '../Record'
 import type { SearchHit, SearchResults as Found } from '../search'
 import { searchTarget } from '../search'
+import { ErrorLine } from '../RecordParts'
 
 /** The full results of a global search, grouped by type, as far as the person may see. */
 export default function SearchResults() {
@@ -56,7 +57,7 @@ function Results({ q }: { q: string }) {
         <input type="search" aria-label="Search tickets, subtasks, problems, changes, assets, customers, articles and people" placeholder="Number, Sys ID, title or name" value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
         <button type="submit">Search</button>
       </form>
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
       {!q.trim() && <p className="muted">Search tickets, subtasks, problems, changes, assets, customers, articles and people by number, Sys ID, title or name.</p>}
       {q.trim() && !results && !error && <p className="muted">Searching…</p>}
       {results && !results.exact && results.groups.length === 0 && <p className="empty">Nothing you can see matches “{results.query}”.</p>}

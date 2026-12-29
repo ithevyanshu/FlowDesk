@@ -83,7 +83,7 @@ export function TimeLog({ number, version, onLogged }: { number: string; version
     }
   }, [path, version, own])
 
-  if (failed) return <p className="error">Could not load the time logged. Reload the page.</p>
+  if (failed) return <ErrorLine>Could not load the time logged. Reload the page.</ErrorLine>
   if (!time) return null
   if (!time.canLog && !time.entries.length) return null
   const { timer } = time

@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react'
 import { api, can, type User } from '../api'
 import { changeLinks, ChangeState, CHANGE_TYPE_LABEL, type Blackout, type CalendarChange } from '../changes'
 import { RecordHeader } from '../Record'
+import { ErrorLine, Loading } from '../RecordParts'
 
 type View = 'week' | 'month'
 const DAY = 86_400_000
@@ -83,7 +84,8 @@ export default function ChangeCalendar({ me }: { me: User }) {
           ))}
         </div>
       </div>
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!data && !error && <Loading />}
       {clashing.length > 0 && (
         <div className="callout" role="status">
           <strong>Changes to the same service overlap</strong>
@@ -142,7 +144,7 @@ export default function ChangeCalendar({ me }: { me: User }) {
           )
         })}
       </ol>
-      {data && data.changes.length === 0 && <p className="muted">No changes are planned in this {view}.</p>}
+      {data && data.changes.length === 0 && <p className="empty">No changes are planned in this {view}.</p>}
     </section>
   )
 }

@@ -1,15 +1,15 @@
 import { Link } from 'react-router'
-import type { User } from '../api'
 import { ListTable, type Column } from '../ListTable'
 import { RecordHeader } from '../Record'
 import { fieldState, isShaped, useTables, type CustomTable, type TableInfo } from '../fields'
+import { Loading } from '../RecordParts'
 
 interface Row extends TableInfo {
   table: CustomTable
 }
 
 /** Every table admins can shape, with how much they shaped it. */
-export default function TablesList({ me }: { me: User }) {
+export default function TablesList() {
   const { tables } = useTables()
   const rows: Row[] = Object.entries(tables).map(([table, info]) => ({ table: table as CustomTable, ...info! }))
 
@@ -36,7 +36,7 @@ export default function TablesList({ me }: { me: User }) {
         meta="Add columns to any table, and say which fields are available, mandatory or hidden, for every record or only in some states."
         related={[{ to: '/acl', label: 'Access control' }]}
       />
-      {!rows.length ? <p className="muted">Loading…</p> : <ListTable list="tables" columns={columns} rows={rows} rowKey={(t) => t.table} me={me} />}
+      {!rows.length ? <Loading /> : <ListTable list="tables" columns={columns} rows={rows} rowKey={(t) => t.table} />}
     </section>
   )
 }

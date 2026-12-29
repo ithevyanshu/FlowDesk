@@ -2,10 +2,33 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
 import { Notice, RecordHeader } from '../Record'
-import { useRun } from '../RecordParts'
+import { ErrorLine, Loading, useRun } from '../RecordParts'
 import { mailboxState, OUTCOME_LABEL, type SupportMailbox } from '../supportMailbox'
+import { ListTable, type Column } from '../ListTable'
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Never')
+
+const COLUMNS: Column<SupportMailbox['emails'][number]>[] = [
+  { key: 'received', label: 'Received', className: 'when', render: (e) => when(e.receivedAt), sortValue: (e) => e.receivedAt },
+  { key: 'from', label: 'From', render: (e) => e.from || 'Unknown' },
+  { key: 'subject', label: 'Subject', render: (e) => e.subject || 'No subject' },
+  {
+    key: 'became',
+    label: 'Became',
+    render: (e) => (
+      <>
+        {OUTCOME_LABEL[e.outcome]}
+        {e.ticket && (
+          <>
+            {e.outcome === 'comment' ? ' on ' : ' '}
+            <Link to={`/tickets/${e.ticket.number}`}>{e.ticket.number}</Link>
+          </>
+        )}
+        {e.note && <span className="muted small"> {e.note}</span>}
+      </>
+    ),
+  },
+]
 
 /** Whether the support mailbox is being read, and what became of the last 50 emails. Admins only. */
 export default function SupportMailboxPage() {
@@ -26,7 +49,7 @@ export default function SupportMailboxPage() {
     return () => clearInterval(timer)
   }, [load])
 
-  if (!state) return failed ? <p className="error">Could not load the mailbox</p> : <p className="muted">Loading…</p>
+  if (!state) return failed ? <ErrorLine>Could not load the mailbox</ErrorLine> : <Loading />
   const box = state.mailbox
   return (
     <section>
@@ -55,49 +78,18 @@ export default function SupportMailboxPage() {
       {box && (
         <p className="muted small">
           Last checked {when(box.lastPollAt)}
-          {box.lastError && `, last worked ${when(box.lastOkAt)}`}
+          {box.lastError && `, last worked ${when(box.lastOkAt)}`}. The last 50 emails are kept here.
         </p>
       )}
       {(box || state.emails.length > 0) && (
-        <div className="table-scroll">
-          <table className="tickets admin support-mailbox">
-            <caption className="muted small">The last 50 emails</caption>
-            <thead>
-              <tr>
-                <th scope="col">Received</th>
-                <th scope="col">From</th>
-                <th scope="col">Subject</th>
-                <th scope="col">Became</th>
-              </tr>
-            </thead>
-            <tbody>
-              {state.emails.map((e) => (
-                <tr key={e.id}>
-                  <td>{when(e.receivedAt)}</td>
-                  <td>{e.from || 'Unknown'}</td>
-                  <td>{e.subject || 'No subject'}</td>
-                  <td>
-                    {OUTCOME_LABEL[e.outcome]}
-                    {e.ticket && (
-                      <>
-                        {e.outcome === 'comment' ? ' on ' : ' '}
-                        <Link to={`/tickets/${e.ticket.number}`}>{e.ticket.number}</Link>
-                      </>
-                    )}
-                    {e.note && <span className="muted small"> {e.note}</span>}
-                  </td>
-                </tr>
-              ))}
-              {!state.emails.length && (
-                <tr>
-                  <td colSpan={4} className="muted">
-                    No email yet. Send one to {box?.address} to try it.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        <ListTable
+          list="support-emails"
+          caption="The last 50 emails"
+          columns={COLUMNS}
+          rows={state.emails}
+          rowKey={(e) => e.id}
+          empty={`No email yet. Send one to ${box?.address ?? 'your support address'} to try it.`}
+        />
       )}
     </section>
   )

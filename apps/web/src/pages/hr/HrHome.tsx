@@ -7,6 +7,7 @@ import { daysText, LeaveState, spanText, todayText, useLoad, type LeaveRequest, 
 import type { ChecklistTask } from '../../moves'
 import { HR_WORK } from '../../nav/modules'
 import { RecordHeader } from '../../Record'
+import { ErrorLine } from '../../RecordParts'
 
 /** The HR portal's home: what waits for an answer, someone's own leave and payslips, and HR's work. */
 export default function HrHome({ user }: { user: User }) {
@@ -111,7 +112,7 @@ function Mine() {
           <h2>Leave left</h2>
           <Link to="/hr/leave">My leave</Link>
         </div>
-        {leave.error && <p className="error">{leave.error}</p>}
+        <ErrorLine>{leave.error}</ErrorLine>
         {counted &&
           (counted.length ? (
             <dl className="hr-facts">
@@ -150,7 +151,7 @@ function Mine() {
           <h2>Payslips</h2>
           <Link to="/hr/payslips">All payslips</Link>
         </div>
-        {slips.error && <p className="error">{slips.error}</p>}
+        <ErrorLine>{slips.error}</ErrorLine>
         {slips.data &&
           (slips.data.length ? (
             <ul className="customer-list">

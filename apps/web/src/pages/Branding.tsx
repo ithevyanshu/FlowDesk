@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { api, ApiError } from '../api'
 import { BrandMark, useBrand, type Organisation } from '../brand'
 import { Notice, RecordHeader } from '../Record'
+import { Loading } from '../RecordParts'
 
 const MAX_LOGO = 512 * 1024
 
@@ -14,7 +15,7 @@ export default function Branding() {
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
 
-  if (!org) return <p className="muted">Loading…</p>
+  if (!org) return <Loading />
   const values = draft ?? { brandName: org.brandName ?? '', showFlowdesk: org.showFlowdesk }
   const preview: Organisation = { ...org, brandName: values.brandName.trim() || null, showFlowdesk: values.showFlowdesk }
 

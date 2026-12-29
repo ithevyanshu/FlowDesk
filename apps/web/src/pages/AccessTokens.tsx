@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, ApiError, formatDate } from '../api'
 import { Notice, RecordHeader } from '../Record'
+import { Loading } from '../RecordParts'
 
 interface Token {
   id: string
@@ -136,7 +137,7 @@ export default function AccessTokens() {
 
       <h2>Your tokens</h2>
       {!data ? (
-        <p className="muted">Loading…</p>
+        <Loading />
       ) : data.tokens.length === 0 ? (
         <p className="empty">None yet.</p>
       ) : (

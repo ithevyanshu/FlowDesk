@@ -3,12 +3,34 @@ import { Link } from 'react-router'
 import { formatDay } from '../../hr'
 import { useLoad } from '../../leave'
 import { RecordHeader } from '../../Record'
+import { ErrorLine, Loading } from '../../RecordParts'
+import { ListTable, type Column } from '../../ListTable'
 
 interface Report {
   from: string
   to: string
   rows: { number: string; name: string; type: string; paid: boolean; brought: number; credited: number; used: number; balance: number | null }[]
 }
+
+const COLUMNS: Column<Report['rows'][number]>[] = [
+  {
+    key: 'name',
+    label: 'Name',
+    sortValue: (r) => r.name,
+    render: (r) => (
+      <>
+        <Link to={`/hr/people/${r.number}`}>{r.name}</Link>
+        <span className="meta">{r.number}</span>
+      </>
+    ),
+  },
+  { key: 'type', label: 'Type', render: (r) => r.type },
+  { key: 'paid', label: 'Paid', render: (r) => (r.paid ? 'Yes' : 'No'), default: false },
+  { key: 'brought', label: 'Brought forward', className: 'qty', render: (r) => r.brought, sortValue: (r) => r.brought },
+  { key: 'credited', label: 'Credited', className: 'qty', render: (r) => r.credited, sortValue: (r) => r.credited },
+  { key: 'used', label: 'Taken', className: 'qty', render: (r) => r.used, sortValue: (r) => r.used },
+  { key: 'balance', label: 'Left', className: 'qty', render: (r) => r.balance ?? <span className="muted">No limit</span>, sortValue: (r) => r.balance },
+]
 
 /** What everyone was given, took and has left in a leave year. HR only. */
 export default function LeaveReport() {
@@ -37,38 +59,10 @@ export default function LeaveReport() {
           )
         }
       />
-      {error && <p className="error">{error}</p>}
-      {data && !data.rows.length && <p className="empty">No leave was credited or taken in this year.</p>}
-      {!!data?.rows.length && (
-        <div className="table-scroll">
-          <table className="tickets people-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Type</th>
-                <th className="qty">Brought forward</th>
-                <th className="qty">Credited</th>
-                <th className="qty">Taken</th>
-                <th className="qty">Left</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.rows.map((r) => (
-                <tr key={`${r.number}:${r.type}`}>
-                  <td>
-                    <Link to={`/hr/people/${r.number}`}>{r.name}</Link>
-                    <span className="meta">{r.number}</span>
-                  </td>
-                  <td>{r.type}</td>
-                  <td className="qty">{r.brought}</td>
-                  <td className="qty">{r.credited}</td>
-                  <td className="qty">{r.used}</td>
-                  <td className="qty">{r.balance ?? <span className="muted">No limit</span>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      <ErrorLine>{error}</ErrorLine>
+      {!data && !error && <Loading />}
+      {data && (
+        <ListTable list="leave-report" columns={COLUMNS} rows={data.rows} rowKey={(r) => `${r.number}:${r.type}`} empty="No leave was credited or taken in this year" />
       )}
     </section>
   )

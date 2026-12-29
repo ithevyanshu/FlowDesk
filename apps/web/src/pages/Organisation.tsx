@@ -3,6 +3,7 @@ import { api, ApiError, isCustomer, type User } from '../api'
 import { useTables } from '../fields'
 import MailboxSettings from '../MailboxSettings'
 import { Notice, RecordHeader } from '../Record'
+import { ErrorLine, Loading } from '../RecordParts'
 
 interface Organisation {
   id: string
@@ -129,7 +130,7 @@ export default function OrganisationPage({ onAccessChanged }: { onAccessChanged:
     <section className="narrow">
       <RecordHeader title="Workspace" meta={org ? `Created ${new Date(org.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}` : undefined} />
       {!org ? (
-        error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>
+        error ? <ErrorLine>{error}</ErrorLine> : <Loading />
       ) : (
         <form className="form" onSubmit={submit}>
           <label>

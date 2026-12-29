@@ -8,7 +8,7 @@ import { DealFields, readDealForm } from '../DealInputs'
 import type { DealRecord, DealStageList } from '../deals'
 import { useFields } from '../fields'
 import { Notice, RecordHeader } from '../Record'
-import { useRun } from '../RecordParts'
+import { ErrorLine, Loading, useRun } from '../RecordParts'
 
 /** Adds a deal; `?company=ACC0001001` starts with its company filled in. */
 export default function NewDeal({ me }: { me: User }) {
@@ -41,7 +41,7 @@ export default function NewDeal({ me }: { me: User }) {
     <section className="narrow">
       <RecordHeader back={back} title="New deal" />
       {!ready ? (
-        error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>
+        error ? <ErrorLine>{error}</ErrorLine> : <Loading />
       ) : (
         <form className="form" onSubmit={submit}>
           <DealFields me={me} company={ready.company} setup={ready.setup} show={rules.show} required={rules.required} custom={rules.custom} />

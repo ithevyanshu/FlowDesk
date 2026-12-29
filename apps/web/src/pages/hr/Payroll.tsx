@@ -7,7 +7,8 @@ import { EmployeePicker, readEmployee } from '../../hr'
 import { todayText, useLoad } from '../../leave'
 import { money, type PayLine, type Slip } from '../../pay'
 import { RecordHeader } from '../../Record'
-import { ErrorLine, useRun } from '../../RecordParts'
+import { ErrorLine, Loading, useRun } from '../../RecordParts'
+import { ListTable, type Column } from '../../ListTable'
 
 interface RunRow {
   id: string
@@ -25,13 +26,39 @@ interface Run extends RunRow {
   totals: { gross: number; net: number; tax: number; employer: number }
 }
 
+const RUNS: Column<RunRow>[] = [
+  { key: 'month', label: 'Month', render: (r) => <Link to={`/hr/payroll/${r.id}`}>{monthText(r.month)}</Link>, sortValue: (r) => r.month },
+  { key: 'people', label: 'People', className: 'qty', render: (r) => r.people, sortValue: (r) => r.people },
+  { key: 'state', label: 'State', render: (r) => (r.state === 'draft' ? 'Not finished' : 'Finished') },
+  { key: 'finishedBy', label: 'Finished by', render: (r) => r.finishedBy ?? '' },
+  { key: 'finishedAt', label: 'Finished on', className: 'when', render: (r) => (r.finishedAt ? formatDate(r.finishedAt) : ''), sortValue: (r) => r.finishedAt },
+]
+const SLIPS: Column<Slip>[] = [
+  {
+    key: 'name',
+    label: 'Person',
+    sortValue: (s) => s.name,
+    render: (s) => (
+      <>
+        <Link to={`/hr/payslips/${s.id}`}>{s.name}</Link>
+        <span className="meta">{s.number}</span>
+      </>
+    ),
+  },
+  { key: 'days', label: 'Days paid', className: 'qty', render: (s) => s.daysPaid, sortValue: (s) => s.daysPaid },
+  { key: 'gross', label: 'Gross pay', className: 'qty', render: (s) => money(s.gross), sortValue: (s) => s.gross },
+  { key: 'off', label: 'Taken off', className: 'qty', render: (s) => money(s.gross - s.net), sortValue: (s) => s.gross - s.net },
+  { key: 'tax', label: 'Income tax', className: 'qty', render: (s) => money(s.tax), sortValue: (s) => s.tax },
+  { key: 'net', label: 'Net pay', className: 'qty', render: (s) => money(s.net), sortValue: (s) => s.net },
+]
+
 /** Each month's pay, newest first. HR only. */
 export default function Payroll() {
   const navigate = useNavigate()
   const { data, error } = useLoad<RunRow[]>('/hr/payroll/runs')
   const { busy, error: failed, run } = useRun(() => {})
   return (
-    <section className="narrow-wide">
+    <section>
       <RecordHeader
         back={{ to: '/hr', label: 'HR home' }}
         title="Payroll"
@@ -60,22 +87,9 @@ export default function Payroll() {
         </div>
         <ErrorLine>{failed}</ErrorLine>
       </form>
-      {error && <p className="error">{error}</p>}
-      {data &&
-        (data.length ? (
-          <ul className="link-list">
-            {data.map((r) => (
-              <li key={r.id}>
-                <Link to={`/hr/payroll/${r.id}`}>{monthText(r.month)}</Link>
-                <span className="link-title muted">
-                  {r.people} {r.people === 1 ? 'person' : 'people'}, {r.state === 'draft' ? 'not finished' : `finished by ${r.finishedBy} on ${formatDate(r.finishedAt!)}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="empty">No months yet. Set up the parts of pay and the rates first, then each person’s pay on their page.</p>
-        ))}
+      <ErrorLine>{error}</ErrorLine>
+      {!data && !error && <Loading />}
+      {data && <ListTable list="payroll-runs" columns={RUNS} rows={data} rowKey={(r) => r.id} empty="No months yet. Set up the parts of pay and the rates first, then each person’s pay on their page." />}
     </section>
   )
 }
@@ -98,7 +112,7 @@ export function PayrollRun() {
   const act = useRun(reload)
   const [finishing, setFinishing] = useState(false)
   if (error) return <p className="empty">{error}</p>
-  if (!data) return null
+  if (!data) return <Loading />
   const draft = data.state === 'draft'
   const warned = data.slips.filter((s) => s.warnings.length)
   return (
@@ -172,35 +186,7 @@ export function PayrollRun() {
           </ul>
         </>
       )}
-      <div className="table-scroll">
-        <table className="tickets people-table">
-          <thead>
-            <tr>
-              <th>Person</th>
-              <th className="qty">Days paid</th>
-              <th className="qty">Gross pay</th>
-              <th className="qty">Taken off</th>
-              <th className="qty">Income tax</th>
-              <th className="qty">Net pay</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.slips.map((s) => (
-              <tr key={s.id}>
-                <td>
-                  <Link to={`/hr/payslips/${s.id}`}>{s.name}</Link>
-                  <span className="meta">{s.number}</span>
-                </td>
-                <td className="qty">{s.daysPaid}</td>
-                <td className="qty">{money(s.gross)}</td>
-                <td className="qty">{money(s.gross - s.net)}</td>
-                <td className="qty">{money(s.tax)}</td>
-                <td className="qty">{money(s.net)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ListTable list="payroll-payslips" columns={SLIPS} rows={data.slips} rowKey={(s) => s.id} empty="Nobody has pay in this month" />
       {(draft || data.extras.length > 0) && <h2>Only this month</h2>}
       {data.extras.length > 0 && (
         <ul className="link-list">

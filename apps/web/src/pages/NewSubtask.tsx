@@ -4,6 +4,7 @@ import { api, ApiError, PRIORITY_LABEL, type Group, type Priority, type Subtask,
 import { Notice, RecordHeader } from '../Record'
 import { readCustom, useFields } from '../fields'
 import { CustomInputs } from '../FieldInputs'
+import { ErrorLine, Loading } from '../RecordParts'
 
 /** Adds a subtask to an incident or request (/subtasks/new?parent=INC0001001). */
 export default function NewSubtask() {
@@ -62,9 +63,9 @@ export default function NewSubtask() {
         related={[{ to: '/subtasks', label: 'All subtasks' }]}
       />
       {!parentRef ? (
-        <p className="error">Open an incident or request and add the subtask from there.</p>
+        <ErrorLine>Open an incident or request and add the subtask from there.</ErrorLine>
       ) : !parent || !parent.canAddSubtask ? (
-        error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>
+        error ? <ErrorLine>{error}</ErrorLine> : <Loading />
       ) : (
         <form className="form" onSubmit={submit}>
           <label>

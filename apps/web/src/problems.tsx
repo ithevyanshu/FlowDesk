@@ -78,7 +78,7 @@ export const problemColumns = (info?: TableInfo): Column<ProblemListItem>[] => [
   { key: 'number', label: 'Number', className: 'num', render: (p) => <Link to={`/problems/${p.number}`}>{p.number}</Link> },
   { key: 'title', label: 'Title', render: (p) => p.title },
   { key: 'priority', label: 'Priority', render: (p) => <span className={`prio ${p.priority}`}>{p.priority}</span> },
-  { key: 'status', label: 'Status', render: (p) => <ProblemState status={p.status} /> },
+  { key: 'status', label: 'Status', render: (p) => <ProblemState status={p.status} />, text: (p) => PROBLEM_STATUS_LABEL[p.status] },
   {
     key: 'incidents',
     label: 'Incidents',

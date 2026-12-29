@@ -1,9 +1,10 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Columns3, Copy, ListFilter, ListTree, X } from 'lucide-react'
 import { api, ApiError, type User } from './api'
-import { copyText, groupRows, nextSort, numberOf, sortRows, sysIdOf, textOf } from './listSort'
+import { cellText, copyText, groupRows, nextSort, numberOf, sortRows, sysIdOf } from './listSort'
 import { decodeConditions, encodeConditions, filterRows, type Condition, type FilterField } from './conditions'
 import { FilterBuilder, FilterCrumbs } from './FilterBuilder'
+import { ErrorLine } from './RecordParts'
 
 /** One column a list can show. The list decides what each shows; a list editor decides which show. */
 export interface Column<T> {
@@ -13,10 +14,14 @@ export interface Column<T> {
   /** Shown until a list editor chooses otherwise. Default true. */
   default?: boolean
   className?: string
+  /** The words the column shows, where `render` gives a component they can't be read from. */
+  text?: (row: T) => string
   /** What the column sorts by on screen; without it, the text it shows. */
   sortValue?: (row: T) => string | number | null | undefined
   /** False: the column's name can't be clicked to sort. Default true. */
   sortable?: boolean
+  /** A column of buttons: nothing to sort, filter or group by, and it can be moved but not hidden. */
+  action?: boolean
 }
 
 /** A list's order: a column and a direction. */
@@ -28,13 +33,16 @@ export interface SortState {
 type Layouts = Record<string, string[]>
 
 const LayoutsContext = createContext<{
+  /** Whether the person signed in chooses columns for everyone. */
+  editor: boolean
   layouts: Layouts
   save: (list: string, columns: string[]) => Promise<void>
   reset: (list: string) => Promise<void>
 } | null>(null)
 
 /** Loads the column choices for every list once, for the whole app. */
-export function ListLayoutsProvider({ children }: { children: ReactNode }) {
+export function ListLayoutsProvider({ me, children }: { me: User; children: ReactNode }) {
+  const editor = me.roles.includes('list_editor')
   const [layouts, setLayouts] = useState<Layouts>({})
   useEffect(() => {
     api<Layouts>('/list-layouts')
@@ -49,7 +57,7 @@ export function ListLayoutsProvider({ children }: { children: ReactNode }) {
     await api(`/list-layouts/${list}`, { method: 'DELETE' })
     setLayouts(({ [list]: _gone, ...rest }) => rest)
   }, [])
-  const value = useMemo(() => ({ layouts, save, reset }), [layouts, save, reset])
+  const value = useMemo(() => ({ editor, layouts, save, reset }), [editor, layouts, save, reset])
   return <LayoutsContext.Provider value={value}>{children}</LayoutsContext.Provider>
 }
 
@@ -62,7 +70,6 @@ export function ListTable<T>({
   columns,
   rows,
   rowKey,
-  me,
   rowClassName,
   caption,
   sort: serverSort,
@@ -71,13 +78,13 @@ export function ListTable<T>({
   onFilterChange,
   filterFields,
   empty,
+  totals,
 }: {
   /** Names the layout: one per list, e.g. 'incidents'. */
   list: string
   columns: Column<T>[]
   rows: T[]
   rowKey: (row: T) => string
-  me: User
   rowClassName?: (row: T) => string | undefined
   caption?: string
   /**
@@ -96,6 +103,8 @@ export function ListTable<T>({
   filterFields?: FilterField[]
   /** Shown in place of the table when there are no rows and no filter. */
   empty?: ReactNode
+  /** A last row under the columns named here. It adds up every row, so it hides while a filter is on. */
+  totals?: Record<string, ReactNode>
 }) {
   const context = useContext(LayoutsContext)
   const chosen = context?.layouts[list]
@@ -127,9 +136,11 @@ export function ListTable<T>({
     const byKey = new Map(allColumns.map((c) => [c.key, c]))
     // A name the app no longer has is skipped; if nothing is left, the defaults show.
     const picked = chosen?.map((k) => byKey.get(k)).filter((c): c is Column<T> => !!c) ?? []
-    return picked.length ? picked : allColumns.filter((c) => c.default !== false)
+    if (!picked.length) return allColumns.filter((c) => c.default !== false)
+    // Buttons always show: whoever chose the columns may not have been offered them.
+    return [...picked, ...allColumns.filter((c) => c.action && !picked.includes(c))]
   }, [allColumns, chosen])
-  const editor = me.roles.includes('list_editor')
+  const editor = !!context?.editor
 
   // The condition filter. On screen, it's each person's own, kept for this browser tab.
   const filterStore = `list-filter:${list}`
@@ -138,7 +149,7 @@ export function ListTable<T>({
   const fields = useMemo<FilterField[]>(
     () =>
       filterFields ??
-      allColumns.map((c) => ({
+      allColumns.filter((c) => !c.action).map((c) => ({
         key: c.key,
         label: c.label,
         kind: rows.length && typeof c.sortValue?.(rows[0]) === 'number' ? ('number' as const) : ('text' as const),
@@ -160,7 +171,7 @@ export function ListTable<T>({
       const column = allColumns.find((c) => c.key === key)
       if (!column) return null
       const kind = fields.find((f) => f.key === key)?.kind
-      return kind === 'number' && column.sortValue ? column.sortValue(row) : textOf(column.render(row)).replace(/\s+/g, ' ').trim()
+      return kind === 'number' && column.sortValue ? column.sortValue(row) : cellText(column, row)
     })
   }, [rows, conditions, allColumns, fields, onFilterChange])
 
@@ -281,7 +292,7 @@ export function ListTable<T>({
         <p className="empty">{conditions.length ? 'No records match this filter' : (empty ?? 'Nothing here yet')}</p>
       ) : (
       <div className="table-scroll">
-        <table className="tickets">
+        <table className={shown.length > 4 ? 'tickets wide' : 'tickets'}>
           {caption && <caption className="sr-only">{caption}</caption>}
           <thead>
             <tr>
@@ -291,15 +302,16 @@ export function ListTable<T>({
                   <th
                     key={c.key}
                     scope="col"
+                    className={c.className}
                     aria-sort={on ? (on === 'asc' ? 'ascending' : 'descending') : undefined}
                     onContextMenu={(e) => {
                       // A column's name, right-clicked, offers to group the list by it.
-                      if (e.shiftKey) return
+                      if (e.shiftKey || c.action) return
                       e.preventDefault()
                       openMenu(e, { column: c })
                     }}
                   >
-                    {c.sortable === false ? (
+                    {c.sortable === false || c.action ? (
                       c.label
                     ) : (
                       <button type="button" className="sort-btn" onClick={() => clickSort(c.key)} title={`Sort by ${c.label}`}>
@@ -334,6 +346,17 @@ export function ListTable<T>({
                 })
               : ordered.map(renderRow)}
           </tbody>
+          {totals && !conditions.length && (
+            <tfoot>
+              <tr>
+                {shown.map((c) => (
+                  <td key={c.key} className={c.className}>
+                    {totals[c.key]}
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
       )}
@@ -445,6 +468,7 @@ function ColumnPicker<T>({
                   <input
                     type="checkbox"
                     checked={on.has(key)}
+                    disabled={!!columns.find((c) => c.key === key)?.action}
                     onChange={(e) =>
                       setOn((s) => {
                         const next = new Set(s)
@@ -467,7 +491,7 @@ function ColumnPicker<T>({
               </li>
             ))}
           </ol>
-          {error && <p className="error">{error}</p>}
+          <ErrorLine>{error}</ErrorLine>
           <div className="builder-actions">
             {customised && (
               <button type="button" className="link" disabled={busy} onClick={() => void run(onReset)}>

@@ -30,10 +30,13 @@ export function textOf(node: ReactNode): string {
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
+/** The text a column shows for a row, for sorting, filtering and grouping on screen. */
+export const cellText = <T>(column: Column<T>, row: T): string => (column.text ? column.text(row) : textOf(column.render(row))).replace(/\s+/g, ' ').trim()
+
 /** Sorts rows by a column, on screen: numbers as numbers, text as people read it, empty last. */
 export function sortRows<T>(rows: T[], column: Column<T>, dir: 'asc' | 'desc'): T[] {
   const value = (row: T) => {
-    const v = column.sortValue ? column.sortValue(row) : textOf(column.render(row)).trim()
+    const v = column.sortValue ? column.sortValue(row) : cellText(column, row)
     return v === '' || v === undefined ? null : v
   }
   const keyed = rows.map((row, i) => ({ row, i, v: value(row) }))
@@ -57,7 +60,7 @@ export interface RowGroup<T> {
 export function groupRows<T>(rows: T[], column: Column<T>): RowGroup<T>[] {
   const groups = new Map<string, T[]>()
   for (const row of rows) {
-    const value = textOf(column.render(row)).replace(/\s+/g, ' ').trim()
+    const value = cellText(column, row)
     const list = groups.get(value)
     if (list) list.push(row)
     else groups.set(value, [row])

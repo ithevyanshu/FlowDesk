@@ -2,7 +2,7 @@ import { Link, useSearchParams } from 'react-router'
 import { ActivityItem, useActivities } from '../activities'
 import { can, type User } from '../api'
 import { RecordHeader } from '../Record'
-import { ErrorLine } from '../RecordParts'
+import { ErrorLine, Loading } from '../RecordParts'
 
 /** What customers asked for in their portal. Those with nobody to look after them are only here. */
 export default function CrmRequests({ me }: { me: User }) {
@@ -10,7 +10,7 @@ export default function CrmRequests({ me }: { me: User }) {
   const answered = params.get('show') === 'answered'
   const { page, error, reload, more } = useActivities(`asked=true&state=${answered ? 'done' : 'open'}`, 50)
   return (
-    <section className="follow-ups">
+    <section className="narrow-wide">
       <RecordHeader title="Customer requests" meta="What customers asked for in their portal. Edit one to write an answer they can read, then mark it as done." />
       <div className="tabs" role="group" aria-label="Which requests">
         <button type="button" className={answered ? 'tab' : 'tab active'} aria-pressed={!answered} onClick={() => setParams({})}>
@@ -21,8 +21,8 @@ export default function CrmRequests({ me }: { me: User }) {
         </button>
       </div>
       <ErrorLine>{error}</ErrorLine>
-      {!page && !error && <p className="muted">Loading…</p>}
-      {page && !page.items.length && <p className="muted">{answered ? 'None yet.' : 'Nothing waiting.'}</p>}
+      {!page && !error && <Loading />}
+      {page && !page.items.length && <p className="empty">{answered ? 'None yet.' : 'Nothing waiting.'}</p>}
       <ul className="activity-list">
         {page?.items.map((a) => (
           <ActivityItem key={a.id} me={me} activity={a} onChanged={reload}>

@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react'
 import { api } from '../api'
 import { STAGE_KIND_LABEL, type DealStageKind, type DealStageList } from '../deals'
 import { Notice, RecordHeader } from '../Record'
-import { useRun } from '../RecordParts'
+import { ErrorLine, Loading, useRun } from '../RecordParts'
 
 type Row = DealStageList['stages'][number]
 
@@ -27,7 +27,7 @@ export default function DealStages() {
     if (window.confirm(`Delete the stage ${s.name}?`)) void run(async () => setSetup(await api<DealStageList>(`/deal-stages/${s.id}`, { method: 'DELETE' })))
   }
   return (
-    <section className="change-setup">
+    <section className="narrow-wide">
       <RecordHeader
         title="Deal stages"
         meta="The steps a deal goes through, in the order the pipeline shows them. A new deal starts in the first open one."
@@ -44,11 +44,8 @@ export default function DealStages() {
           )
         }
       />
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
+      {!setup && !error && <Loading />}
       {editing ? (
         <StageForm
           key={editing === 'new' ? 'new' : editing.id}

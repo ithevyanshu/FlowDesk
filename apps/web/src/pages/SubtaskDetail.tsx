@@ -18,6 +18,8 @@ import {
 import { readCustom, useFields } from '../fields'
 import { TimeLog } from '../TimeLog'
 import { CustomFacts, CustomInputs } from '../FieldInputs'
+import { ErrorLine, Loading } from '../RecordParts'
+import { RecordHeader } from '../Record'
 
 /** One subtask: what it's for, who has it, where it stands, and its history. */
 export default function SubtaskDetail() {
@@ -52,31 +54,31 @@ export default function SubtaskDetail() {
   if (error)
     return (
       <section>
-        <p className="error">{error}</p>
+        <ErrorLine>{error}</ErrorLine>
         <Link to="/subtasks">Back to subtasks</Link>
       </section>
     )
-  if (!task || (ref.toUpperCase() !== task.number && ref !== task.id)) return <p className="muted">Loading…</p>
+  if (!task || (ref.toUpperCase() !== task.number && ref !== task.id)) return <Loading />
 
   return (
     <section className="detail">
-      <Link className="back" to="/subtasks">
-        Back to subtasks
-      </Link>
-      <div className="detail-head">
-        <span className="number">{task.number}</span>
-        <h1>{task.title}</h1>
-        <div className="badges">
-          <span className={`prio ${task.priority}`}>{task.priority}</span>
-          <span className={`state sub-${task.status}`}>{SUBTASK_STATUS_LABEL[task.status]}</span>
-          <span className="muted">
-            Subtask of{' '}
-            <Link to={`/tickets/${task.parent.number}`} title={task.parent.title}>
-              {task.parent.number}
-            </Link>
-          </span>
-        </div>
-      </div>
+      <RecordHeader
+        back={{ to: '/subtasks', label: 'Subtasks' }}
+        number={task.number}
+        title={task.title}
+        badges={
+          <>
+            <span className={`prio ${task.priority}`}>{task.priority}</span>
+            <span className={`state sub-${task.status}`}>{SUBTASK_STATUS_LABEL[task.status]}</span>
+            <span className="muted">
+              Subtask of{' '}
+              <Link to={`/tickets/${task.parent.number}`} title={task.parent.title}>
+                {task.parent.number}
+              </Link>
+            </span>
+          </>
+        }
+      />
 
       <Actions task={task} onChanged={reload} />
 
@@ -195,11 +197,7 @@ function Actions({ task, onChanged }: { task: Subtask; onChanged: () => void }) 
           </div>
         </form>
       )}
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
     </div>
   )
 }
@@ -293,11 +291,7 @@ function EditPanel({ task, onChanged }: { task: Subtask; onChanged: () => void }
         </label>
       )}
       <CustomInputs fields={rules.custom} values={task.custom} required={rules.required} />
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy}>
         {busy ? 'Saving…' : 'Save'}
       </button>

@@ -4,6 +4,8 @@ import { api, ApiError, formatDate, KB_STATUS_LABEL, type KbArticle } from '../a
 import { CustomersTag } from '../CustomerVisibility'
 import { Markdown } from '../Markdown'
 import { usePaths } from '../paths'
+import { ErrorLine, Loading } from '../RecordParts'
+import { RecordHeader } from '../Record'
 
 export default function Article() {
   const paths = usePaths()
@@ -38,27 +40,26 @@ export default function Article() {
         <p>
           <Link to={paths.kb}>Back to the knowledge base</Link>
         </p>
-        <p role="alert" className="error">
-          {error}
-        </p>
+        <ErrorLine>{error}</ErrorLine>
       </section>
     )
-  if (!article) return <p className="muted">Loading…</p>
+  if (!article) return <Loading />
 
   const raise = new URLSearchParams(article.category ? { category: article.category.id } : {})
   return (
     <article className="narrow kb-article">
-      <p>
-        <Link to={paths.kb}>Back to the knowledge base</Link>
-      </p>
-      <div className="toolbar">
-        <h1>{article.title}</h1>
-        {!paths.portal && article.canEdit && (
-          <Link to={`/kb/${article.slug}/edit`} className="button secondary">
-            Edit
-          </Link>
-        )}
-      </div>
+      <RecordHeader
+        back={{ to: paths.kb, label: 'Knowledge base' }}
+        title={article.title}
+        actions={
+          !paths.portal &&
+          article.canEdit && (
+            <Link to={`/kb/${article.slug}/edit`} className="button secondary">
+              Edit
+            </Link>
+          )
+        }
+      />
       <p className="article-meta">
         {article.status !== 'published' && <span className={`kb-status ${article.status}`}>{KB_STATUS_LABEL[article.status]}</span>}
         {!paths.portal && <CustomersTag value={article.visibility} />}

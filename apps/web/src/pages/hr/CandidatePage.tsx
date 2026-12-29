@@ -5,7 +5,7 @@ import { EmployeePicker, formatDay, readEmployee } from '../../hr'
 import { STAGE, type Stage } from '../../hiring'
 import { useLoad } from '../../leave'
 import { RecordHeader } from '../../Record'
-import { ErrorLine, useRun } from '../../RecordParts'
+import { ErrorLine, Loading, useRun } from '../../RecordParts'
 
 type Verdict = 'yes' | 'unsure' | 'no'
 interface Candidate {
@@ -35,7 +35,7 @@ export default function CandidatePage() {
   const act = useRun(reload)
   const [now] = useState(() => Date.now())
   if (error) return <p className="empty">{error}</p>
-  if (!c) return null
+  if (!c) return <Loading />
   const full = c.part !== 'interviewer'
   const hr = c.part === 'hr'
   const decided = c.stage === 'hired' || c.stage === 'rejected' || c.stage === 'withdrawn'

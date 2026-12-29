@@ -13,11 +13,11 @@ import {
   PRIORITY_LABEL,
   type CatalogItemAdmin,
   type Category,
-  type User,
   type Group,
   type Priority,
   type Role,
 } from '../api'
+import { ErrorLine, Loading } from '../RecordParts'
 
 type Person = { id: string; name: string; active: boolean; roles: Role[] }
 
@@ -62,7 +62,7 @@ const toDraft = (item: CatalogItemAdmin): Draft => ({
 
 /** Admin: what people can request, the form they fill in, and who approves it. */
 /** The catalog list (/catalog) and one item's form (/catalog/new, /catalog/:id): separate pages. */
-export default function Catalog({ me }: { me: User }) {
+export default function Catalog() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [items, setItems] = useState<CatalogItemAdmin[] | null>(null)
@@ -220,8 +220,8 @@ export default function Catalog({ me }: { me: User }) {
           ]}
         />
       )}
-      {error && !draft && <p className="error">{error}</p>}
-      {missing && <p className="error">No such catalog item.</p>}
+      {error && !draft && <ErrorLine>{error}</ErrorLine>}
+      {missing && <ErrorLine>No such catalog item.</ErrorLine>}
 
       {draft ? (
         <form className="form" onSubmit={save}>
@@ -338,11 +338,7 @@ export default function Catalog({ me }: { me: User }) {
             Shown in the catalog
           </label>
           <CustomersToo key={`customers:${draft.id ?? 'new'}`} value={items?.find((i) => i.id === draft.id)?.visibility} hint="They see its name, description and questions, and can ask for it." />
-          {error && (
-            <p role="alert" className="error">
-              {error}
-            </p>
-          )}
+          <ErrorLine>{error}</ErrorLine>
           <div className="actions">
             <button
               type="button"
@@ -357,9 +353,9 @@ export default function Catalog({ me }: { me: User }) {
           </div>
         </form>
       ) : id ? (
-        !missing && <p className="muted">Loading…</p>
+        !missing && <Loading />
       ) : (
-        <ListTable list="catalog" columns={columns} rows={items ?? []} rowKey={(i) => i.id} me={me} rowClassName={(i) => (i.active ? undefined : 'inactive')} />
+        <ListTable list="catalog" columns={columns} rows={items ?? []} rowKey={(i) => i.id} rowClassName={(i) => (i.active ? undefined : 'inactive')} />
       )}
     </section>
   )

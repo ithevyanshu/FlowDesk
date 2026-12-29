@@ -3,7 +3,7 @@ import { api } from '../../api'
 import { formatDay, TYPE_LABEL, type EmploymentType } from '../../hr'
 import { useLoad } from '../../leave'
 import { RecordHeader } from '../../Record'
-import { ErrorLine, useRun } from '../../RecordParts'
+import { ErrorLine, Loading, useRun } from '../../RecordParts'
 import { CsvImport } from './CsvImport'
 
 interface LeaveType {
@@ -46,9 +46,10 @@ export default function LeaveSetup() {
   return (
     <section className="narrow-wide">
       <RecordHeader back={{ to: '/hr/leave/team', label: 'Leave requests' }} title="Leave setup" related={[{ to: '/hr/leave/report', label: 'Leave report' }]} />
-      {failed && <p className="error">{failed}</p>}
+      <ErrorLine>{failed}</ErrorLine>
       <section className="form hr-setup" aria-labelledby="leave-types">
         <h2 id="leave-types">Leave types</h2>
+        {!types.data && !failed && <Loading />}
         {types.data?.length === 0 && (
           <>
             <p className="muted small">None yet. Start from casual, sick, earned and unpaid leave and set the days your own policy gives, or add your own.</p>

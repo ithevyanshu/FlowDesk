@@ -5,7 +5,7 @@ import { reloadMenuSections, type MenuSection, type MenuTopic } from '../nav/men
 import { menuAddress } from '../nav/addresses'
 import { pagesFor } from '../nav/modules'
 import { Notice, RecordHeader } from '../Record'
-import { useRun } from '../RecordParts'
+import { ErrorLine, Loading, useRun } from '../RecordParts'
 
 const ROLES = ['agent', 'manager', 'approver', 'list_editor', 'hr'] as const
 type MenuRole = (typeof ROLES)[number]
@@ -39,7 +39,7 @@ export default function MenuSections({ me }: { me: User }) {
     if (window.confirm(`Delete the section ${s.name}, with its topics? The pages they lead to stay.`)) void run(async () => changed(await api<Section[]>(`/menu-sections/${s.id}`, { method: 'DELETE' })))
   }
   return (
-    <section className="change-setup">
+    <section className="narrow-wide">
       <RecordHeader
         title="Menu sections"
         meta="Your own sections in the Modules menu, below FlowDesk’s. Each topic in one leads to a FlowDesk page or a website."
@@ -52,11 +52,8 @@ export default function MenuSections({ me }: { me: User }) {
           )
         }
       />
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
+      {!sections && !error && <Loading />}
       {editing ? (
         <SectionForm
           key={editing === 'new' ? 'new' : editing.id}

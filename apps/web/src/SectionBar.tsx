@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
+import { ExternalLink } from 'lucide-react'
 import { api, type User } from './api'
 import { brandLabel, HeaderBrand, useBrand } from './brand'
+import { useTab } from './nav/addresses'
 import { AccountMenu } from './TopBar'
 import { applyTheme, currentTheme, watchSystemTheme, type Theme } from './theme'
 
@@ -15,6 +17,9 @@ export interface BarLink {
 /** The bar of a part of FlowDesk that has its own few destinations, instead of the desk's module menus. */
 export function SectionBar({ user, name, home, links, away = [], children, onSignedOut, onChanged }: { user: User; name: string; home: string; links: BarLink[]; away?: BarLink[]; children?: ReactNode; onSignedOut: () => void; onChanged: (user: User) => void }) {
   const location = useLocation()
+  const tab = useTab()
+  /** Marks a link that opens another portal, which gets a tab of its own. */
+  const mark = (to: string) => tab(to).target && <ExternalLink size={14} strokeWidth={1.5} role="img" aria-label="opens in a new tab" className="new-tab" />
   const { org } = useBrand()
   const [openOn, setOpenOn] = useState<string | null>(null)
   const open = openOn === location.pathname
@@ -42,13 +47,15 @@ export function SectionBar({ user, name, home, links, away = [], children, onSig
       </Link>
       <nav className="portal-nav" aria-label={name}>
         {links.map((l) => (
-          <NavLink key={l.to} to={l.to} end={l.end}>
+          <NavLink key={l.to} to={l.to} end={l.end} {...tab(l.to)}>
             {l.label}
+            {mark(l.to)}
           </NavLink>
         ))}
         {away.map((l) => (
-          <Link key={l.to} to={l.to} className="portal-back">
+          <Link key={l.to} to={l.to} className="portal-back" {...tab(l.to)}>
             {l.label}
+            {mark(l.to)}
           </Link>
         ))}
       </nav>

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, ApiError, formatDate, isCustomer, STATUS_LABEL, TYPE_LABEL, type Activity, type ApprovalChain, type Comment, type Ticket, type User } from '../../api'
 import { Actions, Approval, Composer, Fact, Feed, Journey, LOCKED, Merges } from '../TicketDetail'
+import { ErrorLine, Loading } from '../../RecordParts'
+import { RecordHeader } from '../../Record'
 
 /**
  * A ticket as the person who raised it sees it, in the portal: where it is, the conversation
@@ -34,26 +36,26 @@ export default function PortalTicket({ user }: { user: User }) {
   if (error)
     return (
       <section className="portal-page">
-        <p className="error">{error}</p>
+        <ErrorLine>{error}</ErrorLine>
         <Link to="/portal/tickets">Back to my tickets</Link>
       </section>
     )
-  if (!data || data.ref !== ref) return <p className="muted">Loading…</p>
+  if (!data || data.ref !== ref) return <Loading />
   const { ticket, activity, comments, chain } = data
 
   return (
     <section className="detail portal-page">
-      <Link className="back" to="/portal/tickets">
-        Back to my tickets
-      </Link>
-      <div className="detail-head">
-        <span className="number">{ticket.number}</span>
-        <h1>{ticket.title}</h1>
-        <div className="badges">
-          <span className={`state ${ticket.status}`}>{STATUS_LABEL[ticket.status]}</span>
-          <span className="muted">{TYPE_LABEL[ticket.type]}</span>
-        </div>
-      </div>
+      <RecordHeader
+        back={{ to: '/portal/tickets', label: 'My tickets' }}
+        number={ticket.number}
+        title={ticket.title}
+        badges={
+          <>
+            <span className={`state ${ticket.status}`}>{STATUS_LABEL[ticket.status]}</span>
+            <span className="muted">{TYPE_LABEL[ticket.type]}</span>
+          </>
+        }
+      />
 
       <Journey status={ticket.status} />
       <Actions ticket={ticket} onChanged={reload} />

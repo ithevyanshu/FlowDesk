@@ -3,7 +3,27 @@ import { Link, useNavigate } from 'react-router'
 import { api, formatDate } from '../api'
 import { isOver, KIND_LABEL, type Connection, type PullKey, type PullKind } from '../connections'
 import { RecordHeader } from '../Record'
-import { ErrorLine, useRun } from '../RecordParts'
+import { ErrorLine, Loading, useRun } from '../RecordParts'
+import { ListTable, type Column } from '../ListTable'
+
+const CONNECTIONS: Column<Connection>[] = [
+  {
+    key: 'name',
+    label: 'Connection',
+    render: (c) => (
+      <>
+        <Link to={`/connections/${c.id}`}>{c.name}</Link>
+        <span className="meta">
+          <span>{c.url}</span>
+        </span>
+      </>
+    ),
+  },
+  { key: 'workspace', label: 'Workspace there', render: (c) => c.workspace },
+  { key: 'kind', label: 'For', render: (c) => KIND_LABEL[c.kind] },
+  { key: 'until', label: 'Key works until', className: 'when', render: (c) => (isOver(c.expiresAt) ? <span className="warn">Expired</span> : formatDate(c.expiresAt)), sortValue: (c) => c.expiresAt },
+  { key: 'pulled', label: 'Last pulled', className: 'when', render: (c) => (c.lastPulledAt ? formatDate(c.lastPulledAt) : <span className="muted">Never</span>), sortValue: (c) => c.lastPulledAt },
+]
 
 /**
  * Moving things between two FlowDesks without carrying files: keys that let another one pull from
@@ -35,39 +55,20 @@ export default function Connections() {
       <ErrorLine>{failed ? 'Could not load the connections. Reload the page.' : ''}</ErrorLine>
 
       <h2>Pull from another FlowDesk</h2>
-      {connections && connections.length > 0 && (
-        <table className="tickets admin">
-          <thead>
-            <tr>
-              <th>Connection</th>
-              <th>Workspace there</th>
-              <th>For</th>
-              <th>Key works until</th>
-              <th>Last pulled</th>
-            </tr>
-          </thead>
-          <tbody>
-            {connections.map((c) => (
-              <tr key={c.id}>
-                <td>
-                  <Link to={`/connections/${c.id}`}>{c.name}</Link>
-                  <span className="meta">
-                    <span>{c.url}</span>
-                  </span>
-                </td>
-                <td>{c.workspace}</td>
-                <td>{KIND_LABEL[c.kind]}</td>
-                <td>{isOver(c.expiresAt) ? <span className="warn">Expired</span> : formatDate(c.expiresAt)}</td>
-                <td>{c.lastPulledAt ? formatDate(c.lastPulledAt) : <span className="muted">Never</span>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {!connections && !failed && <Loading />}
+      {connections && (
+        <ListTable
+          list="connections"
+          columns={CONNECTIONS}
+          rows={connections}
+          rowKey={(c) => c.id}
+          empty="No connections yet. Add one with a key an admin there gives you."
+        />
       )}
       <AddConnection />
 
       <h2>Let another FlowDesk pull from here</h2>
-      {keys && keys.length > 0 && <Keys keys={keys} onChanged={load} />}
+      {keys && <Keys keys={keys} onChanged={load} />}
       <NewKey onMade={load} />
     </section>
   )
@@ -117,37 +118,29 @@ function Keys({ keys, onChanged }: { keys: PullKey[]; onChanged: () => void }) {
   }
   return (
     <>
-      <table className="tickets admin">
-        <thead>
-          <tr>
-            <th>Key</th>
-            <th>For</th>
-            <th>Made by</th>
-            <th>Works until</th>
-            <th>Last used</th>
-            <th>Remove</th>
-          </tr>
-        </thead>
-        <tbody>
-          {keys.map((k) => (
-            <tr key={k.id}>
-              <td>{k.name}</td>
-              <td>
-                {KIND_LABEL[k.kind]}
-                {k.maskText && ', text blanked'}
-              </td>
-              <td>{k.createdBy}</td>
-              <td>{isOver(k.expiresAt) ? <span className="muted">Expired</span> : formatDate(k.expiresAt)}</td>
-              <td>{k.lastUsedAt ? formatDate(k.lastUsedAt) : <span className="muted">Never</span>}</td>
-              <td>
-                <button type="button" className="link" disabled={busy} onClick={() => remove(k)} aria-label={`Remove the key ${k.name}`}>
-                  Remove
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <ListTable
+        list="pull-keys"
+        columns={[
+          { key: 'name', label: 'Key', render: (k) => k.name },
+          { key: 'kind', label: 'For', render: (k) => `${KIND_LABEL[k.kind]}${k.maskText ? ', text blanked' : ''}` },
+          { key: 'by', label: 'Made by', render: (k) => k.createdBy },
+          { key: 'until', label: 'Works until', className: 'when', render: (k) => (isOver(k.expiresAt) ? <span className="muted">Expired</span> : formatDate(k.expiresAt)), sortValue: (k) => k.expiresAt },
+          { key: 'used', label: 'Last used', className: 'when', render: (k) => (k.lastUsedAt ? formatDate(k.lastUsedAt) : <span className="muted">Never</span>), sortValue: (k) => k.lastUsedAt },
+          {
+            key: 'remove',
+            label: 'Remove',
+            action: true,
+            render: (k) => (
+              <button type="button" className="link" disabled={busy} onClick={() => remove(k)} aria-label={`Remove the key ${k.name}`}>
+                Remove
+              </button>
+            ),
+          },
+        ]}
+        rows={keys}
+        rowKey={(k) => k.id}
+        empty="No keys yet"
+      />
       <ErrorLine>{error}</ErrorLine>
     </>
   )

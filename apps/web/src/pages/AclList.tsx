@@ -12,17 +12,17 @@ import {
   type AclRule,
   type AclRuleList,
   type AccessTable,
-  type User,
 } from '../api'
 import { ListTable, type Column } from '../ListTable'
 import { fieldLabel } from '../acl'
 import { Notice, RecordHeader } from '../Record'
+import { Loading } from '../RecordParts'
 
 /**
  * Admin: every access control rule. Someone may read, create or write a table's records when an
  * active rule names one of their roles and its condition holds; field rules narrow one field.
  */
-export default function AclList({ me }: { me: User }) {
+export default function AclList() {
   const [params, setParams] = useSearchParams()
   const table = (params.get('table') as AccessTable | null) ?? ''
   const [data, setData] = useState<AclRuleList | null>(null)
@@ -121,10 +121,10 @@ export default function AclList({ me }: { me: User }) {
         </label>
       </div>
       <Notice error={error} notice={notice} />
-      {!data && !error && <p className="muted">Loading…</p>}
-      {data && rows.length === 0 && <p className="muted">No rules for this table, so nobody can use it. Add one with New rule.</p>}
+      {!data && !error && <Loading />}
+      {data && rows.length === 0 && <p className="empty">No rules for this table, so nobody can use it. Add one with New rule.</p>}
       {data && rows.length > 0 && (
-        <ListTable list="acl-rules" columns={columns} rows={rows} rowKey={(r) => r.id} me={me} rowClassName={(r) => (r.active ? undefined : 'inactive')} />
+        <ListTable list="acl-rules" columns={columns} rows={rows} rowKey={(r) => r.id} rowClassName={(r) => (r.active ? undefined : 'inactive')} />
       )}
     </section>
   )

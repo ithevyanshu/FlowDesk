@@ -48,6 +48,17 @@ export function initNav(userId: string) {
   listeners.forEach((l) => l())
 }
 
+// Portals open in tabs of their own: without this, the last tab to save would undo the others' stars and history.
+window.addEventListener('storage', (e) => {
+  if (!key || e.key !== key || !e.newValue) return
+  try {
+    state = { ...empty, ...(JSON.parse(e.newValue) as Partial<State>) }
+    listeners.forEach((l) => l())
+  } catch {
+    // Not ours: keep what this tab has.
+  }
+})
+
 export function useNav() {
   return useSyncExternalStore(
     (l) => {

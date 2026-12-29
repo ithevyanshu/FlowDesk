@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError, formatDate } from '../api'
 import type { Connection } from '../connections'
+import { ErrorLine } from '../RecordParts'
+import { ListTable } from '../ListTable'
 
 interface Backup {
   id: string
@@ -162,47 +164,37 @@ export default function CloneRefresh({ canBackUp, connection, onPulled }: { canB
           <p>{undone}</p>
         </div>
       )}
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
 
       {backups.length > 0 && (
         <>
           <h2>Backups from refreshes</h2>
-          <table className="tickets admin">
-            <thead>
-              <tr>
-                <th>Taken</th>
-                <th>Replaced by</th>
-                <th>By</th>
-                <th>Size</th>
-                <th>Undo</th>
-              </tr>
-            </thead>
-            <tbody>
-              {backups.map((b) => (
-                <tr key={b.id}>
-                  <td>{formatDate(b.createdAt)}</td>
-                  <td>{b.replacedBy}</td>
-                  <td>{b.createdBy ?? 'Someone no longer here'}</td>
-                  <td>{size(b.sizeBytes)}</td>
-                  <td>
-                    {b.undoneAt ? (
-                      `Put back ${formatDate(b.undoneAt)}`
-                    ) : b.canUndo ? (
-                      <button type="button" className="danger" disabled={busy} onClick={() => setUndoing(b.id)}>
-                        Undo refresh
-                      </button>
-                    ) : (
-                      `Until ${formatDate(b.expiresAt)}`
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ListTable
+            list="clone-backups"
+            columns={[
+              { key: 'taken', label: 'Taken', className: 'when', render: (b) => formatDate(b.createdAt), sortValue: (b) => b.createdAt },
+              { key: 'replaced', label: 'Replaced by', render: (b) => b.replacedBy },
+              { key: 'by', label: 'By', render: (b) => b.createdBy ?? 'Someone no longer here' },
+              { key: 'size', label: 'Size', className: 'qty', render: (b) => size(b.sizeBytes), sortValue: (b) => b.sizeBytes },
+              {
+                key: 'undo',
+                label: 'Undo',
+                action: true,
+                render: (b) =>
+                  b.undoneAt ? (
+                    `Put back ${formatDate(b.undoneAt)}`
+                  ) : b.canUndo ? (
+                    <button type="button" className="danger" disabled={busy} onClick={() => setUndoing(b.id)}>
+                      Undo refresh
+                    </button>
+                  ) : (
+                    `Until ${formatDate(b.expiresAt)}`
+                  ),
+              },
+            ]}
+            rows={backups}
+            rowKey={(b) => b.id}
+          />
           {undoing && (
             <form className="form clone-form" onSubmit={undo}>
               <p>

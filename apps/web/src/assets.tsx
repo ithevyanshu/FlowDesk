@@ -108,7 +108,7 @@ export const assetColumns = (me: User, info?: TableInfo): Column<AssetListItem>[
   { key: 'tag', label: 'Asset tag', className: 'num', render: (a) => <Link to={`/assets/${a.tag}`}>{a.tag}</Link> },
   { key: 'name', label: 'Name', render: (a) => a.name },
   { key: 'class', label: 'Class', render: (a) => a.className },
-  { key: 'status', label: 'Status', render: (a) => <AssetState status={a.status} /> },
+  { key: 'status', label: 'Status', render: (a) => <AssetState status={a.status} />, text: (a) => ASSET_STATUS_LABEL[a.status] },
   { key: 'owner', label: 'Owner', render: (a) => a.ownerName ?? <span className="muted">Nobody</span> },
   { key: 'group', label: 'Support group', render: (a) => a.groupName ?? <span className="muted">None</span> },
   ...(can(me, 'companies', 'read') ? [{ key: 'company', label: 'Company', render: (a: AssetListItem) => a.companyName ?? <span className="muted">None</span> }] : []),

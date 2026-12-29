@@ -3,6 +3,7 @@ import { api, ApiError } from '../api'
 import { RecordHeader } from '../Record'
 import CloneRefresh from './CloneRefresh'
 import CloneRestore from './CloneRestore'
+import { ErrorLine } from '../RecordParts'
 
 type Mode = 'test' | 'move'
 interface Status {
@@ -58,11 +59,7 @@ export default function Cloning() {
         ]}
       />
 
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
 
       <h2>Make a clone of this workspace</h2>
       <div className="form clone-form">

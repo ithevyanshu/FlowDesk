@@ -8,8 +8,9 @@ import { CloseDate, dayText, DealStageName, money, type DealRecord, type DealSta
 import { CustomFacts } from '../FieldInputs'
 import { useFields } from '../fields'
 import { recordVisit } from '../nav/navStore'
-import { describeEdit, ErrorLine, History, StatusActions, useRun } from '../RecordParts'
+import { describeEdit, ErrorLine, History, Loading, StatusActions, useRun } from '../RecordParts'
 import { Fact } from './TicketDetail'
+import { RecordHeader } from '../Record'
 
 /** One deal: who it's with, what it's worth, and the buttons that move it along the pipeline. */
 export default function DealDetail({ me }: { me: User }) {
@@ -45,26 +46,26 @@ export default function DealDetail({ me }: { me: User }) {
   if (error)
     return (
       <section>
-        <p className="error">{error}</p>
+        <ErrorLine>{error}</ErrorLine>
         <Link to="/crm/deals">Back to deals</Link>
       </section>
     )
-  if (!deal || !setup || (ref.toUpperCase() !== deal.number && ref !== deal.id)) return <p className="muted">Loading…</p>
+  if (!deal || !setup || (ref.toUpperCase() !== deal.number && ref !== deal.id)) return <Loading />
 
   return (
     <section className="detail">
-      <Link className="back" to="/crm/deals">
-        Back to deals
-      </Link>
-      <div className="detail-head">
-        <span className="number">{deal.number}</span>
-        <h1>{deal.title}</h1>
-        <div className="badges">
-          <DealStageName stage={deal.stage} />
-          {deal.stage.kind === 'open' && <span className="muted">{deal.stage.probability}% chance of winning</span>}
-          {deal.closedAt && <span className="muted">{formatDate(deal.closedAt)}</span>}
-        </div>
-      </div>
+      <RecordHeader
+        back={{ to: '/crm/deals', label: 'Deals' }}
+        number={deal.number}
+        title={deal.title}
+        badges={
+          <>
+            <DealStageName stage={deal.stage} />
+            {deal.stage.kind === 'open' && <span className="muted">{deal.stage.probability}% chance of winning</span>}
+            {deal.closedAt && <span className="muted">{formatDate(deal.closedAt)}</span>}
+          </>
+        }
+      />
       <div className="detail-grid">
         <article>
           {deal.canEdit && <Moves key={deal.updatedAt} deal={deal} setup={setup} onMoved={reload} />}

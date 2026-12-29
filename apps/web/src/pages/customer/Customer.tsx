@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { api, formatDate, type User } from '../../api'
 import { dayText } from '../../deals'
-import { ErrorLine, useRun } from '../../RecordParts'
+import { ErrorLine, Loading, useRun } from '../../RecordParts'
 
 type Ask = 'question' | 'sales' | 'meeting' | 'correction'
 interface Shared {
@@ -39,8 +39,8 @@ export default function Customer({ user }: { user: User }) {
       .catch(() => setError('Could not load your account. Reload the page to try again.'))
   }, [])
   useEffect(load, [load, section])
-  if (error) return <p className="error">{error}</p>
-  if (!data) return <p className="muted">Loading…</p>
+  if (error) return <ErrorLine>{error}</ErrorLine>
+  if (!data) return <Loading />
   if (section === 'company') return <Details data={data} />
   if (section === 'meetings') return <Meetings data={data} />
   if (section === 'requests') return <Requests data={data} onSent={setData} />

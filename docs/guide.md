@@ -251,6 +251,15 @@ Migration `0007_availability_and_access`.
 
 **List columns.** Every list has a *Columns* button for people with the **List editor** role: tick and order the columns, then *Save for everyone*, or go back to the defaults. Each list keeps its own layout (incidents, requests, users and so on). Nobody has the role at first: an admin adds it on the user's page. Being an admin isn't enough. `GET /api/list-layouts`, `PUT`/`DELETE /api/list-layouts/:list`.
 
+Every table of records works the same way, on every page: click a column's name to sort, right-click it to group by it, and press *Filter* to narrow the rows by any column. That includes the setup and HR tables: config sets and their changes, connections and pull keys, imports, system logs, support emails, the time report, deals by stage, people, attendance, leave balances and the leave report, the payroll file, payroll months and their payslips.
+
+- **HR lists** need both roles. Someone with only *List editor* can't open payroll or another person's leave, so give the role to a person in HR to have those tables arranged.
+- **People** keeps two layouts: the directory everyone sees, and the list with employment details for HR and managers. HR can also show *Employment type*, *Probation ends* and *Last day*. Filtering on employment details works only for HR, and for managers within *My team*.
+- **Button columns** (*Remove*, *Undo*, *Retrieve*) can be moved but not hidden.
+- **Without a Columns button:** the lines of a payslip, the leave calendar, a field's state rules, matching columns during an import, plan limits and the forecast's breakdown. They are forms or sums, not lists of records.
+
+**How pages are laid out.** Every page starts with the same header: a link back, the title, a line about it, its buttons on the right and related pages below. Lists and records use the full width, setup pages are narrower and forms narrower still. The home pages have their own headings.
+
 Migrations `0008_acl_rules_sla_definitions_list_layouts` (new tables; the SLA policies get names) and `0009_drop_table_access` (removes the old role × table grid). Back up before applying them to the pilot.
 
 ## Menu sections
@@ -518,6 +527,10 @@ The flow is stored as JSON in `topics.flow` (migration `0015_topics`) and checke
 **Group by.** Right-click a column's name and choose *Group by <column>* to gather rows that show the same value under one heading, with a count; click a heading to fold its rows away. Rows with no value come last, under *(empty)*. Ticket and subtask lists group the page that is loaded, so sort by the same column first to keep each group together. Grouping is your own choice for that list, kept in this browser; *Remove grouping*, in the same menu or above the list, turns it off.
 
 **Parent and child tickets.** A ticket can have one parent and any number of children. Each ticket's page has a *Parent and child tickets* section listing the other side of each link; staff who can change either ticket while it's being worked can *Set parent*, *Add child* or *Remove* a link. A ticket can't be its own ancestor. A parent can't be resolved while one of its children is still open (not resolved, closed or rejected), as with subtasks: its Resolve button says which, and the API refuses with 409. Links show only the tickets you may read, and each change is on both tickets' history. `PUT`/`DELETE /api/tickets/:ref/parent`, `POST /api/tickets/:ref/children`, `DELETE /api/tickets/:ref/children/:child`; the ticket's `parent`, `children`, `openChildren` and `canLink`. Stored in `ticket_links` (one row per child), which clones carry.
+
+**Find a page in the menu.** *Ctrl+/* (⌘/ on a Mac) opens a search popup on any desk page. It lists every topic of the *Modules* menu, your own sections included. Type any words from a topic's name or its section's, in any order (`change cal`). Up and down arrows pick one, *Enter* or a click opens it, and *Esc*, *Ctrl+/* again or a click outside closes the popup. The portals have no Modules menu, so the shortcut does nothing there.
+
+**Portals open in a new tab.** Every link to the self-service portal, the CRM workspace, the HR portal or a customer's account opens it in a new browser tab, from the desk and from another portal, so what you were doing stays open. Links inside a portal, and the ones back to the service desk, stay in the same tab. Stars and history are shared between the tabs.
 
 **Global search.** The search box in the desk's top bar, left of the Agent Panel button, finds tickets, subtasks, help articles and people by number, Sys ID, title or name. Results drop down grouped by type, a few each, and only ever include what you could find in that list yourself. *Ctrl+K* (⌘K on a Mac) jumps to it; arrow keys pick a result; Enter opens the full results page (`/search?q=`), or the record itself when you typed a number or Sys ID. `GET /api/search?q=&limit=` returns `exact` (the record a number or Sys ID names) and `groups`.
 

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
 import { api, ApiError } from '../api'
 import { Logo } from '../Logo'
+import { ErrorLine, Loading } from '../RecordParts'
 
 interface Closed {
   state: 'invalid' | 'expired' | 'decided'
@@ -73,7 +74,7 @@ export default function EmailApproval() {
   return (
     <main className="email-approval">
       <Logo size={28} />
-      {!view && !error && <p className="muted">Loading…</p>}
+      {!view && !error && <Loading />}
       {view && view.state !== 'open' && view.state !== 'done' && (
         <section role="status">
           <h1>{HEADING[view.state]}</h1>
@@ -120,11 +121,7 @@ export default function EmailApproval() {
             <textarea name="comment" rows={3} maxLength={2000} required={view.decision === 'reject'} />
             {view.decision === 'reject' && <span className="hint">{view.request.requester} will see this.</span>}
           </label>
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
+          <ErrorLine>{error}</ErrorLine>
           <div className="actions">
             <button type="submit" className={view.decision === 'reject' ? 'danger' : undefined} disabled={busy}>
               {view.decision === 'approve' ? 'Approve request' : 'Reject request'}
@@ -136,9 +133,7 @@ export default function EmailApproval() {
         </form>
       )}
       {!view && error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
+        <ErrorLine>{error}</ErrorLine>
       )}
     </main>
   )

@@ -4,7 +4,7 @@ import { DayTable, MonthPicker, Totals, type Correction, type DayRow, type Summa
 import { formatDay, useHrMe } from '../../hr'
 import { todayText, useLoad } from '../../leave'
 import { RecordHeader } from '../../Record'
-import { ErrorLine, useRun } from '../../RecordParts'
+import { ErrorLine, Loading, useRun } from '../../RecordParts'
 
 type Mine = { on: false } | { on: true; month: string; selfCheckIn: boolean; next: 'in' | 'out' | null; since: string | null; until: string | null; days: DayRow[]; summary: Summary; corrections: Correction[] }
 const ANSWER = { pending: 'Waiting for an answer', approved: 'Corrected', declined: 'Not changed' }
@@ -22,6 +22,7 @@ export default function MyAttendance() {
     <section className="narrow-wide">
       <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="My attendance" related={me?.hr || me?.team ? [{ to: '/hr/attendance/team', label: 'Team attendance' }] : []} />
       {error && <p className="empty">{error}</p>}
+      {!data && !error && <Loading />}
       {data && !data.on && <p className="empty">Attendance isn’t kept here.</p>}
       {data?.on && (
         <>

@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { api, ApiError } from '../api'
+import { ErrorLine } from '../RecordParts'
+import { ListTable } from '../ListTable'
 
 interface Created {
   line: number
@@ -86,11 +88,7 @@ export default function ImportUsers({ onImported }: { onImported: () => void }) 
           }}
         />
       </label>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
 
       {checked && !checked.ok && (
         <div role="alert" className="import-problems">
@@ -135,31 +133,17 @@ export default function ImportUsers({ onImported }: { onImported: () => void }) 
           <button type="button" className="secondary" onClick={() => download('flowdesk-temporary-passwords.csv', passwordsCsv(done.created))}>
             Download passwords
           </button>
-          <table className="tickets admin">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Roles</th>
-                <th>Temporary password</th>
-              </tr>
-            </thead>
-            <tbody>
-              {done.created.map((c) => (
-                <tr key={c.email}>
-                  <td>{c.name}</td>
-                  <td>{c.email}</td>
-                  <td>
-                    {c.roles.join(', ')}
-                    {c.group ? `, in ${c.group}` : ''}
-                  </td>
-                  <td>
-                    <code>{c.temporaryPassword}</code>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ListTable
+            list="imported-accounts"
+            columns={[
+              { key: 'name', label: 'Name', render: (c) => c.name },
+              { key: 'email', label: 'Email', render: (c) => c.email },
+              { key: 'roles', label: 'Roles', render: (c) => `${c.roles.join(', ')}${c.group ? `, in ${c.group}` : ''}` },
+              { key: 'password', label: 'Temporary password', action: true, render: (c) => <code>{c.temporaryPassword}</code> },
+            ]}
+            rows={done.created}
+            rowKey={(c) => c.email}
+          />
         </div>
       )}
     </details>

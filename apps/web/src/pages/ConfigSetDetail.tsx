@@ -3,6 +3,8 @@ import { useNavigate, useParams } from 'react-router'
 import { api, ApiError, formatDate } from '../api'
 import { RecordHeader } from '../Record'
 import { currentChanged, STATE_LABEL, type SetState, type SetSummary } from '../configSets'
+import { ErrorLine, Loading } from '../RecordParts'
+import { ListTable, type Column } from '../ListTable'
 
 interface Entry {
   id: string
@@ -108,11 +110,9 @@ export default function ConfigSetDetail() {
 
   if (!set) {
     return error ? (
-      <p role="alert" className="error">
-        {error}
-      </p>
+      <ErrorLine>{error}</ErrorLine>
     ) : (
-      <p className="muted">Loading…</p>
+      <Loading />
     )
   }
 
@@ -120,6 +120,35 @@ export default function ConfigSetDetail() {
   const state = (s: SetState) => act(() => api(`/config-sets/${id}`, { method: 'PATCH', body: { state: s } }).then(currentChanged))
   const waiting = preview?.rows.filter((r) => r.action === 'choose').length ?? 0
   const applying = preview?.rows.filter((r) => r.action === 'apply').length ?? 0
+
+  const moveColumn: Column<FullSet['entries'][number]> = {
+    key: 'move',
+    label: 'Move or remove',
+    action: true,
+    className: 'config-entry-actions',
+    render: (e) => (
+      <>
+        {others.length > 0 && (
+          <select
+            aria-label={`Move ${e.name} to another set`}
+            value=""
+            disabled={busy}
+            onChange={(ev) => ev.target.value && act(() => api(`/config-sets/${id}/move`, { body: { entryIds: [e.id], to: ev.target.value } }), `Moved ${e.name}.`)}
+          >
+            <option value="">Move to…</option>
+            {others.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <button type="button" className="link" disabled={busy} onClick={() => act(() => api(`/config-sets/${id}/entries/${e.id}`, { method: 'DELETE' }), `Removed ${e.name} from the set. The change itself stays.`)}>
+          Remove
+        </button>
+      </>
+    ),
+  }
 
   return (
     <section className="config-set">
@@ -134,11 +163,7 @@ export default function ConfigSetDetail() {
       />
       {set.description && <p>{set.description}</p>}
 
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
       {notice && <p role="status">{notice}</p>}
 
       {local && (
@@ -196,53 +221,21 @@ export default function ConfigSetDetail() {
         <>
           <h2>Changes</h2>
           {set.entries.length === 0 ? (
-            <p className="muted">Nothing recorded yet. Change setup while this set is current and it appears here.</p>
+            <p className="empty">Nothing recorded yet. Change setup while this set is current and it appears here.</p>
           ) : (
-            <table className="tickets admin">
-              <thead>
-                <tr>
-                  <th>Record</th>
-                  <th>Kind</th>
-                  <th>Change</th>
-                  <th>By</th>
-                  <th>When</th>
-                  {set.state === 'in_progress' && <th>Move or remove</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {set.entries.map((e) => (
-                  <tr key={e.id}>
-                    <td>{e.name}</td>
-                    <td>{e.label}</td>
-                    <td>{e.op === 'delete' ? 'Deleted' : 'Made or changed'}</td>
-                    <td>{e.actorName}</td>
-                    <td>{formatDate(e.updatedAt)}</td>
-                    {set.state === 'in_progress' && (
-                      <td className="config-entry-actions">
-                        {others.length > 0 && (
-                          <select
-                            aria-label={`Move ${e.name} to another set`}
-                            value=""
-                            disabled={busy}
-                            onChange={(ev) => ev.target.value && act(() => api(`/config-sets/${id}/move`, { body: { entryIds: [e.id], to: ev.target.value } }), `Moved ${e.name}.`)}
-                          >
-                            <option value="">Move to…</option>
-                            {others.map((o) => (
-                              <option key={o.id} value={o.id}>
-                                {o.name}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                        <button type="button" className="link" disabled={busy} onClick={() => act(() => api(`/config-sets/${id}/entries/${e.id}`, { method: 'DELETE' }), `Removed ${e.name} from the set. The change itself stays.`)}>
-                          Remove
-                        </button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ListTable
+              list="config-set-changes"
+              columns={[
+                { key: 'record', label: 'Record', render: (e) => e.name },
+                { key: 'kind', label: 'Kind', render: (e) => e.label },
+                { key: 'change', label: 'Change', render: (e) => (e.op === 'delete' ? 'Deleted' : 'Made or changed') },
+                { key: 'by', label: 'By', render: (e) => e.actorName },
+                { key: 'when', label: 'When', className: 'when', render: (e) => formatDate(e.updatedAt), sortValue: (e) => e.updatedAt },
+                ...(set.state === 'in_progress' ? [moveColumn] : []),
+              ]}
+              rows={set.entries}
+              rowKey={(e) => e.id}
+            />
           )}
         </>
       )}
@@ -254,39 +247,35 @@ export default function ConfigSetDetail() {
             {applying} {applying === 1 ? 'change' : 'changes'} to apply
             {waiting > 0 && `, ${waiting} waiting for your choice`}. Nothing has changed yet.
           </p>
-          <table className="tickets admin">
-            <thead>
-              <tr>
-                <th>Record</th>
-                <th>Kind</th>
-                <th>Result</th>
-                <th>Note</th>
-                <th>Commit will</th>
-              </tr>
-            </thead>
-            <tbody>
-              {preview.rows.map((r) => (
-                <tr key={r.entryId} className={r.action === 'choose' ? 'config-waiting' : undefined}>
-                  <td>{r.name}</td>
-                  <td>{r.label}</td>
-                  <td>{RESULT_LABEL[r.result]}</td>
-                  <td>{[r.message, r.reason].filter(Boolean).join('. ')}</td>
-                  <td>
-                    <select
-                      aria-label={`What to do with ${r.name}`}
-                      value={r.choice ?? ''}
-                      disabled={busy}
-                      onChange={(ev) => act(() => api(`/config-sets/${id}/entries/${r.entryId}/choice`, { method: 'PUT', body: { choice: ev.target.value || null } }))}
-                    >
-                      <option value="">{r.result === 'conflict' || r.action === 'choose' ? 'Choose…' : ACTION_LABEL[r.action]}</option>
-                      {r.result === 'conflict' && <option value="take">Take the set’s version</option>}
-                      <option value="skip">Skip it{r.result === 'conflict' ? ' (keep this instance’s)' : ''}</option>
-                    </select>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ListTable
+            list="config-set-preview"
+            columns={[
+              { key: 'record', label: 'Record', render: (r) => r.name },
+              { key: 'kind', label: 'Kind', render: (r) => r.label },
+              { key: 'result', label: 'Result', render: (r) => RESULT_LABEL[r.result] },
+              { key: 'note', label: 'Note', render: (r) => [r.message, r.reason].filter(Boolean).join('. ') },
+              {
+                key: 'action',
+                label: 'Commit will',
+                action: true,
+                render: (r) => (
+                  <select
+                    aria-label={`What to do with ${r.name}`}
+                    value={r.choice ?? ''}
+                    disabled={busy}
+                    onChange={(ev) => act(() => api(`/config-sets/${id}/entries/${r.entryId}/choice`, { method: 'PUT', body: { choice: ev.target.value || null } }))}
+                  >
+                    <option value="">{r.result === 'conflict' || r.action === 'choose' ? 'Choose…' : ACTION_LABEL[r.action]}</option>
+                    {r.result === 'conflict' && <option value="take">Take the set’s version</option>}
+                    <option value="skip">Skip it{r.result === 'conflict' ? ' (keep this instance’s)' : ''}</option>
+                  </select>
+                ),
+              },
+            ]}
+            rows={preview.rows}
+            rowKey={(r) => r.entryId}
+            rowClassName={(r) => (r.action === 'choose' ? 'config-waiting' : undefined)}
+          />
           <div className="actions">
             <button type="button" disabled={busy || !preview.ready || applying === 0} onClick={() => act(() => api(`/config-sets/${id}/commit`, { method: 'POST' }), 'Committed.')}>
               {busy ? 'Working…' : waiting ? 'Settle the rows marked “You choose” first' : applying === 0 ? 'Nothing to commit' : `Commit ${applying} ${applying === 1 ? 'change' : 'changes'}`}

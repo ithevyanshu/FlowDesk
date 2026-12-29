@@ -7,6 +7,7 @@ import { readCustom, useFields } from '../fields'
 import { CustomInputs } from '../FieldInputs'
 import { CompaniesField, readCompanies } from '../CustomerInputs'
 import { ticketSlaColumns } from '../sla'
+import { ErrorLine, Loading } from '../RecordParts'
 
 interface Calendar {
   id: string
@@ -103,7 +104,7 @@ export default function SlaForm({ me }: { me: User }) {
     return (
       <section className="narrow">
         <RecordHeader back={{ to: '/slas', label: 'SLA definitions' }} title="SLA definition" />
-        {error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}
+        {error ? <ErrorLine>{error}</ErrorLine> : <Loading />}
       </section>
     )
   }
@@ -216,9 +217,9 @@ export default function SlaForm({ me }: { me: User }) {
             <h2 id="clocks-title">Ticket SLAs on this definition</h2>
             {clocks && clocks.total > clocks.items.length && <Link to={`/ticket-slas?definition=${d.id}&state=${SLA_STATES.join(',')}`}>All {clocks.total}</Link>}
           </div>
-          {!clocks && <p className="muted">Loading…</p>}
-          {clocks && clocks.items.length === 0 && <p className="muted">No ticket has started on it yet.</p>}
-          {clocks && clocks.items.length > 0 && <ListTable list="sla-definition-clocks" columns={ticketSlaColumns(true)} rows={clocks.items} rowKey={(s) => s.id} me={me} />}
+          {!clocks && <Loading />}
+          {clocks && clocks.items.length === 0 && <p className="empty">No ticket has started on it yet.</p>}
+          {clocks && clocks.items.length > 0 && <ListTable list="sla-definition-clocks" columns={ticketSlaColumns(true)} rows={clocks.items} rowKey={(s) => s.id} />}
         </section>
       )}
     </section>

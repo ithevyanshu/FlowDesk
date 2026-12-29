@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, can, formatDate, type User } from '../api'
 import { RecordHeader } from '../Record'
+import { ErrorLine, Loading } from '../RecordParts'
+import { ListTable } from '../ListTable'
 
 type Table = 'incidents' | 'requests' | 'problems' | 'changes' | 'assets' | 'companies' | 'contacts' | 'groups' | 'categories' | 'knowledge'
 type Match = 'key' | 'sys_id' | 'none'
@@ -192,11 +194,7 @@ export default function DataImport({ me }: { me: User }) {
           </label>
         </div>
 
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
+        <ErrorLine>{error}</ErrorLine>
 
         {preview && mapping && (
           <>
@@ -269,26 +267,18 @@ export default function DataImport({ me }: { me: User }) {
               {preview.rows.length} {preview.rows.length === 1 ? 'row' : 'rows'}: {countsText(preview.counts)}.
             </p>
             <div className="import-rows">
-              <table className="tickets admin">
-                <thead>
-                  <tr>
-                    <th>Row</th>
-                    <th>Result</th>
-                    <th>Record</th>
-                    <th>Note</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {preview.rows.map((r) => (
-                    <tr key={r.row} className={r.action === 'error' ? 'import-error' : undefined}>
-                      <td>{r.row}</td>
-                      <td>{ACTION_LABEL[r.action]}</td>
-                      <td>{r.ref ?? ''}</td>
-                      <td>{r.message ?? ''}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <ListTable
+                list="import-preview"
+                columns={[
+                  { key: 'row', label: 'Row', className: 'qty', render: (r) => r.row, sortValue: (r) => r.row },
+                  { key: 'result', label: 'Result', render: (r) => ACTION_LABEL[r.action] },
+                  { key: 'record', label: 'Record', render: (r) => r.ref ?? '' },
+                  { key: 'note', label: 'Note', render: (r) => r.message ?? '' },
+                ]}
+                rows={preview.rows}
+                rowKey={(r) => String(r.row)}
+                rowClassName={(r) => (r.action === 'error' ? 'import-error' : undefined)}
+              />
             </div>
 
             {counts && counts.failed > 0 && (
@@ -318,28 +308,23 @@ export default function DataImport({ me }: { me: User }) {
 
       <h2 className="import-history-title">Recent imports</h2>
       {history === null ? (
-        <p className="muted">Loading…</p>
+        <Loading />
       ) : history.length === 0 ? (
-        <p className="muted">No imports yet.</p>
+        <p className="empty">No imports yet</p>
       ) : (
-        <table className="tickets admin">
-          <thead>
-            <tr>
-              <th>When</th>
-              <th>Table</th>
-              <th>File</th>
-              <th>By</th>
-              <th>Result</th>
-            </tr>
-          </thead>
-          <tbody>
-            {history.map((h) => (
-              <tr key={h.id}>
-                <td>{formatDate(h.createdAt)}</td>
-                <td>{TABLES.find((t) => t.table === h.table)?.label ?? h.table}</td>
-                <td>{h.filename || h.format.toUpperCase()}</td>
-                <td>{h.actorName}</td>
-                <td>
+        <ListTable
+          list="imports"
+          columns={[
+            { key: 'when', label: 'When', className: 'when', render: (h) => formatDate(h.createdAt), sortValue: (h) => h.createdAt },
+            { key: 'table', label: 'Table', render: (h) => TABLES.find((t) => t.table === h.table)?.label ?? h.table },
+            { key: 'file', label: 'File', render: (h) => h.filename || h.format.toUpperCase() },
+            { key: 'by', label: 'By', render: (h) => h.actorName },
+            {
+              key: 'result',
+              label: 'Result',
+              text: (h) => countsText(h.counts),
+              render: (h) => (
+                <>
                   {countsText(h.counts)}
                   {h.errors.length > 0 && (
                     <details>
@@ -353,11 +338,13 @@ export default function DataImport({ me }: { me: User }) {
                       </ul>
                     </details>
                   )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                </>
+              ),
+            },
+          ]}
+          rows={history}
+          rowKey={(h) => h.id}
+        />
       )}
       {tables.length === 0 && (
         <p className="muted">

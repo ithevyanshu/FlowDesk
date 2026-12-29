@@ -3,7 +3,7 @@ import { api, formatDate, type Group, type User } from '../api'
 import { LevelInputs, PlanInputs, ServicesInput, WindowInputs } from '../ChangeInputs'
 import { changeLinks, fromLocalInput, LEVEL_LABEL, readServices, type Blackout, type ChangeSetup as Setup, type ChangeTemplate } from '../changes'
 import { Notice, RecordHeader } from '../Record'
-import { ErrorLine, useRun } from '../RecordParts'
+import { ErrorLine, Loading, useRun } from '../RecordParts'
 
 /** Who approves changes, the templates standard changes follow, and the blackout windows. Admins change them. */
 export default function ChangeSetup({ me }: { me: User }) {
@@ -26,12 +26,12 @@ export default function ChangeSetup({ me }: { me: User }) {
     api<Group[]>('/groups').then(setGroups).catch(() => setGroups([]))
   }, [load])
 
-  if (error) return <p className="error">{error}</p>
-  if (!setup) return <p className="muted">Loading…</p>
+  if (error) return <ErrorLine>{error}</ErrorLine>
+  if (!setup) return <Loading />
   const groupName = (id: string | null) => groups.find((g) => g.id === id)?.name
 
   return (
-    <section className="change-setup">
+    <section className="narrow-wide">
       <RecordHeader title="Change setup" meta="Who approves changes, templates for routine work, and times when nothing should change." related={changeLinks(me).slice(0, 2)} />
 
       <section aria-labelledby="boards-title">

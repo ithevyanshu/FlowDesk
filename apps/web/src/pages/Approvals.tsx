@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { api, formatDate, type ApprovalInboxItem, type User } from '../api'
+import { api, formatDate, type ApprovalInboxItem } from '../api'
 import { ListTable, type Column } from '../ListTable'
 import { usePaths } from '../paths'
+import { ErrorLine, Loading } from '../RecordParts'
+import { RecordHeader } from '../Record'
 
 /** Requests and changes waiting for the signed-in approver's decision. */
 const columns = (paths: ReturnType<typeof usePaths>): Column<ApprovalInboxItem>[] => [
@@ -30,7 +32,7 @@ const columns = (paths: ReturnType<typeof usePaths>): Column<ApprovalInboxItem>[
   { key: 'waiting', label: 'Waiting since', className: 'when', render: (a) => formatDate(a.waitingSince), sortValue: (a) => a.waitingSince },
 ]
 
-export default function Approvals({ me }: { me: User }) {
+export default function Approvals() {
   const [items, setItems] = useState<ApprovalInboxItem[] | null>(null)
   const [error, setError] = useState('')
   const paths = usePaths()
@@ -43,13 +45,12 @@ export default function Approvals({ me }: { me: User }) {
 
   return (
     <section>
-      <div className="toolbar">
-        <h1>Approvals</h1>
-      </div>
-      {error && <p className="error">{error}</p>}
+      <RecordHeader title="Approvals" meta="Requests and changes waiting for your decision." />
+      <ErrorLine>{error}</ErrorLine>
+      {!items && !error && <Loading />}
       {items && items.length === 0 && <p className="empty">Nothing is waiting for you</p>}
       {items && items.length > 0 && (
-        <ListTable list="approvals" columns={columns(paths)} rows={items} rowKey={(a) => a.id} me={me} />
+        <ListTable list="approvals" columns={columns(paths)} rows={items} rowKey={(a) => a.id} />
       )}
     </section>
   )

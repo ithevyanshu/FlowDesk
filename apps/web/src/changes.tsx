@@ -172,7 +172,7 @@ export const changeColumns = (info?: TableInfo): Column<ChangeListItem>[] => [
   { key: 'number', label: 'Number', className: 'num', render: (c) => <Link to={`/changes/${c.number}`}>{c.number}</Link> },
   { key: 'title', label: 'Title', render: (c) => c.title },
   { key: 'type', label: 'Type', render: (c) => CHANGE_TYPE_LABEL[c.type] },
-  { key: 'status', label: 'Status', render: (c) => <ChangeState status={c.status} /> },
+  { key: 'status', label: 'Status', render: (c) => <ChangeState status={c.status} />, text: (c) => CHANGE_STATUS_LABEL[c.status] },
   { key: 'risk', label: 'Risk', render: (c) => LEVEL_LABEL[c.risk] },
   { key: 'impact', label: 'Impact', render: (c) => LEVEL_LABEL[c.impact], default: false },
   { key: 'services', label: 'Services', render: (c) => (c.services.length ? c.services.join(', ') : <span className="muted">None named</span>), sortable: false },

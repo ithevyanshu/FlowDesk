@@ -5,6 +5,7 @@ import { Link, useLocation } from 'react-router'
 import { Check, ChevronDown, IdCard, KeyRound, LogOut, Menu, Moon, Plug, Sun, X } from 'lucide-react'
 import { api, AVAILABILITY_LABEL, AVAILABILITY_NOTE, isCustomer, isStaff, type Availability, type User } from './api'
 import { brandLabel, HeaderBrand, useBrand } from './brand'
+import { ModuleSearch } from './nav/ModuleSearch'
 import { NavMenus, NavPanel } from './nav/Navigator'
 import { CurrentConfigSet } from './CurrentConfigSet'
 import { useRecordVisits } from './nav/modules'
@@ -66,6 +67,7 @@ export function TopBar({ user, onSignedOut, onChanged }: { user: User; onSignedO
       </button>
 
       <NavMenus user={user} />
+      <ModuleSearch user={user} />
       {open === 'nav' && (
         <div id="main-nav" className="nav-drawer">
           <NavPanel user={user} mode="drawer" onNavigate={() => setMenu(null)} />

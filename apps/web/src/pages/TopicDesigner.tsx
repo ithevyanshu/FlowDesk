@@ -22,7 +22,7 @@ import '@xyflow/react/dist/style.css'
 import { Play, Plus, Trash2, X } from 'lucide-react'
 import { api, ApiError, PRIORITY_LABEL, STATUS_LABEL, type CatalogItem } from '../api'
 import { CHAT_ICON, ChatInput, MessageBubble, useScrollToEnd, type ChatMessage } from '../ChatThread'
-import { Notice } from '../Record'
+import { Notice, RecordHeader } from '../Record'
 import { useTopicRun } from '../topicRun'
 import {
   AUDIENCE_LABEL,
@@ -41,6 +41,7 @@ import {
   type FlowNode,
   type Topic,
 } from './topicTypes'
+import { ErrorLine, Loading } from '../RecordParts'
 
 type BlockNode = Node<Record<string, unknown>, BlockType>
 
@@ -113,8 +114,8 @@ export default function TopicDesigner() {
       .catch(() => setError('That topic doesn’t exist, or was removed.'))
   }, [id])
 
-  if (error) return <p className="error">{error}</p>
-  if (!topic) return <p className="muted">Loading…</p>
+  if (error) return <ErrorLine>{error}</ErrorLine>
+  if (!topic) return <Loading />
   return (
     <CatalogContext.Provider value={catalog}>
       <ReactFlowProvider>
@@ -267,14 +268,12 @@ function Designer({ topic, catalog }: { topic: Topic; catalog: CatalogItem[] }) 
 
   return (
     <section className="designer-page">
-      <header className="designer-head">
-        <div>
-          <h1>{settings.name.trim() || 'New topic'}</h1>
-          <p className="muted small">
-            {dirty ? 'Unsaved changes' : settings.enabled ? `On, in ${AUDIENCE_LABEL[settings.audience].toLowerCase()}` : 'Off: only admins can try it'}
-          </p>
-        </div>
-        <div className="toolbar-actions">
+      <RecordHeader
+        back={{ to: '/topics', label: 'Topics' }}
+        title={settings.name.trim() || 'New topic'}
+        meta={dirty ? 'Unsaved changes' : settings.enabled ? `On, in ${AUDIENCE_LABEL[settings.audience].toLowerCase()}` : 'Off: only admins can try it'}
+        actions={
+          <>
           {topic.id && (
             <button type="button" className="secondary" onClick={remove}>
               <Trash2 size={16} strokeWidth={1.75} aria-hidden />
@@ -288,8 +287,9 @@ function Designer({ topic, catalog }: { topic: Topic; catalog: CatalogItem[] }) 
           <button type="button" onClick={() => void save()} disabled={busy || !dirty}>
             {busy ? 'Saving…' : 'Save'}
           </button>
-        </div>
-      </header>
+          </>
+        }
+      />
       <Notice error={error} notice={notice} />
 
       <div className="designer">

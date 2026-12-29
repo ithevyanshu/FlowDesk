@@ -6,6 +6,8 @@ import { FollowUpsPanel, ForecastPanel, QuietPanel, WinRatePanel, type SalesFigu
 import { CloseDate, DealStageName, money, type Deal, type DealSummary } from '../deals'
 import { RecordHeader } from '../Record'
 import { dayKey } from '../time'
+import { ErrorLine, Loading } from '../RecordParts'
+import { ListTable } from '../ListTable'
 
 /** How many of the deals closing next the page lists. */
 const SHOWN = 8
@@ -89,8 +91,8 @@ function SalesHome({ user }: { user: User }) {
           )
         }
       />
-      {error && <p className="error">{error}</p>}
-      {!data && !error && <p className="muted">Loading…</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!data && !error && <Loading />}
       {data && (
         <>
           <div className="stat-row">
@@ -149,26 +151,16 @@ function SalesHome({ user }: { user: User }) {
               <div className="related-list-head">
                 <h2 id="stages-title">By stage</h2>
               </div>
-              <table className="limits-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Stage</th>
-                    <th scope="col">Deals</th>
-                    <th scope="col">Value</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {open.map((s) => (
-                    <tr key={s.id}>
-                      <th scope="row">
-                        <Link to={`/crm/deals?kind=&stage=${s.id}`}>{s.name}</Link>
-                      </th>
-                      <td>{s.count}</td>
-                      <td>{money(s.value, data.summary.currency)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <ListTable
+                list="deals-by-stage"
+                columns={[
+                  { key: 'stage', label: 'Stage', render: (s) => <Link to={`/crm/deals?kind=&stage=${s.id}`}>{s.name}</Link>, sortValue: (s) => s.position },
+                  { key: 'deals', label: 'Deals', className: 'qty', render: (s) => s.count, sortValue: (s) => s.count },
+                  { key: 'value', label: 'Value', className: 'qty', render: (s) => money(s.value, data.summary.currency), sortValue: (s) => Number(s.value) },
+                ]}
+                rows={open}
+                rowKey={(s) => s.id}
+              />
             </section>
           )}
         </>

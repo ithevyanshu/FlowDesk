@@ -9,6 +9,7 @@ import { CloseDate, dealFilterFields, DealStageName, money, type Deal, type Deal
 import { useFields } from '../fields'
 import { FilterBuilder, FilterCrumbs } from '../FilterBuilder'
 import { RecordHeader } from '../Record'
+import { ErrorLine, Loading } from '../RecordParts'
 
 /** Open deals shown at once, those due soonest first; and of those that ended, the latest few. */
 const OPEN_LIMIT = 100
@@ -138,15 +139,11 @@ export default function Pipeline({ user }: { user: User }) {
       </div>
       {conditions.length > 0 && !building && <FilterCrumbs fields={fields} conditions={conditions} onChange={applyFilter} onEdit={() => setBuilding(true)} />}
       {building && <FilterBuilder fields={fields} conditions={conditions} onApply={applyFilter} onCancel={() => setBuilding(false)} />}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
       <p className="sr-only" role="status" aria-live="polite">
         {message}
       </p>
-      {!data && !error && <p className="muted">Loading…</p>}
+      {!data && !error && <Loading />}
 
       {data && (
         <Board

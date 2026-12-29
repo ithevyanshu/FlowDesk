@@ -4,6 +4,8 @@ import { api, can, type User } from '../api'
 import { ExportButton } from '../ExportButton'
 import { RecordHeader } from '../Record'
 import { dayKey, duration } from '../time'
+import { ErrorLine, Loading } from '../RecordParts'
+import { ListTable } from '../ListTable'
 
 const VIEWS = [
   { by: 'group', tab: 'By group', heading: 'Assignment group', none: 'No group' },
@@ -13,8 +15,17 @@ const VIEWS = [
   { by: 'company', tab: 'By company', heading: 'Company', none: 'No company' },
 ] as const
 
+interface ReportRow {
+  id: string | null
+  label: string | null
+  title: string | null
+  minutes: number
+  billable: number
+  entries: number
+  tickets: number
+}
 interface Report {
-  rows: { id: string | null; label: string | null; title: string | null; minutes: number; billable: number; entries: number; tickets: number }[]
+  rows: ReportRow[]
   total: { minutes: number; billable: number; entries: number }
   /** Managers and admins see everyone's time; agents their own and their groups'. */
   everyone: boolean
@@ -87,52 +98,41 @@ export default function TimeReportPage({ me }: { me: User }) {
           <input type="date" value={to} onChange={(e) => set({ to: e.target.value })} />
         </label>
       </div>
-      {backwards && <p className="error">The first day is after the last one.</p>}
-      {error && <p className="error">{error}</p>}
-      {report && !report.rows.length && <p className="muted">No time logged between these days. Log it on a ticket or subtask.</p>}
-      {report && report.rows.length > 0 && (
-        <div className="table-scroll">
-          <table className="time-report">
-            <thead>
-              <tr>
-                <th scope="col">{view.heading}</th>
-                <th scope="col">Time</th>
-                <th scope="col">Billable</th>
-                {view.by !== 'ticket' && <th scope="col">Tickets</th>}
-                <th scope="col">Entries</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report.rows.map((r) => (
-                <tr key={r.id ?? 'none'}>
-                  <th scope="row">
-                    {view.by === 'ticket' && r.label ? (
-                      <>
-                        <Link to={`/tickets/${r.label}`}>{r.label}</Link> {r.title}
-                      </>
-                    ) : (
-                      (r.label ?? view.none)
-                    )}
-                    <span className="share" style={{ width: `${(100 * r.minutes) / most}%` }} aria-hidden="true" />
-                  </th>
-                  <td>{duration(r.minutes)}</td>
-                  <td>{r.billable ? duration(r.billable) : ''}</td>
-                  {view.by !== 'ticket' && <td>{r.tickets}</td>}
-                  <td>{r.entries}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <th scope="row">Total</th>
-                <td>{duration(report.total.minutes)}</td>
-                <td>{duration(report.total.billable)}</td>
-                {view.by !== 'ticket' && <td />}
-                <td>{report.total.entries}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+      {backwards && <ErrorLine>The first day is after the last one.</ErrorLine>}
+      <ErrorLine>{error}</ErrorLine>
+      {!report && !error && !backwards && <Loading />}
+      {report && (
+        <ListTable
+          key={view.by}
+          list={view.by === 'ticket' ? 'time-report-tickets' : 'time-report'}
+          columns={[
+            {
+              key: 'name',
+              label: view.heading,
+              text: (r) => (view.by === 'ticket' && r.label ? `${r.label} ${r.title ?? ''}` : (r.label ?? view.none)),
+              render: (r) => (
+                <>
+                  {view.by === 'ticket' && r.label ? (
+                    <>
+                      <Link to={`/tickets/${r.label}`}>{r.label}</Link> {r.title}
+                    </>
+                  ) : (
+                    (r.label ?? view.none)
+                  )}
+                  <span className="share" style={{ width: `${(100 * r.minutes) / most}%` }} aria-hidden="true" />
+                </>
+              ),
+            },
+            { key: 'time', label: 'Time', className: 'qty', render: (r) => duration(r.minutes), sortValue: (r) => r.minutes },
+            { key: 'billable', label: 'Billable', className: 'qty', render: (r) => (r.billable ? duration(r.billable) : ''), sortValue: (r) => r.billable },
+            ...(view.by === 'ticket' ? [] : [{ key: 'tickets', label: 'Tickets', className: 'qty', render: (r: ReportRow) => r.tickets, sortValue: (r: ReportRow) => r.tickets }]),
+            { key: 'entries', label: 'Entries', className: 'qty', render: (r) => r.entries, sortValue: (r) => r.entries },
+          ]}
+          rows={report.rows}
+          rowKey={(r) => r.id ?? 'none'}
+          totals={{ name: 'Total', time: duration(report.total.minutes), billable: duration(report.total.billable), entries: report.total.entries }}
+          empty="No time logged between these days. Log it on a ticket or subtask."
+        />
       )}
     </section>
   )

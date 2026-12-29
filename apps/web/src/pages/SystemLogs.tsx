@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError, formatDate } from '../api'
 import { RecordHeader } from '../Record'
+import { ErrorLine, Loading } from '../RecordParts'
+import { ListTable, type Column } from '../ListTable'
 
 type Level = 'fatal' | 'error' | 'warn' | 'log' | 'debug' | 'verbose'
 interface LogEntry {
@@ -26,6 +28,28 @@ const FILTERS: { value: '' | Level; label: string }[] = [
   { value: 'warn', label: 'Warnings and errors' },
   { value: 'error', label: 'Errors only' },
 ]
+
+const COLUMNS: Column<LogEntry>[] = [
+  { key: 'when', label: 'When', className: 'when', render: (e) => formatDate(e.at), sortValue: (e) => e.at },
+  { key: 'level', label: 'Level', render: (e) => <span className="log-level">{LEVEL_LABEL[e.level]}</span> },
+  { key: 'source', label: 'Source', render: (e) => e.context || <span className="muted">Not named</span> },
+  {
+    key: 'message',
+    label: 'Message',
+    className: 'log-message',
+    text: (e) => e.message,
+    render: (e) =>
+      e.stack ? (
+        <details>
+          <summary>{e.message}</summary>
+          <pre>{e.stack}</pre>
+        </details>
+      ) : (
+        e.message
+      ),
+  },
+]
+const WORKSPACE: Column<LogEntry> = { key: 'workspace', label: 'Workspace', render: (e) => e.workspace ?? <span className="muted">Server</span> }
 
 /** What the server logged: warnings and errors, newest first, for finding what went wrong. */
 export default function SystemLogs() {
@@ -80,7 +104,7 @@ export default function SystemLogs() {
   const instance = page?.scope === 'instance'
 
   return (
-    <section className="system-logs">
+    <section>
       <RecordHeader
         title="System logs"
         meta={
@@ -114,48 +138,18 @@ export default function SystemLogs() {
         <button type="submit">Search</button>
       </form>
 
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
 
-      {page && !entries.length && <p className="muted">{query || level ? 'Nothing logged matches.' : 'Nothing logged yet.'}</p>}
-
-      {entries.length > 0 && (
-        <table className="tickets admin log-table">
-          <thead>
-            <tr>
-              <th>When</th>
-              <th>Level</th>
-              <th>Source</th>
-              <th>Message</th>
-              {instance && <th>Workspace</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {entries.map((e) => (
-              <tr key={e.id} className={`log-${e.level}`}>
-                <td className="when">{formatDate(e.at)}</td>
-                <td>
-                  <span className="log-level">{LEVEL_LABEL[e.level]}</span>
-                </td>
-                <td>{e.context || <span className="muted">Not named</span>}</td>
-                <td className="log-message">
-                  {e.stack ? (
-                    <details>
-                      <summary>{e.message}</summary>
-                      <pre>{e.stack}</pre>
-                    </details>
-                  ) : (
-                    e.message
-                  )}
-                </td>
-                {instance && <td>{e.workspace ?? <span className="muted">Server</span>}</td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {!page && !error && <Loading />}
+      {page && (
+        <ListTable
+          list={instance ? 'system-logs-server' : 'system-logs'}
+          columns={instance ? [...COLUMNS, WORKSPACE] : COLUMNS}
+          rows={entries}
+          rowKey={(e) => String(e.id)}
+          rowClassName={(e) => `log-${e.level}`}
+          empty={query || level ? 'Nothing logged matches' : 'Nothing logged yet'}
+        />
       )}
 
       {page?.next && (

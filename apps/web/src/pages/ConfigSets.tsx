@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router'
 import { api, ApiError, formatDate } from '../api'
 import { RecordHeader } from '../Record'
 import { currentChanged, STATE_LABEL, type SetSummary } from '../configSets'
+import { ErrorLine, Loading } from '../RecordParts'
+import { ListTable, type Column } from '../ListTable'
 
 /**
  * Config sets: setup changes recorded as admins make them, to move to another instance as a file;
@@ -65,11 +67,7 @@ export default function ConfigSets() {
         ]}
       />
 
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
 
       <form className="form config-new" onSubmit={create}>
         <label>
@@ -85,7 +83,7 @@ export default function ConfigSets() {
 
       <h2>Made here</h2>
       {data === null ? (
-        <p className="muted">Loading…</p>
+        <Loading />
       ) : (
         <SetTable sets={local} current={data.current} />
       )}
@@ -115,38 +113,27 @@ export default function ConfigSets() {
           </button>
         </div>
       </div>
-      {data && retrieved.length > 0 && <SetTable sets={retrieved} />}
+      {data && <SetTable sets={retrieved} />}
     </section>
   )
 }
 
 function SetTable({ sets, current }: { sets: SetSummary[]; current?: string }) {
-  if (!sets.length) return <p className="muted">None yet.</p>
-  return (
-    <table className="tickets admin">
-      <thead>
-        <tr>
-          <th>Set</th>
-          <th>State</th>
-          <th>Changes</th>
-          <th>{current ? 'Made by' : 'From'}</th>
-          <th>Updated</th>
-        </tr>
-      </thead>
-      <tbody>
-        {sets.map((s) => (
-          <tr key={s.id}>
-            <td>
-              <Link to={`/config-sets/${s.id}`}>{s.name}</Link>
-              {s.id === current && <span className="muted"> (your current set)</span>}
-            </td>
-            <td>{STATE_LABEL[s.state]}</td>
-            <td>{s.entries}</td>
-            <td>{current ? (s.createdBy ?? '') : `${s.sourceName}${s.signed ? '' : ' (unsigned)'}`}</td>
-            <td>{formatDate(s.updatedAt)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
+  const columns: Column<SetSummary>[] = [
+    {
+      key: 'name',
+      label: 'Set',
+      render: (s) => (
+        <>
+          <Link to={`/config-sets/${s.id}`}>{s.name}</Link>
+          {s.id === current && <span className="muted"> (your current set)</span>}
+        </>
+      ),
+    },
+    { key: 'state', label: 'State', render: (s) => STATE_LABEL[s.state] },
+    { key: 'changes', label: 'Changes', className: 'qty', render: (s) => s.entries, sortValue: (s) => s.entries },
+    { key: 'from', label: current ? 'Made by' : 'From', render: (s) => (current ? (s.createdBy ?? '') : `${s.sourceName}${s.signed ? '' : ' (unsigned)'}`) },
+    { key: 'updated', label: 'Updated', className: 'when', render: (s) => formatDate(s.updatedAt), sortValue: (s) => s.updatedAt },
+  ]
+  return <ListTable list={current ? 'config-sets' : 'config-sets-retrieved'} columns={columns} rows={sets} rowKey={(s) => s.id} empty="No config sets yet" />
 }

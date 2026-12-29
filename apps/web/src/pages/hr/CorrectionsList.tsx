@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { api, formatDate } from '../../api'
 import type { Correction } from '../../hr'
 import { RecordHeader } from '../../Record'
-import { ErrorLine, useRun } from '../../RecordParts'
+import { ErrorLine, Loading, useRun } from '../../RecordParts'
 
 const VIEWS = [
   { state: 'open', label: 'To look at', empty: 'Nothing to correct.' },
@@ -34,8 +34,8 @@ export default function CorrectionsList() {
           ))}
         </div>
       </div>
-      {error && <p className="error">{error}</p>}
-      {!items && !error && <p className="muted">Loading…</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!items && !error && <Loading />}
       {items?.length === 0 && <p className="empty">{view.empty}</p>}
       {items && items.length > 0 && (
         <ul className="corrections">

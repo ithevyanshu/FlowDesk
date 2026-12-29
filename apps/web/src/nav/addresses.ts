@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { createContext, useCallback, useContext } from 'react'
 import { useLocation } from 'react-router'
 
 /** What's under the HR portal itself; everything else that was under /people is about employees. */
@@ -24,6 +24,26 @@ export const deskAddress = (address: string) => (CRM_PAGE.test(address) ? addres
 
 /** Where the desk's menu, favorites and history lead: today's address, in the desk. */
 export const menuAddress = (address: string) => deskAddress(currentAddress(address))
+
+export type Portal = 'portal' | 'crm' | 'hr' | 'customer'
+/** Which portal the page is open in; null at the service desk. The address alone can't say: /account pages open in all of them. */
+export const PortalContext = createContext<Portal | null>(null)
+
+const portalOf = (address: string) => (address.match(/^\/(portal|crm|hr|customer)(?=[/?#]|$)/)?.[1] ?? null) as Portal | null
+
+const NEW_TAB = { target: '_blank', rel: 'noopener', title: 'Opens in a new tab' } as const
+const SAME_TAB = {}
+/** What a link needs to open a portal in a new tab. Links within a portal, and back to the desk, stay in theirs. */
+export function useTab() {
+  const at = useContext(PortalContext)
+  return useCallback(
+    (address: string): Partial<typeof NEW_TAB> => {
+      const to = portalOf(address)
+      return to && to !== at ? NEW_TAB : SAME_TAB
+    },
+    [at],
+  )
+}
 
 /**
  * Keeps a link on the side it's on. Pages both have link to each other by their CRM address, which

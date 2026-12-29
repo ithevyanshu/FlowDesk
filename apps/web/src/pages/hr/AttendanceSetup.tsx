@@ -3,7 +3,7 @@ import { api } from '../../api'
 import { formatDay } from '../../hr'
 import { todayText, useLoad } from '../../leave'
 import { RecordHeader } from '../../Record'
-import { ErrorLine, useRun } from '../../RecordParts'
+import { ErrorLine, Loading, useRun } from '../../RecordParts'
 import { CsvImport } from './CsvImport'
 
 interface Settings {
@@ -20,7 +20,8 @@ export default function AttendanceSetup() {
   return (
     <section className="narrow-wide">
       <RecordHeader back={{ to: '/hr/attendance/team', label: 'Team attendance' }} title="Attendance setup" related={[{ to: '/hr/leave/setup', label: 'Working days and holidays' }]} />
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!data && !error && <Loading />}
       {data && (
         <section className="form hr-setup" aria-labelledby="attendance-rules">
           <h2 id="attendance-rules">{data.attendanceSince ? `Kept since ${formatDay(data.attendanceSince)}` : 'Not kept yet'}</h2>

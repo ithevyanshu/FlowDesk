@@ -82,7 +82,7 @@ const none = <span className="muted">Not set</span>
 export const companyColumns = (info?: TableInfo): Column<CompanyListItem>[] => [
   { key: 'number', label: 'Number', className: 'num', render: (c) => <Link to={`/crm/companies/${c.number}`}>{c.number}</Link> },
   { key: 'name', label: 'Name', render: (c) => c.name },
-  { key: 'status', label: 'Status', render: (c) => <CompanyState status={c.status} /> },
+  { key: 'status', label: 'Status', render: (c) => <CompanyState status={c.status} />, text: (c) => COMPANY_STATUS_LABEL[c.status] },
   { key: 'industry', label: 'Industry', render: (c) => c.industry || none },
   { key: 'owner', label: 'Owner', render: (c) => c.ownerName ?? <span className="muted">Nobody</span> },
   { key: 'contacts', label: 'Contacts', render: (c) => c.contactCount },

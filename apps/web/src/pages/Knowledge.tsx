@@ -5,6 +5,8 @@ import { CustomersTag } from '../CustomerVisibility'
 import { ExportButton } from '../ExportButton'
 import { useArticles } from '../useArticles'
 import { usePaths } from '../paths'
+import { Loading } from '../RecordParts'
+import { RecordHeader } from '../Record'
 
 /** Browse and search the knowledge base. */
 export default function Knowledge({ user }: { user: User }) {
@@ -32,15 +34,21 @@ export default function Knowledge({ user }: { user: User }) {
 
   return (
     <section className="kb">
-      <div className="toolbar">
-        <h1>Knowledge base</h1>
-        {!paths.portal && isStaff(user) && <ExportButton table="knowledge" />}
-        {!paths.portal && can(user, 'knowledge', 'create') && (
-          <Link to="/kb/new" className="button">
-            New article
-          </Link>
-        )}
-      </div>
+      <RecordHeader
+        title="Knowledge base"
+        actions={
+          !paths.portal && (
+            <>
+              {isStaff(user) && <ExportButton table="knowledge" />}
+              {can(user, 'knowledge', 'create') && (
+                <Link to="/kb/new" className="button">
+                  New article
+                </Link>
+              )}
+            </>
+          )
+        }
+      />
 
       <div className="filters">
         <input
@@ -74,9 +82,9 @@ export default function Knowledge({ user }: { user: User }) {
       </div>
 
       {articles === null ? (
-        <p className="muted">Loading…</p>
+        <Loading />
       ) : articles.length === 0 ? (
-        <p className="muted">
+        <p className="empty">
           {q.trim() ? `No articles match “${q.trim()}”.` : 'No articles here yet.'}{' '}
           <Link to={paths.report}>Report an incident</Link> and the service desk will help.
         </p>

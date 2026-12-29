@@ -10,8 +10,9 @@ import { useFields } from '../fields'
 import { AlsoAffects } from '../LinkedAssets'
 import { recordVisit } from '../nav/navStore'
 import { problemState } from '../problems'
-import { describeEdit, ErrorLine, History, LinkedRecords, useRun } from '../RecordParts'
+import { describeEdit, ErrorLine, History, LinkedRecords, Loading, useRun } from '../RecordParts'
 import { Fact } from './TicketDetail'
+import { RecordHeader } from '../Record'
 
 // The drawing brings its own library: load it only where there's something to draw.
 const AssetGraph = lazy(() => import('../AssetGraph'))
@@ -49,28 +50,28 @@ export default function AssetDetail({ me }: { me: User }) {
   if (error)
     return (
       <section>
-        <p className="error">{error}</p>
+        <ErrorLine>{error}</ErrorLine>
         <Link to="/assets">Back to assets</Link>
       </section>
     )
-  if (!asset || (ref.toLowerCase() !== asset.tag.toLowerCase() && ref !== asset.id)) return <p className="muted">Loading…</p>
+  if (!asset || (ref.toLowerCase() !== asset.tag.toLowerCase() && ref !== asset.id)) return <Loading />
   const path = `/assets/${encodeURIComponent(asset.tag)}`
   const link = (record: string) => api(`${path}/links`, { body: { record } }).then(reload)
   const unlink = (record: { number: string }) => api(`${path}/links/${record.number}`, { method: 'DELETE' }).then(reload)
 
   return (
     <section className="detail">
-      <Link className="back" to="/assets">
-        Back to assets
-      </Link>
-      <div className="detail-head">
-        <span className="number">{asset.tag}</span>
-        <h1>{asset.name}</h1>
-        <div className="badges">
-          <AssetState status={asset.status} />
-          <span className="muted">{asset.class.name}</span>
-        </div>
-      </div>
+      <RecordHeader
+        back={{ to: '/assets', label: 'Assets' }}
+        number={asset.tag}
+        title={asset.name}
+        badges={
+          <>
+            <AssetState status={asset.status} />
+            <span className="muted">{asset.class.name}</span>
+          </>
+        }
+      />
       <div className="detail-grid">
         <article>
           <dl className="facts plan-facts">

@@ -5,7 +5,22 @@ import { hoursText, MonthPicker, type Correction, type Summary } from '../../att
 import { formatDay, useHrMe } from '../../hr'
 import { todayText, useLoad } from '../../leave'
 import { RecordHeader } from '../../Record'
-import { ErrorLine, useRun } from '../../RecordParts'
+import { ErrorLine, Loading, useRun } from '../../RecordParts'
+import { ListTable, type Column } from '../../ListTable'
+
+type Row = Summary & { id: string; number: string; name: string }
+const days = (key: 'present' | 'late' | 'short' | 'missedOut' | 'leave' | 'absent', label: string): Column<Row> => ({ key, label, className: 'qty', render: (p) => p[key], sortValue: (p) => p[key] })
+const columns = (month: string): Column<Row>[] => [
+  { key: 'name', label: 'Person', render: (p) => <Link to={`/hr/people/${p.number}?month=${month}`}>{p.name}</Link> },
+  { key: 'number', label: 'Number', className: 'num', render: (p) => p.number, default: false },
+  days('present', 'Days worked'),
+  { key: 'minutes', label: 'Hours', className: 'qty', render: (p) => hoursText(p.minutes), sortValue: (p) => p.minutes },
+  days('late', 'Late'),
+  days('short', 'Short'),
+  days('missedOut', 'No check-out'),
+  days('leave', 'Leave'),
+  days('absent', 'Absent'),
+]
 
 /** Corrections waiting for an answer, and each person's month. For managers and HR. */
 export default function TeamAttendance() {
@@ -13,15 +28,16 @@ export default function TeamAttendance() {
   const thisMonth = todayText().slice(0, 7)
   const [month, setMonth] = useState(thisMonth)
   const asked = useLoad<Correction[]>('/hr/attendance/corrections')
-  const { data, error, reload } = useLoad<{ on: boolean; people: (Summary & { id: string; number: string; name: string })[] }>(`/hr/attendance/summary?month=${month}`)
+  const { data, error, reload } = useLoad<{ on: boolean; people: Row[] }>(`/hr/attendance/summary?month=${month}`)
   return (
-    <section className="narrow-wide">
+    <section>
       <RecordHeader
         back={{ to: '/hr', label: 'HR home' }}
         title="Team attendance"
         related={[{ to: '/hr/attendance', label: 'My attendance' }, ...(me?.hr ? [{ to: '/hr/attendance/setup', label: 'Attendance setup' }] : [])]}
       />
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!data && !error && <Loading />}
       {data && !data.on && <p className="empty">Attendance isn’t kept here{me?.hr ? ' yet. Switch it on under Attendance setup.' : '.'}</p>}
       {!!asked.data?.length && (
         <>
@@ -36,48 +52,13 @@ export default function TeamAttendance() {
       {data?.on && (
         <>
           <MonthPicker month={month} last={thisMonth} onChange={setMonth} />
-          {data.people.length ? (
-            <>
-              <div className="table-scroll">
-                <table className="tickets people-table">
-                  <thead>
-                    <tr>
-                      <th>Person</th>
-                      <th className="qty">Days worked</th>
-                      <th className="qty">Hours</th>
-                      <th className="qty">Late</th>
-                      <th className="qty">Short</th>
-                      <th className="qty">No check-out</th>
-                      <th className="qty">Leave</th>
-                      <th className="qty">Absent</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.people.map((p) => (
-                      <tr key={p.id}>
-                        <td>
-                          <Link to={`/hr/people/${p.number}?month=${month}`}>{p.name}</Link>
-                        </td>
-                        <td className="qty">{p.present}</td>
-                        <td className="qty">{hoursText(p.minutes)}</td>
-                        <td className="qty">{p.late}</td>
-                        <td className="qty">{p.short}</td>
-                        <td className="qty">{p.missedOut}</td>
-                        <td className="qty">{p.leave}</td>
-                        <td className="qty">{p.absent}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p>
-                <a className="button secondary" href={`/api/hr/attendance/summary?month=${month}&format=csv`} download>
-                  Download as CSV
-                </a>
-              </p>
-            </>
-          ) : (
-            <p className="empty">Nobody reports to you.</p>
+          <ListTable list="team-attendance" columns={columns(month)} rows={data.people} rowKey={(p) => p.id} empty="Nobody reports to you" />
+          {data.people.length > 0 && (
+            <p>
+              <a className="button secondary" href={`/api/hr/attendance/summary?month=${month}&format=csv`} download>
+                Download as CSV
+              </a>
+            </p>
           )}
         </>
       )}

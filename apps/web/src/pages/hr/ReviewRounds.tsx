@@ -4,7 +4,7 @@ import { api } from '../../api'
 import { formatDay } from '../../hr'
 import { useLoad } from '../../leave'
 import { RecordHeader } from '../../Record'
-import { ErrorLine, useRun } from '../../RecordParts'
+import { ErrorLine, Loading, useRun } from '../../RecordParts'
 import { reviewState, type ReviewRow } from './Reviews'
 
 interface Round {
@@ -33,7 +33,8 @@ export default function ReviewRounds() {
   return (
     <section className="narrow-wide">
       <RecordHeader back={{ to: '/hr/reviews', label: 'Reviews' }} title="Review rounds" />
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!data && !error && <Loading />}
       {data?.length === 0 && !adding && <p className="empty">No rounds yet. Check each person’s manager first: that’s who writes their review.</p>}
       <ul className="link-list">
         {data?.map((r) => (
@@ -127,7 +128,7 @@ export function ReviewRound() {
   const { data, error, reload } = useLoad<Omit<Round, 'people'> & { reviews: ReviewRow[] }>(path)
   const { busy, error: failed, run } = useRun(reload)
   if (error) return <p className="empty">{error}</p>
-  if (!data) return null
+  if (!data) return <Loading />
   return (
     <section className="narrow-wide">
       <RecordHeader

@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { api, type Page, type User } from './api'
+import { api, type Page } from './api'
 import type { FilterField } from './conditions'
 import { ExportButton } from './ExportButton'
 import { ListTable, type Column } from './ListTable'
 import { RecordHeader, type RelatedLink } from './Record'
 import { useOpenSysId } from './search'
+import { ErrorLine, Loading } from './RecordParts'
 
 /** One set of query values a tab or a queue stands for. An empty value means "don't filter". */
 export interface ListView {
@@ -19,7 +20,6 @@ export interface ListView {
  * all, so a list can be shared and gone back to.
  */
 export function PagedList<T extends { id: string }>({
-  me,
   path,
   list,
   exportTable,
@@ -33,9 +33,9 @@ export function PagedList<T extends { id: string }>({
   filterFields,
   actions,
   related,
+  choices,
   empty,
 }: {
-  me: User
   /** The API's list, e.g. /problems. */
   path: string
   /** The name its column layout is saved under. */
@@ -53,6 +53,8 @@ export function PagedList<T extends { id: string }>({
   filterFields: FilterField[]
   actions?: ReactNode
   related?: RelatedLink[]
+  /** More ways to narrow the list, before the search box. `update` puts a choice in the address. */
+  choices?: (params: URLSearchParams, update: (changes: Record<string, string>) => void) => ReactNode
   empty: string
 }) {
   const [params, setParams] = useSearchParams()
@@ -133,6 +135,7 @@ export function PagedList<T extends { id: string }>({
             ))}
           </select>
         )}
+        {choices?.(params, update)}
         <input
           type="search"
           aria-label="Search"
@@ -145,15 +148,15 @@ export function PagedList<T extends { id: string }>({
           }}
         />
       </div>
-      {error && <p className="error">{error}</p>}
-      {!data && !error && <p className="muted">Loading…</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!data && !error && <Loading />}
       {data && (
         <ListTable
+          key={list}
           list={list}
           columns={columns}
           rows={data.items}
           rowKey={(r) => r.id}
-          me={me}
           sort={sort}
           onSortChange={(next) => update({ sort: next.key, dir: next.dir })}
           filter={params.get('filter')}

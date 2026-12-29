@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link } from './nav/Link'
 import { Send } from 'lucide-react'
 import { api, ApiError } from './api'
 import { Markdown } from './Markdown'

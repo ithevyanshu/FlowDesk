@@ -3,8 +3,9 @@ import { api } from '../../api'
 import { EmployeePicker, formatDay, readEmployee, useHrMe } from '../../hr'
 import { daysText, LeaveState, spanText, todayText, useLoad, type LeaveBalance, type LeaveRequest, type MyLeave as Mine } from '../../leave'
 import { RecordHeader } from '../../Record'
-import { ErrorLine, useRun } from '../../RecordParts'
+import { ErrorLine, Loading, useRun } from '../../RecordParts'
 import { LeaveForm } from './LeaveForm'
+import { ListTable, type Column } from '../../ListTable'
 
 /** What's left of each type, what's been asked for, and asking for more. */
 export default function MyLeave() {
@@ -22,7 +23,7 @@ export default function MyLeave() {
         ]}
       />
       {error && <p className="empty">{error}</p>}
-      {!data && !error && <p className="muted">Loading…</p>}
+      {!data && !error && <Loading />}
       {data && (
         <>
           <Balances balances={data.balances} />
@@ -45,34 +46,26 @@ export default function MyLeave() {
   )
 }
 
+const noLimit = <span className="muted">No limit</span>
+const BALANCES: Column<LeaveBalance>[] = [
+  {
+    key: 'type',
+    label: 'Type',
+    render: (b) => (
+      <>
+        {b.name}
+        {!b.paid && <span className="meta">Unpaid</span>}
+      </>
+    ),
+  },
+  { key: 'left', label: 'Left', className: 'qty', render: (b) => (b.balance === null ? noLimit : <strong>{b.balance}</strong>), sortValue: (b) => b.balance },
+  { key: 'pending', label: 'Waiting for an answer', className: 'qty', render: (b) => b.pending || <span className="muted">0</span>, sortValue: (b) => b.pending },
+  { key: 'yearly', label: 'A year', className: 'qty', render: (b) => b.yearlyDays ?? noLimit, sortValue: (b) => b.yearlyDays },
+]
+
 export function Balances({ balances }: { balances: LeaveBalance[] }) {
-  if (!balances.length) return <p className="empty">HR hasn’t set up any leave types yet.</p>
   return (
-    <div className="table-scroll">
-      <table className="tickets leave-balances">
-        <thead>
-          <tr>
-            <th>Type</th>
-            <th className="qty">Left</th>
-            <th className="qty">Waiting for an answer</th>
-            <th className="qty">A year</th>
-          </tr>
-        </thead>
-        <tbody>
-          {balances.map((b) => (
-            <tr key={b.typeId}>
-              <td>
-                {b.name}
-                {!b.paid && <span className="meta">Unpaid</span>}
-              </td>
-              <td className="qty">{b.balance === null ? <span className="muted">No limit</span> : <strong>{b.balance}</strong>}</td>
-              <td className="qty">{b.pending || <span className="muted">0</span>}</td>
-              <td className="qty">{b.yearlyDays ?? <span className="muted">No limit</span>}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <ListTable list="leave-balances" columns={BALANCES} rows={balances} rowKey={(b) => b.typeId} empty="HR hasn’t set up any leave types yet" />
   )
 }
 

@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { api, ApiError } from '../api'
 import { Notice, RecordHeader } from '../Record'
 import { FIELD_TYPE_LABEL, STATE_LABEL, stateName, useTables, type CustomFieldType, type CustomTable, type FieldStateRule, type TableField } from '../fields'
+import { Loading } from '../RecordParts'
 
 type Choice = '' | 'yes' | 'no'
 const toChoice = (v: boolean | undefined): Choice => (v === undefined ? '' : v ? 'yes' : 'no')
@@ -19,7 +20,7 @@ export default function FieldForm() {
   const { tables, reload } = useTables()
   const info = tables[table as CustomTable]
   const field = info?.fields.find((f) => f.key === key)
-  if (!Object.keys(tables).length) return <p className="muted">Loading…</p>
+  if (!Object.keys(tables).length) return <Loading />
   if (!info || (!isNew && !field)) return <Navigate to={info ? `/tables/${table}` : '/tables'} replace />
   return (
     <Editor

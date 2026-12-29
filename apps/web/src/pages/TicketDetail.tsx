@@ -14,7 +14,7 @@ import { LinkedAssets } from '../LinkedAssets'
 import { LinkedChanges } from '../LinkedChanges'
 import { TimeLog } from '../TimeLog'
 import { AffectedPeople, MergeTicket } from '../MergeTicket'
-import { LinkedRecords } from '../RecordParts'
+import { ErrorLine, LinkedRecords, Loading } from '../RecordParts'
 import {
   api,
   can,
@@ -43,6 +43,7 @@ import {
   type TicketStatus,
   type User,
 } from '../api'
+import { RecordHeader } from '../Record'
 
 export default function TicketDetail({ user }: { user: User }) {
   const { ref = '' } = useParams()
@@ -96,28 +97,28 @@ export default function TicketDetail({ user }: { user: User }) {
   if (error)
     return (
       <section>
-        <p className="error">{error}</p>
+        <ErrorLine>{error}</ErrorLine>
         <Link to="/tickets">Back to tickets</Link>
       </section>
     )
-  if (!ticket || (ref.toUpperCase() !== ticket.number && ref !== ticket.id)) return <p>Loading…</p>
+  if (!ticket || (ref.toUpperCase() !== ticket.number && ref !== ticket.id)) return <Loading />
 
   const labels = new Map(ticket.catalogItem?.formFields.map((f) => [f.key, f.label]))
   const formEntries = Object.entries(ticket.formData ?? {}).filter(([, v]) => v !== undefined && v !== '')
 
   return (
     <section className="detail">
-      <Link className="back" to={!isStaff(user) ? '/tickets?requester=me' : ticket.type === 'incident' ? '/incidents' : '/requests'}>
-        {!isStaff(user) ? 'Back to my tickets' : ticket.type === 'incident' ? 'Back to incidents' : 'Back to service requests'}
-      </Link>
-      <div className="detail-head">
-        <span className="number">{ticket.number}</span>
-        <h1>{ticket.title}</h1>
-        <div className="badges">
-          <span className={`prio ${ticket.priority}`}>{ticket.priority}</span>
-          <span className="muted">{TYPE_LABEL[ticket.type]}</span>
-        </div>
-      </div>
+      <RecordHeader
+        back={{ to: !isStaff(user) ? '/tickets?requester=me' : ticket.type === 'incident' ? '/incidents' : '/requests', label: !isStaff(user) ? 'My tickets' : ticket.type === 'incident' ? 'Incidents' : 'Service requests' }}
+        number={ticket.number}
+        title={ticket.title}
+        badges={
+          <>
+            <span className={`prio ${ticket.priority}`}>{ticket.priority}</span>
+            <span className="muted">{TYPE_LABEL[ticket.type]}</span>
+          </>
+        }
+      />
 
       <Journey status={ticket.status} />
 
@@ -238,7 +239,7 @@ export default function TicketDetail({ user }: { user: User }) {
             </span>
           </div>
           {subtasks.length ? (
-            <ListTable list="subtasks-related" columns={subtaskColumns(subtaskFields.info, false)} rows={subtasks} rowKey={(s) => s.id} me={user} />
+            <ListTable list="subtasks-related" columns={subtaskColumns(subtaskFields.info, false)} rows={subtasks} rowKey={(s) => s.id} />
           ) : (
             <p className="muted small">None yet. Hand part of the work to another group with a subtask: this ticket can’t be resolved until it’s done.</p>
           )}
@@ -259,7 +260,7 @@ export default function TicketDetail({ user }: { user: User }) {
             <h2 id="ticket-slas-title">SLAs</h2>
             {can(user, 'slas', 'read') && <Link to="/ticket-slas">All ticket SLAs</Link>}
           </div>
-          <ListTable list="ticket-slas-related" columns={ticketSlaColumns(false)} rows={ticket.slas} rowKey={(s) => s.id} me={user} />
+          <ListTable list="ticket-slas-related" columns={ticketSlaColumns(false)} rows={ticket.slas} rowKey={(s) => s.id} />
           {ticket.slas.some((s) => s.businessHours) && <p className="muted small">Working hours: Monday to Friday, 9:00 to 18:00 IST.</p>}
         </section>
       )}
@@ -368,7 +369,7 @@ function TicketLinks({ ticket, onChanged }: { ticket: Ticket; onChanged: () => v
           </button>
         </form>
       )}
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
       <h3 className="link-heading">Parent</h3>
       {ticket.parent ? (
         <ul className="link-list">{row(ticket.parent, () => void run(() => api(`${path}/parent`, { method: 'DELETE' })))}</ul>
@@ -468,11 +469,7 @@ export function Actions({ ticket, onChanged, children }: { ticket: Ticket; onCha
           </div>
         </form>
       )}
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
     </div>
   )
 }
@@ -586,11 +583,7 @@ function EditPanel({ me, ticket, rules, onChanged }: { me: User; ticket: Ticket;
       </label>
       {ticket.editable.company && <CustomerFields me={me} company={ticket.company} contact={ticket.contact} contactOff={!ticket.editable.contact} />}
       <CustomInputs fields={rules.custom} values={ticket.custom} required={rules.required} disabled={!ticket.editable.custom} />
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy || !categories.length}>
         {busy ? 'Saving…' : 'Save'}
       </button>
@@ -838,11 +831,7 @@ export function Composer({ ticket, staff, onSent }: { ticket: Ticket; staff: boo
           ))}
         </ul>
       )}
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
       <div className="composer-actions">
         <input ref={picker} id="composer-files" type="file" multiple accept={ATTACHMENT_ACCEPT} hidden onChange={(e) => pick(e.target.files)} />
         <button type="button" className="secondary" disabled={files.length >= MAX_ATTACHMENTS} onClick={() => picker.current?.click()}>
@@ -916,11 +905,7 @@ export function Approval({ path, active, chain, onDecided }: { path: string; act
         <div className="decide">
           <label htmlFor="approval-comment">Comment (required to reject)</label>
           <textarea id="approval-comment" rows={2} maxLength={2000} value={comment} onChange={(e) => setComment(e.target.value)} />
-          {error && (
-            <p role="alert" className="error">
-              {error}
-            </p>
-          )}
+          <ErrorLine>{error}</ErrorLine>
           <div className="composer-actions">
             <button type="button" className="secondary danger" disabled={busy} onClick={() => decide('reject')}>
               Reject

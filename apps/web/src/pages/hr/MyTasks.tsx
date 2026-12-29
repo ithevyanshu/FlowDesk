@@ -2,6 +2,7 @@ import { useHrMe } from '../../hr'
 import { useLoad } from '../../leave'
 import { TaskList, type ChecklistTask } from '../../moves'
 import { RecordHeader } from '../../Record'
+import { ErrorLine, Loading } from '../../RecordParts'
 
 /** What's waiting for the person signed in because someone joins or leaves. */
 export default function MyTasks() {
@@ -10,7 +11,8 @@ export default function MyTasks() {
   return (
     <section className="narrow-wide">
       <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Joining and leaving tasks" related={me?.hr ? [{ to: '/hr/checklists', label: 'Checklists' }] : []} />
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!data && !error && <Loading />}
       {data &&
         (data.length ? (
           <TaskList tasks={data} canFinish={!!me?.hr} about onChange={reload} />

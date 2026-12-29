@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { api, formatDate, type User } from '../api'
+import { api, formatDate } from '../api'
 import { ListTable, type Column } from '../ListTable'
 import { RecordHeader } from '../Record'
 import { SURFACE_LABEL, type AgentSessionSummary } from './agentSessionTypes'
+import { ErrorLine, Loading } from '../RecordParts'
 
 const COLUMNS: Column<AgentSessionSummary>[] = [
   { key: 'started', label: 'Started', className: 'when', render: (s) => <Link to={`/agent-sessions/${s.id}`}>{formatDate(s.startedAt)}</Link>, sortValue: (s) => s.startedAt },
@@ -30,7 +31,7 @@ const COLUMNS: Column<AgentSessionSummary>[] = [
 ]
 
 /** Every conversation with an AI agent, from the Agent Panel and AgentDesk. Admins only. */
-export default function AgentSessions({ me }: { me: User }) {
+export default function AgentSessions() {
   const [sessions, setSessions] = useState<AgentSessionSummary[] | null>(null)
   const [error, setError] = useState('')
 
@@ -50,10 +51,10 @@ export default function AgentSessions({ me }: { me: User }) {
           { to: '/agentdesk', label: 'AgentDesk' },
         ]}
       />
-      {error && <p className="error">{error}</p>}
-      {!sessions && !error && <p className="muted">Loading…</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!sessions && !error && <Loading />}
       {sessions?.length === 0 && <p className="empty">No agent sessions in the last 90 days.</p>}
-      {sessions && sessions.length > 0 && <ListTable list="agent-sessions" columns={COLUMNS} rows={sessions} rowKey={(s) => s.id} me={me} />}
+      {sessions && sessions.length > 0 && <ListTable list="agent-sessions" columns={COLUMNS} rows={sessions} rowKey={(s) => s.id} />}
     </section>
   )
 }

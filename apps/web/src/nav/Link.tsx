@@ -1,8 +1,11 @@
 import { Link as RouterLink, type LinkProps } from 'react-router'
-import { useHere } from './addresses'
+import { useHere, useTab } from './addresses'
 
-/** A link that stays in the desk or in the CRM workspace, whichever the page is open in. */
+/** A link that stays in the desk or in the CRM workspace, whichever the page is open in, and opens another portal in a new tab. */
 export function Link({ to, ...rest }: LinkProps) {
   const here = useHere()
-  return <RouterLink to={typeof to === 'string' ? here(to) : to} {...rest} />
+  const tab = useTab()
+  if (typeof to !== 'string') return <RouterLink to={to} {...rest} />
+  const address = here(to)
+  return <RouterLink to={address} {...tab(address)} {...rest} />
 }

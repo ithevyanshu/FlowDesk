@@ -3,7 +3,7 @@ import { Link, useLocation, useParams } from 'react-router'
 import { api, ApiError, formatDate } from '../../api'
 import { describeHr, EmployeeState, formatDay, PRIVATE_FIELDS, TYPE_LABEL, useHrMe, type Correction, type Employee, type HrLogEntry, type PrivateDetails } from '../../hr'
 import { RecordHeader } from '../../Record'
-import { ErrorLine, useRun } from '../../RecordParts'
+import { ErrorLine, Loading, useRun } from '../../RecordParts'
 import { Fact } from '../TicketDetail'
 import { EmployeeFields, readEmployeeForm } from './EmployeeFields'
 import { AttendancePanel } from './AttendancePanel'
@@ -17,7 +17,7 @@ import { ChecklistPanel, DeleteRecord, HandoverPanel } from './MovesPanel'
 export function MyDetails() {
   const me = useHrMe()
   const inPortal = useLocation().pathname.startsWith('/hr')
-  if (!me) return <p className="muted">Loading…</p>
+  if (!me) return <Loading />
   if (!me.number)
     return (
       <section className="narrow">
@@ -61,28 +61,26 @@ function Record({ number, mine, inPortal = true }: { number: string; mine?: bool
   if (error)
     return (
       <section>
-        <p className="error">{error}</p>
+        <ErrorLine>{error}</ErrorLine>
         <Link to="/hr/people">Back to people</Link>
       </section>
     )
-  if (!employee) return <p className="muted">Loading…</p>
+  if (!employee) return <Loading />
   const known = employee.status !== undefined
 
   return (
     <section className="detail">
-      {inPortal && (
-        <Link className="back" to="/hr/people">
-          Back to people
-        </Link>
-      )}
-      <div className="detail-head">
-        <span className="number">{employee.number}</span>
-        <h1>{mine ? 'My details' : employee.name}</h1>
-        <div className="badges">
-          {employee.status && <EmployeeState status={employee.status} joinedOn={employee.joinedOn} />}
-          {(mine || employee.jobTitle) && <span className="muted">{[mine && employee.name, employee.jobTitle].filter(Boolean).join(', ')}</span>}
-        </div>
-      </div>
+      <RecordHeader
+        back={inPortal ? { to: '/hr/people', label: 'People' } : undefined}
+        number={employee.number}
+        title={mine ? 'My details' : employee.name}
+        badges={
+          <>
+            {employee.status && <EmployeeState status={employee.status} joinedOn={employee.joinedOn} />}
+            {(mine || employee.jobTitle) && <span className="muted">{[mine && employee.name, employee.jobTitle].filter(Boolean).join(', ')}</span>}
+          </>
+        }
+      />
       <div className={employee.canEdit ? 'detail-grid' : 'detail-grid solo'}>
         <article>
           <dl className="facts plan-facts">

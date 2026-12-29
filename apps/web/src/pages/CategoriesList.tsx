@@ -5,6 +5,7 @@ import { ListTable, type Column } from '../ListTable'
 import { RecordHeader } from '../Record'
 import { ExportButton } from '../ExportButton'
 import { customColumns, useFields } from '../fields'
+import { ErrorLine, Loading } from '../RecordParts'
 
 /** Categories and where each sends new tickets: a list only; each row opens its form. */
 export default function CategoriesList({ me }: { me: User }) {
@@ -64,11 +65,11 @@ export default function CategoriesList({ me }: { me: User }) {
           ...(can(me, 'catalog', 'write') ? [{ to: '/catalog', label: 'Service catalog' }] : []),
         ]}
       />
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
       {categories === null && !error ? (
-        <p className="muted">Loading…</p>
+        <Loading />
       ) : (
-        <ListTable list="categories" columns={columns} rows={categories ?? []} rowKey={(c) => c.id} me={me} rowClassName={(c) => (c.active ? undefined : 'inactive')} />
+        <ListTable list="categories" columns={columns} rows={categories ?? []} rowKey={(c) => c.id} rowClassName={(c) => (c.active ? undefined : 'inactive')} />
       )}
     </section>
   )

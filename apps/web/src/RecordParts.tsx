@@ -32,6 +32,13 @@ export function ErrorLine({ children }: { children?: string }) {
   ) : null
 }
 
+/** Shown until a page or a part of it has its records. */
+export const Loading = () => (
+  <p className="muted" role="status">
+    Loading…
+  </p>
+)
+
 export interface Move<S extends string> {
   to: S
   requires?: string

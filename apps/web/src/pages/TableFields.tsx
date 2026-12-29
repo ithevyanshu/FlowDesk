@@ -1,15 +1,15 @@
 import { Link, Navigate, useParams } from 'react-router'
-import type { User } from '../api'
 import { ListTable, type Column } from '../ListTable'
 import { RecordHeader } from '../Record'
 import { FIELD_TYPE_LABEL, stateSummary, TABLE_LIST, useTables, type CustomTable, type TableField } from '../fields'
+import { Loading } from '../RecordParts'
 
 /** One table's fields: built in and added, with what each is set to. */
-export default function TableFields({ me }: { me: User }) {
+export default function TableFields() {
   const { table = '' } = useParams()
   const { tables } = useTables()
   const info = tables[table as CustomTable]
-  if (!Object.keys(tables).length) return <p className="muted">Loading…</p>
+  if (!Object.keys(tables).length) return <Loading />
   if (!info) return <Navigate to="/tables" replace />
 
   const yes = (on: boolean) => (on ? 'Yes' : <span className="muted">No</span>)
@@ -46,7 +46,6 @@ export default function TableFields({ me }: { me: User }) {
         columns={columns}
         rows={info.fields}
         rowKey={(f) => f.key}
-        me={me}
         rowClassName={(f) => (f.active ? undefined : 'inactive')}
       />
     </section>

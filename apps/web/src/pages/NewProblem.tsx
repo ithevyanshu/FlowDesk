@@ -5,7 +5,7 @@ import { CustomInputs } from '../FieldInputs'
 import { readCustom, useFields } from '../fields'
 import type { Problem } from '../problems'
 import { Notice, RecordHeader } from '../Record'
-import { AssignmentInputs, PrioritySelect, readAssignment, useRun } from '../RecordParts'
+import { AssignmentInputs, ErrorLine, Loading, PrioritySelect, readAssignment, useRun } from '../RecordParts'
 
 /** Raises a problem, on its own or from an incident (/problems/new?incident=INC0001001). */
 export default function NewProblem() {
@@ -43,7 +43,7 @@ export default function NewProblem() {
     })
   }
 
-  if (from && !incident) return missing ? <p className="error">No incident {from} you can open.</p> : <p className="muted">Loading…</p>
+  if (from && !incident) return missing ? <ErrorLine>{`No incident ${from} you can open.`}</ErrorLine> : <Loading />
   return (
     <section className="narrow">
       <RecordHeader

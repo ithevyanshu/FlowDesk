@@ -28,7 +28,7 @@ export function DocumentsPanel({ employee }: { employee: Employee }) {
   const add = useRun(() => (setAdding(false), reload()))
   const change = useRun(reload)
   const today = todayText()
-  if (error) return <p className="error">{error}</p>
+  if (error) return <ErrorLine>{error}</ErrorLine>
   if (!data) return null
   return (
     <section aria-labelledby="documents-title">

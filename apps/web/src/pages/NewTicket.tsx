@@ -21,6 +21,7 @@ import { RecordHeader } from '../Record'
 import { readCustom, useFields } from '../fields'
 import { CustomInputs } from '../FieldInputs'
 import { CustomerFields, readCustomer } from '../CustomerInputs'
+import { ErrorLine } from '../RecordParts'
 
 type Kind = 'incident' | 'request'
 
@@ -216,11 +217,7 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
               </select>
             </label>}
 
-            {error && (
-              <p role="alert" className="error">
-                {error}
-              </p>
-            )}
+            <ErrorLine>{error}</ErrorLine>
             <div className="actions">
               <button type="submit" disabled={busy}>
                 {busy ? 'Sending…' : kind === 'incident' ? 'Raise ticket' : 'Send request'}

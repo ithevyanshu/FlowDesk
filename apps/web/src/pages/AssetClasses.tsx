@@ -3,7 +3,7 @@ import { api } from '../api'
 import type { AssetClass } from '../assets'
 import { fromDraftFields, QuestionsEditor, toDraftFields, type DraftField } from '../QuestionsEditor'
 import { Notice, RecordHeader } from '../Record'
-import { useRun } from '../RecordParts'
+import { ErrorLine, Loading, useRun } from '../RecordParts'
 
 /** Admin: the kinds of asset, and what each records besides the usual fields. */
 export default function AssetClasses() {
@@ -19,7 +19,7 @@ export default function AssetClasses() {
   )
   useEffect(() => void load(), [load])
   return (
-    <section className="change-setup">
+    <section className="narrow-wide">
       <RecordHeader
         title="Asset classes"
         meta="Kinds of asset, and the details each one records."
@@ -35,7 +35,8 @@ export default function AssetClasses() {
           )
         }
       />
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!classes && !error && <Loading />}
       {editing ? (
         <ClassForm key={editing === 'new' ? 'new' : editing.id} value={editing === 'new' ? null : editing} onDone={() => (setEditing(null), void load())} onCancel={() => setEditing(null)} />
       ) : (

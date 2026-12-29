@@ -5,7 +5,8 @@ import { MonthPicker, monthText, moveMonth } from '../../attendance'
 import { formatDay } from '../../hr'
 import { todayText, useLoad } from '../../leave'
 import { RecordHeader } from '../../Record'
-import { ErrorLine, useRun } from '../../RecordParts'
+import { ErrorLine, Loading, useRun } from '../../RecordParts'
+import { ListTable, type Column } from '../../ListTable'
 
 interface Inputs {
   month: string
@@ -13,6 +14,25 @@ interface Inputs {
   absencesUnpaid: boolean
   people: { number: string; name: string; joinedOn: string | null; lastWorkingDay: string | null; joiner: boolean; leaver: boolean; daysEmployed: number; unpaidLeave: number; absent: number; daysToPay: number; changes: string[] }[]
 }
+
+const COLUMNS: Column<Inputs['people'][number]>[] = [
+  {
+    key: 'name',
+    label: 'Person',
+    sortValue: (p) => p.name,
+    render: (p) => (
+      <>
+        <Link to={`/hr/people/${p.number}`}>{p.name}</Link>
+        <span className="meta">{[p.number, p.joiner && `joined ${formatDay(p.joinedOn)}`, p.leaver && `last day ${formatDay(p.lastWorkingDay)}`].filter(Boolean).join(', ')}</span>
+      </>
+    ),
+  },
+  { key: 'employed', label: 'Days employed', className: 'qty', render: (p) => p.daysEmployed, sortValue: (p) => p.daysEmployed },
+  { key: 'unpaid', label: 'Unpaid leave', className: 'qty', render: (p) => p.unpaidLeave || '', sortValue: (p) => p.unpaidLeave },
+  { key: 'absent', label: 'Absent', className: 'qty', render: (p) => p.absent || '', sortValue: (p) => p.absent },
+  { key: 'pay', label: 'Days to pay', className: 'qty', render: (p) => p.daysToPay, sortValue: (p) => p.daysToPay },
+  { key: 'changes', label: 'Changed this month', render: (p) => p.changes.join(', ') },
+]
 
 /** What payroll needs to know about a month, and the payslips that come back. HR only. */
 export default function PayrollInputs() {
@@ -22,45 +42,14 @@ export default function PayrollInputs() {
   const absences = useRun(reload)
   const [details, setDetails] = useState(false)
   return (
-    <section className="narrow-wide">
+    <section>
       <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Payroll file" related={[{ to: '/hr/attendance/team', label: 'Team attendance' }, { to: '/hr/leave/report', label: 'Leave report' }]} />
       <MonthPicker month={month} last={thisMonth} onChange={setMonth} />
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!data && !error && <Loading />}
       {data && (
         <>
-          {data.people.length ? (
-            <div className="table-scroll">
-              <table className="tickets people-table">
-                <thead>
-                  <tr>
-                    <th>Person</th>
-                    <th className="qty">Days employed</th>
-                    <th className="qty">Unpaid leave</th>
-                    <th className="qty">Absent</th>
-                    <th className="qty">Days to pay</th>
-                    <th>Changed this month</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.people.map((p) => (
-                    <tr key={p.number}>
-                      <td>
-                        <Link to={`/hr/people/${p.number}`}>{p.name}</Link>
-                        <span className="meta">{[p.number, p.joiner && `joined ${formatDay(p.joinedOn)}`, p.leaver && `last day ${formatDay(p.lastWorkingDay)}`].filter(Boolean).join(', ')}</span>
-                      </td>
-                      <td className="qty">{p.daysEmployed}</td>
-                      <td className="qty">{p.unpaidLeave || ''}</td>
-                      <td className="qty">{p.absent || ''}</td>
-                      <td className="qty">{p.daysToPay}</td>
-                      <td>{p.changes.join(', ')}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="empty">Nobody worked here in this month.</p>
-          )}
+          <ListTable list="payroll-inputs" columns={COLUMNS} rows={data.people} rowKey={(p) => p.number} empty="Nobody worked here in this month" />
           <p className="muted small">Days to pay are all the days of the month they were employed, weekends too, less unpaid leave{data.absencesUnpaid ? ' and absences' : ''}.</p>
           <label className="check">
             <input type="checkbox" checked={data.absencesUnpaid} disabled={absences.busy} onChange={(e) => void absences.run(() => api('/hr/settings', { method: 'PATCH', body: { absencesUnpaid: e.target.checked } }))} /> Don’t pay for days absent without leave

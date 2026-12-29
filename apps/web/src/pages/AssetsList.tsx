@@ -14,7 +14,6 @@ export default function AssetsList({ me }: { me: User }) {
   }, [])
   return (
     <PagedList<AssetListItem>
-      me={me}
       path="/assets"
       list="assets"
       exportTable="assets"

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ComponentType } from 'react'
 import { Link, useLocation } from 'react-router'
-import { ChevronDown, Clock, ExternalLink, LayoutGrid, Link2, Pin, PinOff, Star, type LucideProps } from 'lucide-react'
+import { ChevronDown, Clock, ExternalLink, LayoutGrid, Pin, PinOff, Star, type LucideProps } from 'lucide-react'
 import { type User } from '../api'
-import { useMenuSections } from './menuSections'
-import { modulesFor } from './modules'
+import { useTab } from './addresses'
+import { useModuleGroups } from './moduleGroups'
 import { ResizeHandle } from '../ResizeHandle'
 import { clearHistory, isFavorite, setPinned, setTab, toggleFavorite, useNav, type Entry, type NavTab } from './navStore'
 
@@ -54,6 +54,8 @@ export function NavMenus({ user }: { user: User }) {
             aria-expanded={nav.pinned ? undefined : isOpen && nav.tab === tab}
             aria-pressed={nav.pinned ? nav.tab === tab : undefined}
             aria-haspopup={nav.pinned ? undefined : 'dialog'}
+            aria-keyshortcuts={tab === 'modules' ? 'Control+/' : undefined}
+            title={tab === 'modules' ? 'Search modules with Ctrl + /' : undefined}
             onClick={() => choose(tab)}
           >
             <Icon {...ICON} />
@@ -89,7 +91,7 @@ export function PinnedNav({ user }: { user: User }) {
  */
 export function NavPanel({ user, mode, onNavigate }: { user: User; mode: 'dropdown' | 'pinned' | 'drawer'; onNavigate?: () => void }) {
   const nav = useNav()
-  const custom = useMenuSections(user.id)
+  const newTab = useTab()
   const location = useLocation()
   const [filter, setFilter] = useState('')
   // Which menu groups are folded away, remembered on this browser.
@@ -117,6 +119,7 @@ export function NavPanel({ user, mode, onNavigate }: { user: User; mode: 'dropdo
       <>
         {Icon ? <Icon {...ICON} /> : site ? <ExternalLink {...ICON} /> : <span className="nav-dot" aria-hidden="true" />}
         <span className="nav-label">{e.label}</span>
+        {!site && newTab(e.path).target && <ExternalLink size={14} strokeWidth={1.5} role="img" aria-label="opens in a new tab" className="new-tab" />}
         {(extra ?? e.meta) && <span className="nav-meta">{extra ?? e.meta}</span>}
       </>
     )
@@ -127,7 +130,7 @@ export function NavPanel({ user, mode, onNavigate }: { user: User; mode: 'dropdo
           {inside}
         </a>
       ) : (
-        <Link to={e.path} className={`nav-item${e.path === here ? ' current' : ''}`} aria-current={e.path === here ? 'page' : undefined} onClick={onNavigate}>
+        <Link to={e.path} className={`nav-item${e.path === here ? ' current' : ''}`} aria-current={e.path === here ? 'page' : undefined} onClick={onNavigate} {...newTab(e.path)}>
           {inside}
         </Link>
       )}
@@ -143,15 +146,9 @@ export function NavPanel({ user, mode, onNavigate }: { user: User; mode: 'dropdo
     )
   }
 
-  const builtIn = modulesFor(user)
-  const icons = new Map(builtIn.flatMap((g) => g.items.map((m) => [m.path, m.icon] as const)))
-  const modules = [
-    ...builtIn.map((g) => ({ ...g, id: g.name })),
-    // The workspace's own, after FlowDesk's. Known by id: one can have the name of a built-in section.
-    ...custom.map((s) => ({ id: s.id, name: s.name, items: s.topics.map((t) => ({ path: t.address, label: t.label, icon: icons.get(t.address) ?? (t.address.startsWith('/') ? Link2 : ExternalLink) })) })),
-  ]
-    .map((g) => ({ ...g, items: g.items.filter(match) }))
-    .filter((g) => g.items.length)
+  const groups = useModuleGroups(user)
+  const icons = new Map(groups.flatMap((g) => g.items.map((m) => [m.path, m.icon] as const)))
+  const modules = groups.map((g) => ({ ...g, items: g.items.filter(match) })).filter((g) => g.items.length)
 
   return (
     <div className={`nav-panel ${mode}`}>

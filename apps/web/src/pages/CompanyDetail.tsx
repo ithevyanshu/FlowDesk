@@ -9,8 +9,9 @@ import { CustomFacts } from '../FieldInputs'
 import { useFields } from '../fields'
 import { CompanyWork } from '../CustomerWork'
 import { recordVisit } from '../nav/navStore'
-import { describeEdit, ErrorLine, History, useRun } from '../RecordParts'
+import { describeEdit, ErrorLine, History, Loading, useRun } from '../RecordParts'
 import { Fact } from './TicketDetail'
+import { RecordHeader } from '../Record'
 
 /** How many contacts the page shows before sending the reader to the list. */
 const SHOWN = 25
@@ -54,29 +55,29 @@ export default function CompanyDetail({ me }: { me: User }) {
   if (error)
     return (
       <section>
-        <p className="error">{error}</p>
+        <ErrorLine>{error}</ErrorLine>
         <Link to="/crm/companies">Back to companies</Link>
       </section>
     )
-  if (!company || (ref.toUpperCase() !== company.number && ref !== company.id)) return <p className="muted">Loading…</p>
+  if (!company || (ref.toUpperCase() !== company.number && ref !== company.id)) return <Loading />
 
   return (
     <section className="detail">
-      <Link className="back" to="/crm/companies">
-        Back to companies
-      </Link>
-      <div className="detail-head">
-        <span className="number">{company.number}</span>
-        <h1>{company.name}</h1>
-        <div className="badges">
-          <CompanyState status={company.status} />
-          {company.parent && (
-            <span className="muted">
-              Part of <Link to={`/crm/companies/${company.parent.number}`}>{company.parent.name}</Link>
-            </span>
-          )}
-        </div>
-      </div>
+      <RecordHeader
+        back={{ to: '/crm/companies', label: 'Companies' }}
+        number={company.number}
+        title={company.name}
+        badges={
+          <>
+            <CompanyState status={company.status} />
+            {company.parent && (
+              <span className="muted">
+                Part of <Link to={`/crm/companies/${company.parent.number}`}>{company.parent.name}</Link>
+              </span>
+            )}
+          </>
+        }
+      />
       <div className="detail-grid">
         <article>
           <dl className="facts plan-facts">

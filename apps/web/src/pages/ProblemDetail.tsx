@@ -7,8 +7,9 @@ import { LinkedAssets } from '../LinkedAssets'
 import { LinkedChanges } from '../LinkedChanges'
 import { recordVisit } from '../nav/navStore'
 import { PROBLEM_STATUS_LABEL, ProblemState, type Problem, type ProblemStatus } from '../problems'
-import { AssignmentInputs, describeEdit, ErrorLine, History, LinkedRecords, PrioritySelect, readAssignment, StatusActions, useRun } from '../RecordParts'
+import { AssignmentInputs, describeEdit, ErrorLine, History, LinkedRecords, Loading, PrioritySelect, readAssignment, StatusActions, useRun } from '../RecordParts'
 import { Fact } from './TicketDetail'
+import { RecordHeader } from '../Record'
 
 const MOVE_LABEL: Record<ProblemStatus, string> = { new: 'New', investigating: 'Investigate', known_error: 'Mark as known error', resolved: 'Resolve', closed: 'Close problem' }
 const PROMPT = { workaround: 'What gets people going again until it’s fixed?', resolution: 'How was it fixed?', reason: 'Why does it need another look?' }
@@ -46,27 +47,27 @@ export default function ProblemDetail({ user }: { user: User }) {
   if (error)
     return (
       <section>
-        <p className="error">{error}</p>
+        <ErrorLine>{error}</ErrorLine>
         <Link to="/problems">Back to problems</Link>
       </section>
     )
-  if (!problem || (ref.toUpperCase() !== problem.number && ref !== problem.id)) return <p className="muted">Loading…</p>
+  if (!problem || (ref.toUpperCase() !== problem.number && ref !== problem.id)) return <Loading />
   const path = `/problems/${problem.number}`
 
   return (
     <section className="detail">
-      <Link className="back" to="/problems">
-        Back to problems
-      </Link>
-      <div className="detail-head">
-        <span className="number">{problem.number}</span>
-        <h1>{problem.title}</h1>
-        <div className="badges">
-          <span className={`prio ${problem.priority}`}>{problem.priority}</span>
-          <ProblemState status={problem.status} />
-          <span className="muted">Problem</span>
-        </div>
-      </div>
+      <RecordHeader
+        back={{ to: '/problems', label: 'Problems' }}
+        number={problem.number}
+        title={problem.title}
+        badges={
+          <>
+            <span className={`prio ${problem.priority}`}>{problem.priority}</span>
+            <ProblemState status={problem.status} />
+            <span className="muted">Problem</span>
+          </>
+        }
+      />
 
       <StatusActions<ProblemStatus>
         moves={problem.allowedTransitions}

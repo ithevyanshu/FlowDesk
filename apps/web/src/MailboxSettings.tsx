@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { api } from './api'
 import { Notice } from './Record'
-import { useRun } from './RecordParts'
+import { ErrorLine, useRun } from './RecordParts'
 import { mailboxState, type SupportMailbox } from './supportMailbox'
 
 /** Workspace page: the mailbox whose emails become tickets. The saved password is never shown. */
@@ -69,8 +69,8 @@ export default function MailboxSettings() {
         Emails to your support address become incidents, and replies to ticket emails become comments. FlowDesk reads the mailbox over IMAP about once a minute. {mailboxState(state)}.{' '}
         <Link to="/support-mailbox">See what came in</Link>
       </p>
-      {!state.passwordStorable && <p className="error">Whoever runs this server has to set SECRETS_KEY first, so the mailbox’s password can be kept encrypted.</p>}
-      {box?.lastError && <p className="error">{box.lastError}</p>}
+      {!state.passwordStorable && <ErrorLine>Whoever runs this server has to set SECRETS_KEY first, so the mailbox’s password can be kept encrypted.</ErrorLine>}
+      {box?.lastError && <ErrorLine>{box.lastError}</ErrorLine>}
       <label className="check">
         <input name="enabled" type="checkbox" defaultChecked={box?.enabled ?? true} />
         Read this mailbox

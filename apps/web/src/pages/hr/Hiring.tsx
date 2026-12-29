@@ -5,7 +5,7 @@ import { EmployeePicker, readEmployee, TYPE_LABEL, useHrMe, type Department } fr
 import { useLoad } from '../../leave'
 import { STAGE, type Stage } from '../../hiring'
 import { RecordHeader } from '../../Record'
-import { ErrorLine, useRun } from '../../RecordParts'
+import { ErrorLine, Loading, useRun } from '../../RecordParts'
 
 interface Opening {
   id: string
@@ -31,7 +31,8 @@ export default function Hiring() {
   return (
     <section className="narrow-wide">
       <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Openings" related={[{ to: '/hr/interviews', label: 'My interviews' }]} />
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!data && !error && <Loading />}
       {data?.length === 0 && !adding && <p className="empty">{me?.hr ? 'No openings yet.' : 'You aren’t hiring for anything. HR adds openings and says who hires for each.'}</p>}
       <ul className="link-list">
         {data?.map((o) => (
@@ -182,7 +183,7 @@ export function OpeningPage() {
   const { data: o, error, reload } = useLoad<Opening & { candidates: { id: string; name: string; stage: Stage; createdAt: string }[] }>(`/hr/openings/${id}`)
   const [open, setOpen] = useState<'edit' | 'add' | null>(null)
   if (error) return <p className="empty">{error}</p>
-  if (!o) return null
+  if (!o) return <Loading />
   const done = () => (setOpen(null), reload())
   return (
     <section className="narrow-wide">
@@ -283,7 +284,8 @@ export function MyInterviews() {
   return (
     <section className="narrow-wide">
       <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="My interviews" related={[{ to: '/hr/openings', label: 'Openings' }]} />
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!data && !error && <Loading />}
       {data?.length === 0 && <p className="empty">None. You get an email when you’re asked to interview someone.</p>}
       <ul className="link-list">
         {data?.map((i) => (

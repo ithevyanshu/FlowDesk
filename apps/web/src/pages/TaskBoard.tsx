@@ -22,6 +22,7 @@ import { useFields } from '../fields'
 import { decodeConditions, encodeConditions, type Condition } from '../conditions'
 import { FilterBuilder, FilterCrumbs } from '../FilterBuilder'
 import { subtaskFilterFields, ticketFilterFields } from '../filterFields'
+import { ErrorLine, Loading } from '../RecordParts'
 
 type Source = 'incident' | 'service_request' | 'subtask'
 type LaneField = 'status' | 'priority'
@@ -241,15 +242,11 @@ export default function TaskBoard({ user }: { user: User }) {
       </div>
       {conditions.length > 0 && !building && <FilterCrumbs fields={fields} conditions={conditions} onChange={applyFilter} onEdit={() => setBuilding(true)} />}
       {building && <FilterBuilder fields={fields} conditions={conditions} onApply={applyFilter} onCancel={() => setBuilding(false)} />}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
+      <ErrorLine>{error}</ErrorLine>
       <p className="sr-only" role="status" aria-live="polite">
         {message}
       </p>
-      {!cards && !error && <p className="muted">Loading…</p>}
+      {!cards && !error && <Loading />}
 
       {cards && (
         <Board

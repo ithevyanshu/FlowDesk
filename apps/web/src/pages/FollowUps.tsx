@@ -2,7 +2,7 @@ import { useSearchParams } from 'react-router'
 import { can, type User } from '../api'
 import { ActivityItem, isOverdue, useActivities, type CustomerActivity } from '../activities'
 import { RecordHeader } from '../Record'
-import { ErrorLine } from '../RecordParts'
+import { ErrorLine, Loading } from '../RecordParts'
 import { dayKey } from '../time'
 
 /** What's still to do for customers, by when. Reminder emails open it. */
@@ -19,7 +19,7 @@ export default function FollowUps({ me }: { me: User }) {
     { title: 'No date', items: items.filter((a) => !a.dueDate) },
   ].filter((g) => g.items.length)
   return (
-    <section className="follow-ups">
+    <section className="narrow-wide">
       <RecordHeader
         title="Follow-ups"
         meta="Calls, meetings and tasks still to do. Add them on a company, contact or deal."
@@ -37,8 +37,8 @@ export default function FollowUps({ me }: { me: User }) {
         </button>
       </div>
       <ErrorLine>{error}</ErrorLine>
-      {!page && !error && <p className="muted">Loading…</p>}
-      {page && !items.length && <p className="muted">Nothing to do{everyone ? '' : ' for you'} right now.</p>}
+      {!page && !error && <Loading />}
+      {page && !items.length && <p className="empty">Nothing to do{everyone ? '' : ' for you'} right now.</p>}
       {groups.map((g) => (
         <section key={g.title} className="related-list" aria-label={g.title}>
           <div className="related-list-head">

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, formatDate, STATUS_LABEL, TYPE_LABEL, type Page, type TicketListItem, type TicketStatus, type User } from '../../api'
+import { ErrorLine, Loading } from '../../RecordParts'
+import { RecordHeader } from '../../Record'
 
 const SHOW: Record<string, { label: string; statuses?: TicketStatus[] }> = {
   open: { label: 'Open', statuses: ['pending_approval', 'new', 'assigned', 'in_progress', 'on_hold'] },
@@ -34,17 +36,19 @@ export default function PortalTickets({ user }: { user: User }) {
   const items = page?.show === list ? page.items : null
   return (
     <section className="portal-page">
-      <div className="toolbar">
-        <h1>{user.companyTickets ? 'Tickets' : 'My tickets'}</h1>
-        <span className="toolbar-actions">
-          <Link to="/portal/report" className="button secondary">
-            Report an incident
-          </Link>
-          <Link to="/portal/request" className="button">
-            Request something
-          </Link>
-        </span>
-      </div>
+      <RecordHeader
+        title={user.companyTickets ? 'Tickets' : 'My tickets'}
+        actions={
+          <>
+            <Link to="/portal/report" className="button secondary">
+              Report an incident
+            </Link>
+            <Link to="/portal/request" className="button">
+              Request something
+            </Link>
+          </>
+        }
+      />
       <nav className="tabs" aria-label="Which tickets">
         {Object.entries(SHOW).map(([key, s]) => (
           <button key={key} type="button" className={key === show ? 'tab active' : 'tab'} aria-pressed={key === show} onClick={() => setParams({ ...(key !== 'open' && { show: key }), ...(params.has('whose') && { whose: 'mine' }) })}>
@@ -57,8 +61,8 @@ export default function PortalTickets({ user }: { user: User }) {
           <input type="checkbox" checked={!company} onChange={(e) => setParams({ ...(show !== 'open' && { show }), ...(e.target.checked && { whose: 'mine' }) })} /> Only the ones I raised or that affect me
         </label>
       )}
-      {error && <p className="error">{error}</p>}
-      {!items && !error && <p className="muted">Loading…</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!items && !error && <Loading />}
       {items?.length === 0 && (
         <p className="empty">{show === 'open' ? 'Nothing open. Report a problem or ask for something when you need to.' : 'None here.'}</p>
       )}

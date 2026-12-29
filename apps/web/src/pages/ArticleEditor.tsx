@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { api, ApiError, KB_STATUS_LABEL, type Category, type KbArticle, type KbStatus } from '../api'
 import { Markdown } from '../Markdown'
 import { readCustom, useFields } from '../fields'
 import { CustomInputs } from '../FieldInputs'
 import { CustomersToo, readVisibility } from '../CustomerVisibility'
+import { ErrorLine, Loading } from '../RecordParts'
+import { RecordHeader } from '../Record'
 
 /** Writes a new article (/kb/new) or edits one (/kb/:slug/edit). Staff only. */
 export default function ArticleEditor() {
@@ -51,13 +53,10 @@ export default function ArticleEditor() {
     }
   }
 
-  if (slug && !article) return <p className="muted">Loading…</p>
+  if (slug && !article) return <Loading />
   return (
     <section className="narrow">
-      <p>
-        <Link to={slug ? `/kb/${slug}` : '/kb'}>Cancel</Link>
-      </p>
-      <h1>{slug ? 'Edit article' : 'New article'}</h1>
+      <RecordHeader back={slug ? { to: `/kb/${slug}`, label: article?.title ?? 'Article' } : { to: '/kb', label: 'Knowledge base' }} title={slug ? 'Edit article' : 'New article'} />
       {/* Keyed on the categories: a default set before the options load would select the first one. */}
       <form className="form" onSubmit={submit} key={categories.length}>
         <label>
@@ -109,11 +108,7 @@ export default function ArticleEditor() {
         </label>
         <CustomersToo value={article?.visibility} hint="Once it’s published, in their portal. Leave it off for anything about how you work." />
         <CustomInputs fields={rules.custom} values={article?.custom} required={rules.required} />
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
+        <ErrorLine>{error}</ErrorLine>
         <div className="actions">
           <button type="submit" disabled={busy}>
             {busy ? 'Saving…' : 'Save article'}

@@ -6,6 +6,7 @@ import { formatDay } from '../../hr'
 import { useLoad } from '../../leave'
 import { Lines, money, type Slip } from '../../pay'
 import { RecordHeader } from '../../Record'
+import { ErrorLine, Loading } from '../../RecordParts'
 
 /** The payslips someone has had from here. Ones a provider made are under My details. */
 export default function Payslips() {
@@ -13,7 +14,8 @@ export default function Payslips() {
   return (
     <section className="narrow-wide">
       <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="My payslips" related={[{ to: '/hr/me', label: 'My details' }]} />
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!data && !error && <Loading />}
       {data &&
         (data.length ? (
           <ul className="link-list">
@@ -36,7 +38,7 @@ export function PayslipPage() {
   const { id } = useParams()
   const { data, error } = useLoad<Slip & { month: string; state: 'draft' | 'finished'; finishedAt: string | null; joinedOn: string | null }>(`/hr/payslips/${id}`)
   if (error) return <p className="empty">{error}</p>
-  if (!data) return null
+  if (!data) return <Loading />
   const facts: [string, string | number | null][] = [
     ['Employee', data.number],
     ['Job title', data.jobTitle],

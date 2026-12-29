@@ -6,6 +6,7 @@ import { ListTable, type Column } from '../ListTable'
 import { RecordHeader } from '../Record'
 import { ExportButton } from '../ExportButton'
 import { customColumns, useFields } from '../fields'
+import { ErrorLine, Loading } from '../RecordParts'
 
 /** Assignment groups: a list only. Each row opens the group, where its members are managed. */
 export default function GroupsList({ me }: { me: User }) {
@@ -93,13 +94,13 @@ export default function GroupsList({ me }: { me: User }) {
       <div className="filters">
         <input type="search" aria-label="Search groups" placeholder="Search groups" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void openSysId(q)} />
       </div>
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
       {groups === null && !error ? (
-        <p className="muted">Loading…</p>
+        <Loading />
       ) : shown.length === 0 ? (
         <p className="empty">No groups match.</p>
       ) : (
-        <ListTable list="groups" columns={columns} rows={shown} rowKey={(g) => g.id} me={me} />
+        <ListTable list="groups" columns={columns} rows={shown} rowKey={(g) => g.id} />
       )}
     </section>
   )

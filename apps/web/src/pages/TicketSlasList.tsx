@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { api, SLA_KIND_LABEL, SLA_LABEL, SLA_STATES, type Page, type TicketSla, type User } from '../api'
+import { api, SLA_KIND_LABEL, SLA_LABEL, SLA_STATES, type Page, type TicketSla } from '../api'
 import { ListTable } from '../ListTable'
 import { RecordHeader } from '../Record'
 import { ticketSlaColumns } from '../sla'
+import { ErrorLine, Loading } from '../RecordParts'
 
 /** Every ticket's response and resolution clocks, filterable by stage, clock and definition. */
-export default function TicketSlasList({ me }: { me: User }) {
+export default function TicketSlasList() {
   const [params, setParams] = useSearchParams()
   const [data, setData] = useState<Page<TicketSla> | null>(null)
   const [error, setError] = useState('')
@@ -80,11 +81,11 @@ export default function TicketSlasList({ me }: { me: User }) {
           </button>
         )}
       </div>
-      {error && <p className="error">{error}</p>}
-      {!data && !error && <p className="muted">Loading…</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!data && !error && <Loading />}
       {data && data.items.length === 0 && <p className="muted">No clocks match.</p>}
       {data && data.items.length > 0 && (
-        <ListTable list="ticket-slas" columns={ticketSlaColumns(true)} rows={data.items} rowKey={(s) => s.id} me={me} />
+        <ListTable list="ticket-slas" columns={ticketSlaColumns(true)} rows={data.items} rowKey={(s) => s.id} />
       )}
       {data && pages > 1 && (
         <div className="pager">

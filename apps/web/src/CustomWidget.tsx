@@ -12,6 +12,7 @@ import {
   type TicketStatus,
   type TicketType,
 } from './api'
+import { ErrorLine, Loading } from './RecordParts'
 
 const OPEN_STATUSES: TicketStatus[] = ['new', 'pending_approval', 'assigned', 'in_progress', 'on_hold']
 const ALL_STATUSES = Object.keys(STATUS_LABEL) as TicketStatus[]
@@ -120,8 +121,8 @@ export function CustomWidgetView({ def, dates }: { def: CustomWidgetDef; dates: 
         <h2>{def.title}</h2>
         <Link to={link(q)}>See all</Link>
       </div>
-      {error && <p className="error">Could not load this widget</p>}
-      {!data && !error && <p className="muted">Loading…</p>}
+      {error && <ErrorLine>Could not load this widget</ErrorLine>}
+      {!data && !error && <Loading />}
       {data?.kind === 'list' &&
         (data.items.length ? (
           <ul className="recent">

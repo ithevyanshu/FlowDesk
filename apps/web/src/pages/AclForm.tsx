@@ -19,6 +19,7 @@ import {
 } from '../api'
 import { Notice, RecordHeader } from '../Record'
 import { fieldLabel } from '../acl'
+import { ErrorLine, Loading } from '../RecordParts'
 
 interface Draft {
   table: AccessTable
@@ -100,7 +101,7 @@ export default function AclForm() {
     return (
       <section className="narrow">
         <RecordHeader back={{ to: '/acl', label: 'Access control' }} title="Access rule" />
-        {error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}
+        {error ? <ErrorLine>{error}</ErrorLine> : <Loading />}
       </section>
     )
   }

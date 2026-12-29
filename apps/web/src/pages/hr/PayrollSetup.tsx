@@ -4,7 +4,7 @@ import { formatDay } from '../../hr'
 import { todayText, useLoad } from '../../leave'
 import { money, RATE_LABEL, type Component, type Rate, type RateKind } from '../../pay'
 import { RecordHeader } from '../../Record'
-import { ErrorLine, useRun } from '../../RecordParts'
+import { ErrorLine, Loading, useRun } from '../../RecordParts'
 
 const FLAGS = [
   ['prorated', 'Less for days not paid'],
@@ -26,7 +26,8 @@ export default function PayrollSetup() {
       <RecordHeader back={{ to: '/hr/payroll', label: 'Payroll' }} title="Payroll setup" />
       <h2>Parts of pay</h2>
       <p className="muted small">Such as basic pay, house rent allowance or a canteen deduction. PF, ESI and taxes are worked out: don’t add them here.</p>
-      {parts.error && <p className="error">{parts.error}</p>}
+      <ErrorLine>{parts.error}</ErrorLine>
+      {!parts.data && !parts.error && <Loading />}
       <ul className="corrections">
         {parts.data?.map((c) =>
           editing === c.id ? (
@@ -55,7 +56,8 @@ export default function PayrollSetup() {
 
       <h2>Rates and limits</h2>
       <p className="muted small">FlowDesk comes with none. Take each from the official notice, or ask your accountant, and enter it with the day it starts. When one changes, add the new one: earlier months keep theirs.</p>
-      {rates.error && <p className="error">{rates.error}</p>}
+      <ErrorLine>{rates.error}</ErrorLine>
+      {!rates.data && !rates.error && <Loading />}
       <ErrorLine>{remove.error}</ErrorLine>
       {(Object.keys(RATE_LABEL) as RateKind[]).map((kind) => (
         <section key={kind} aria-labelledby={`rate-${kind}`}>

@@ -10,7 +10,7 @@ import { HrBar } from './HrBar'
 import CrmRequests from './pages/CrmRequests'
 import Customer from './pages/customer/Customer'
 import { PinnedNav } from './nav/Navigator'
-import { currentAddress } from './nav/addresses'
+import { currentAddress, PortalContext } from './nav/addresses'
 import Article from './pages/Article'
 import ArticleEditor from './pages/ArticleEditor'
 import Dashboard from './pages/Dashboard'
@@ -124,6 +124,8 @@ import MyLeave from './pages/hr/MyLeave'
 import MyTasks from './pages/hr/MyTasks'
 import TeamLeave from './pages/hr/TeamLeave'
 import { isPublicDoc } from './site/paths'
+import { ErrorLine } from './RecordParts'
+import { RecordHeader } from './Record'
 
 export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
@@ -244,7 +246,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       <Route path="/portal/tickets/:ref" element={<PortalTicket user={user} />} />
       {can(user, 'knowledge', 'read') && <Route path="/portal/kb" element={<Knowledge user={user} />} />}
       {can(user, 'knowledge', 'read') && <Route path="/portal/kb/:slug" element={<Article />} />}
-      {user.roles.includes('approver') && <Route path="/portal/approvals" element={<Approvals me={user} />} />}
+      {user.roles.includes('approver') && <Route path="/portal/approvals" element={<Approvals />} />}
       {!isCustomer(user) && <Route path="/account/tokens" element={<AccessTokens />} />}
       {user.hrEnabled && <Route path="/account/details" element={<MyDetails />} />}
       {/* The HR portal. */}
@@ -362,10 +364,10 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {(staff || can(user, 'categories', 'write')) && <Route path="/categories/:id" element={<CategoryForm me={user} />} />}
       <Route path="/routing" element={<Navigate to="/categories" replace />} />
 
-      {can(user, 'catalog', 'write') && <Route path="/catalog" element={<Catalog me={user} />} />}
-      {can(user, 'catalog', 'write') && <Route path="/catalog/:id" element={<Catalog me={user} />} />}
+      {can(user, 'catalog', 'write') && <Route path="/catalog" element={<Catalog />} />}
+      {can(user, 'catalog', 'write') && <Route path="/catalog/:id" element={<Catalog />} />}
 
-      {admin && <Route path="/acl" element={<AclList me={user} />} />}
+      {admin && <Route path="/acl" element={<AclList />} />}
       {admin && <Route path="/acl/new" element={<AclForm />} />}
       {admin && <Route path="/acl/:id" element={<AclForm />} />}
       {admin && <Route path="/access" element={<Navigate to="/acl" replace />} />}
@@ -377,26 +379,26 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {admin && <Route path="/connections" element={<Connections />} />}
       {admin && <Route path="/connections/:id" element={<ConnectionDetail />} />}
       {admin && <Route path="/system-logs" element={<SystemLogs />} />}
-      {admin && <Route path="/tables" element={<TablesList me={user} />} />}
-      {admin && <Route path="/tables/:table" element={<TableFields me={user} />} />}
+      {admin && <Route path="/tables" element={<TablesList />} />}
+      {admin && <Route path="/tables/:table" element={<TableFields />} />}
       {admin && <Route path="/tables/:table/fields/new" element={<FieldForm />} />}
       {admin && <Route path="/tables/:table/fields/:key" element={<FieldForm />} />}
 
       {can(user, 'slas', 'read') && <Route path="/slas" element={<SlaList me={user} />} />}
       {can(user, 'slas', 'create') && <Route path="/slas/new" element={<SlaForm me={user} />} />}
       {can(user, 'slas', 'read') && <Route path="/slas/:id" element={<SlaForm me={user} />} />}
-      {can(user, 'slas', 'read') && <Route path="/ticket-slas" element={<TicketSlasList me={user} />} />}
-      {(user.roles.includes('approver') || can(user, 'changes', 'read')) && <Route path="/approvals" element={<Approvals me={user} />} />}
+      {can(user, 'slas', 'read') && <Route path="/ticket-slas" element={<TicketSlasList />} />}
+      {(user.roles.includes('approver') || can(user, 'changes', 'read')) && <Route path="/approvals" element={<Approvals />} />}
       {admin && <Route path="/menu" element={<MenuSections me={user} />} />}
       {admin && <Route path="/branding" element={<Branding />} />}
-      {admin && <Route path="/agents" element={<Agents me={user} />} />}
+      {admin && <Route path="/agents" element={<Agents />} />}
       {admin && <Route path="/agentdesk" element={<VirtualAgentSettings me={user} />} />}
-      {admin && <Route path="/topics" element={<Topics me={user} />} />}
+      {admin && <Route path="/topics" element={<Topics />} />}
       {admin && <Route path="/topics/new" element={<TopicDesigner />} />}
       {admin && <Route path="/topics/:id" element={<TopicDesigner />} />}
       {admin && <Route path="/agents/new" element={<AgentForm />} />}
       {admin && <Route path="/agents/:id" element={<AgentForm />} />}
-      {admin && <Route path="/agent-sessions" element={<AgentSessions me={user} />} />}
+      {admin && <Route path="/agent-sessions" element={<AgentSessions />} />}
       {admin && <Route path="/agent-sessions/:id" element={<AgentSessionDetail />} />}
         </>
       )}
@@ -404,7 +406,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
         path="/account/password"
         element={
           <section className="narrow">
-            <h1>Change password</h1>
+            <RecordHeader title="Change password" />
             <ChangePassword onChanged={setUser} />
           </section>
         }
@@ -414,35 +416,41 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
   )
 
   if (portal) {
+    // A customer's own account, beside the self-service portal.
+    const account = isCustomer(user) && !location.pathname.startsWith('/portal')
     const page = (
       <div className="shell portal-shell">
-        {isCustomer(user) && !location.pathname.startsWith('/portal') ? <CustomerBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} /> : <PortalBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />}
+        {account ? <CustomerBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} /> : <PortalBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />}
         <main className="content portal-content">{routes}</main>
         {!isCustomer(user) && <VirtualAgent user={user} />}
       </div>
     )
-    return isCustomer(user) ? page : <ListLayoutsProvider>{page}</ListLayoutsProvider>
+    return <PortalContext value={account ? 'customer' : 'portal'}>{isCustomer(user) ? page : <ListLayoutsProvider me={user}>{page}</ListLayoutsProvider>}</PortalContext>
   }
   if (hr)
     return (
-      <ListLayoutsProvider>
-        <div className="shell portal-shell crm-shell">
-          <HrBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />
-          <main className="content">{routes}</main>
-        </div>
-      </ListLayoutsProvider>
+      <PortalContext value="hr">
+        <ListLayoutsProvider me={user}>
+          <div className="shell portal-shell crm-shell">
+            <HrBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />
+            <main className="content">{routes}</main>
+          </div>
+        </ListLayoutsProvider>
+      </PortalContext>
     )
   if (crm)
     return (
-      <ListLayoutsProvider>
-        <div className="shell portal-shell crm-shell">
-          <CrmBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />
-          <main className="content">{routes}</main>
-        </div>
-      </ListLayoutsProvider>
+      <PortalContext value="crm">
+        <ListLayoutsProvider me={user}>
+          <div className="shell portal-shell crm-shell">
+            <CrmBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />
+            <main className="content">{routes}</main>
+          </div>
+        </ListLayoutsProvider>
+      </PortalContext>
     )
   return (
-    <ListLayoutsProvider>
+    <ListLayoutsProvider me={user}>
     <div className="shell">
       <TopBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />
       <PinnedNav user={user} />
@@ -518,11 +526,7 @@ function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
           Password
           <input name="password" type="password" autoComplete="current-password" required />
         </label>
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
+        <ErrorLine>{error}</ErrorLine>
         <button type="submit" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>

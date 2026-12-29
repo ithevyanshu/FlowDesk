@@ -3,9 +3,10 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { alias } from 'drizzle-orm/pg-core';
 import { and, asc, count, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { AccessService } from '../access/access.service.js';
+import { filterSql, type FilterFields } from '../conditions/conditions.js';
 import { dayIn } from '../crm/days.js';
 import type { Db } from '../database/db.js';
-import { businessCalendars, departments, employeeCorrections, employeePrivate, employees, hrLog, users, type CorrectionState } from '../database/schema.js';
+import { businessCalendars, departments, employeeCorrections, employeePrivate, employees, EMPLOYEE_STATUSES, EMPLOYMENT_TYPES, hrLog, users, type CorrectionState } from '../database/schema.js';
 import { nextNumber } from '../tenancy/numbers.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { isCustomer, type User } from '../users/user.js';
@@ -35,6 +36,27 @@ const EMPLOYMENT = {
   joinedOn: employees.joinedOn,
   probationEndsOn: employees.probationEndsOn,
   lastWorkingDay: employees.lastWorkingDay,
+};
+
+/** What the list sorts and filters on, by the web app's column keys. */
+const DIRECTORY_FILTERS: FilterFields = {
+  name: { kind: 'text', expr: employees.name },
+  number: { kind: 'text', expr: employees.number },
+  job: { kind: 'text', expr: employees.jobTitle },
+  location: { kind: 'text', expr: employees.location },
+  department: { kind: 'text', expr: departments.name },
+  // The joined name, so a manager who left stays as hidden here as in the list.
+  manager: { kind: 'text', expr: managers.name },
+  email: { kind: 'text', expr: employees.workEmail },
+  phone: { kind: 'text', expr: employees.workPhone },
+};
+/** Only for those the list shows EMPLOYMENT to: a filter or an order would give it away to others. */
+const EMPLOYMENT_FILTERS: FilterFields = {
+  type: { kind: 'choice', expr: employees.type, choices: EMPLOYMENT_TYPES },
+  status: { kind: 'choice', expr: employees.status, choices: EMPLOYEE_STATUSES },
+  joined: { kind: 'day', expr: employees.joinedOn },
+  probation: { kind: 'day', expr: employees.probationEndsOn },
+  lastDay: { kind: 'day', expr: employees.lastWorkingDay },
 };
 
 /** How far someone's access to one record reaches. */
@@ -122,9 +144,15 @@ export class EmployeesService {
     // A manager's team is theirs from the day HR adds someone; the directory waits for the first day.
     const shown = hr ? status : team ? ne(employees.status, 'left') : this.listed();
     const like = query.q && `%${query.q.replace(/[\\%_]/g, '\\$&')}%`;
+    const fields = hr || team ? { ...DIRECTORY_FILTERS, ...EMPLOYMENT_FILTERS } : DIRECTORY_FILTERS;
+    const sorted = query.sort && Object.hasOwn(fields, query.sort) ? fields[query.sort] : undefined;
+    const by = sorted && (sorted.kind === 'text' ? sql`nullif(lower(${sorted.expr}), '')` : sorted.expr);
+    const order = by && (query.dir === 'desc' ? sql`${by} desc nulls last` : sql`${by} asc nulls last`);
+    const theirManager = and(eq(managers.id, employees.managerId), hr ? undefined : ne(managers.status, 'left'));
     const where = and(
       inOrg(employees.orgId),
       shown,
+      filterSql(query.filter, fields),
       team,
       query.department ? eq(employees.departmentId, query.department) : undefined,
       like ? or(ilike(employees.name, like), ilike(employees.number, like), ilike(employees.jobTitle, like), ilike(employees.workEmail, like), ilike(departments.name, like), ilike(employees.location, like)) : undefined,
@@ -134,12 +162,12 @@ export class EmployeesService {
         .select(hr || team ? { ...DIRECTORY, ...EMPLOYMENT } : DIRECTORY)
         .from(employees)
         .leftJoin(departments, eq(departments.id, employees.departmentId))
-        .leftJoin(managers, and(eq(managers.id, employees.managerId), hr ? undefined : ne(managers.status, 'left')))
+        .leftJoin(managers, theirManager)
         .where(where)
-        .orderBy(asc(sql`lower(${employees.name})`), asc(employees.number))
+        .orderBy(...(order ? [order] : []), asc(sql`lower(${employees.name})`), asc(employees.number))
         .limit(query.pageSize)
         .offset((query.page - 1) * query.pageSize),
-      this.db.select({ n: count() }).from(employees).leftJoin(departments, eq(departments.id, employees.departmentId)).where(where),
+      this.db.select({ n: count() }).from(employees).leftJoin(departments, eq(departments.id, employees.departmentId)).leftJoin(managers, theirManager).where(where),
     ]);
     return { items, total: total.n, page: query.page, pageSize: query.pageSize };
   }

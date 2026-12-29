@@ -9,7 +9,6 @@ export default function CompaniesList({ me }: { me: User }) {
   const { info } = useFields('companies')
   return (
     <PagedList<CompanyListItem>
-      me={me}
       path="/companies"
       list="companies"
       exportTable="companies"

@@ -25,6 +25,7 @@ import {
   type TicketStatus,
   type User,
 } from '../api'
+import { ErrorLine, Loading } from '../RecordParts'
 
 const OPEN_STATUSES: TicketStatus[] = ['new', 'pending_approval', 'assigned', 'in_progress', 'on_hold']
 const OPEN = OPEN_STATUSES.join(',')
@@ -115,8 +116,8 @@ export default function Dashboard({ user }: { user: User }) {
       cancelled = true
     }
   }, [user.id])
-  if (ready?.userId !== user.id) return <p className="muted">Loading…</p>
-  if (ready.error) return <p className="error">Could not load your dashboards. Reload the page to try again.</p>
+  if (ready?.userId !== user.id) return <Loading />
+  if (ready.error) return <ErrorLine>Could not load your dashboards. Reload the page to try again.</ErrorLine>
   return <DashboardView user={user} />
 }
 
@@ -329,8 +330,8 @@ function DashboardView({ user }: { user: User }) {
         {rangeNote(range, from, to) && <span className="muted range-note">{rangeNote(range, from, to)}</span>}
       </div>
 
-      {error && <p className="error">{error}</p>}
-      {!data && !error && <p className="muted">Loading…</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!data && !error && <Loading />}
 
       {data && shown.length > 0 && (
         <WidgetGrid

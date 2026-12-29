@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router'
 import { api, ApiError, formatDate } from '../api'
 import { Notice, RecordHeader } from '../Record'
 import { PROVIDER_LABEL, type Agent, type AgentOptions, type AiProvider } from './agentTypes'
+import { ErrorLine, Loading } from '../RecordParts'
 
 type Draft = Pick<Agent, 'name' | 'provider' | 'model' | 'instructions' | 'tools' | 'chat' | 'enabled'> & { apiKey: string }
 
@@ -30,7 +31,7 @@ export default function AgentForm() {
         .catch(() => setError('Agent not found'))
   }, [id])
 
-  if (!draft || !options) return error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>
+  if (!draft || !options) return error ? <ErrorLine>{error}</ErrorLine> : <Loading />
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch })
   const models = options.providers.find((p) => p.id === draft.provider)?.models ?? []
 

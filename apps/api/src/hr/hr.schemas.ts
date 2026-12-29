@@ -38,6 +38,9 @@ export const listEmployeesSchema = z.object({
   scope: z.enum(['all', 'team']).default('all'),
   /** Only HR sees more than those who work here now. */
   status: z.enum(['current', 'left', 'all']).default('current'),
+  filter: z.string().max(4000).optional(),
+  sort: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,59}$/).optional(),
+  dir: z.enum(['asc', 'desc']).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });

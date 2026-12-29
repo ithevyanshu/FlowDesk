@@ -10,8 +10,9 @@ import { useFields } from '../fields'
 import { CustomerDeals, CustomerTickets } from '../CustomerWork'
 import { PortalAccess } from '../PortalAccess'
 import { recordVisit } from '../nav/navStore'
-import { describeEdit, ErrorLine, History, useRun } from '../RecordParts'
+import { describeEdit, ErrorLine, History, Loading, useRun } from '../RecordParts'
 import { Fact } from './TicketDetail'
+import { RecordHeader } from '../Record'
 
 /** One person at a company. */
 export default function ContactDetail({ me }: { me: User }) {
@@ -46,11 +47,11 @@ export default function ContactDetail({ me }: { me: User }) {
   if (error)
     return (
       <section>
-        <p className="error">{error}</p>
+        <ErrorLine>{error}</ErrorLine>
         <Link to="/crm/contacts">Back to contacts</Link>
       </section>
     )
-  if (!contact || contact.id !== id) return <p className="muted">Loading…</p>
+  if (!contact || contact.id !== id) return <Loading />
 
   const erase = () => {
     if (!window.confirm(`Erase ${contact.name}? Their name, email, phone, notes, history details and what was written in activities with them are removed for good. This can’t be undone.`)) return
@@ -58,22 +59,22 @@ export default function ContactDetail({ me }: { me: User }) {
   }
   return (
     <section className="detail">
-      <Link className="back" to="/crm/contacts">
-        Back to contacts
-      </Link>
-      <div className="detail-head">
-        <h1>{contact.name}</h1>
-        <div className="badges">
-          <ContactState contact={contact} />
-          {(contact.jobTitle || contact.company) && (
-            <span className="muted">
-              {contact.jobTitle}
-              {contact.jobTitle && contact.company && ' at '}
-              {contact.company && (can(me, 'companies', 'read') ? <Link to={`/crm/companies/${contact.company.number}`}>{contact.company.name}</Link> : contact.company.name)}
-            </span>
-          )}
-        </div>
-      </div>
+      <RecordHeader
+        back={{ to: '/crm/contacts', label: 'Contacts' }}
+        title={contact.name}
+        badges={
+          <>
+            <ContactState contact={contact} />
+            {(contact.jobTitle || contact.company) && (
+              <span className="muted">
+                {contact.jobTitle}
+                {contact.jobTitle && contact.company && ' at '}
+                {contact.company && (can(me, 'companies', 'read') ? <Link to={`/crm/companies/${contact.company.number}`}>{contact.company.name}</Link> : contact.company.name)}
+              </span>
+            )}
+          </>
+        }
+      />
       <div className="detail-grid">
         <article>
           {contact.erasedAt ? (

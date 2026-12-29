@@ -4,6 +4,7 @@ import { api, ApiError, can, type Category, type Group, type User } from '../api
 import { Notice, RecordHeader } from '../Record'
 import { readCustom, useFields } from '../fields'
 import { CustomInputs } from '../FieldInputs'
+import { ErrorLine, Loading } from '../RecordParts'
 
 /** One category: its name, the group new tickets go to, and whether the ticket form offers it. */
 export default function CategoryForm({ me }: { me: User }) {
@@ -64,7 +65,7 @@ export default function CategoryForm({ me }: { me: User }) {
     return (
       <section className="narrow">
         <RecordHeader back={{ to: '/categories', label: 'Categories' }} title="Category" />
-        {error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}
+        {error ? <ErrorLine>{error}</ErrorLine> : <Loading />}
       </section>
     )
   }

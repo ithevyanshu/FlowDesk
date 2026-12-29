@@ -5,6 +5,7 @@ import { ENTRY_LABEL, LeaveState, spanText, todayText, useLoad, type LeaveBalanc
 import { ErrorLine, useRun } from '../../RecordParts'
 import { LeaveForm } from './LeaveForm'
 import { Balances } from './MyLeave'
+import { ListTable } from '../../ListTable'
 
 /** Someone's leave on their page, for HR: every entry behind a balance, entering leave, and correcting. */
 export function LeavePanel({ number, own }: { number: string; own: boolean }) {
@@ -13,7 +14,7 @@ export function LeavePanel({ number, own }: { number: string; own: boolean }) {
   const adjust = useRun(() => (setDoing(null), reload()))
   const cancel = useRun(reload)
   const today = todayText()
-  if (error) return <p className="error">{error}</p>
+  if (error) return <ErrorLine>{error}</ErrorLine>
   if (!data) return null
   return (
     <section aria-labelledby="leave-title">
@@ -97,33 +98,27 @@ export function LeavePanel({ number, own }: { number: string; own: boolean }) {
       {data.entries.length > 0 && (
         <details className="leave-card">
           <summary>How the balances came about</summary>
-          <div className="table-scroll">
-            <table className="tickets people-table">
-              <thead>
-                <tr>
-                  <th>Day</th>
-                  <th>Type</th>
-                  <th>What</th>
-                  <th className="qty">Days</th>
-                  <th>By</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.entries.map((e) => (
-                  <tr key={e.id}>
-                    <td className="date">{formatDay(e.day)}</td>
-                    <td>{e.type}</td>
-                    <td>
-                      {ENTRY_LABEL[e.kind]}
-                      {(e.request || e.reason) && <span className="meta">{[e.request, e.reason].filter(Boolean).join(', ')}</span>}
-                    </td>
-                    <td className="qty">{e.days > 0 ? `+${e.days}` : e.days}</td>
-                    <td>{e.actor}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ListTable
+            list="leave-entries"
+            columns={[
+              { key: 'day', label: 'Day', className: 'when', render: (e) => formatDay(e.day), sortValue: (e) => e.day },
+              { key: 'type', label: 'Type', render: (e) => e.type },
+              {
+                key: 'what',
+                label: 'What',
+                render: (e) => (
+                  <>
+                    {ENTRY_LABEL[e.kind]}
+                    {(e.request || e.reason) && <span className="meta">{[e.request, e.reason].filter(Boolean).join(', ')}</span>}
+                  </>
+                ),
+              },
+              { key: 'days', label: 'Days', className: 'qty', render: (e) => (e.days > 0 ? `+${e.days}` : e.days), sortValue: (e) => e.days },
+              { key: 'by', label: 'By', render: (e) => e.actor },
+            ]}
+            rows={data.entries}
+            rowKey={(e) => e.id}
+          />
         </details>
       )}
     </section>

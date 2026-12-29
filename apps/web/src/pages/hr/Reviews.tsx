@@ -4,7 +4,7 @@ import { api, formatDate } from '../../api'
 import { formatDay, useHrMe } from '../../hr'
 import { useLoad } from '../../leave'
 import { RecordHeader } from '../../Record'
-import { ErrorLine, useRun } from '../../RecordParts'
+import { ErrorLine, Loading, useRun } from '../../RecordParts'
 
 export interface ReviewRow {
   id: string
@@ -36,7 +36,8 @@ export default function Reviews() {
   return (
     <section className="narrow-wide">
       <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Reviews" related={[{ to: '/hr/me', label: 'My goals' }, ...(me?.hr ? [{ to: '/hr/reviews/rounds', label: 'Review rounds' }] : [])]} />
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!data && !error && <Loading />}
       {data && (
         <>
           <h2>Mine</h2>
@@ -71,7 +72,7 @@ export function ReviewPage() {
   const { id } = useParams()
   const { data: r, error, reload } = useLoad<Review>(`/hr/reviews/${id}`)
   if (error) return <p className="empty">{error}</p>
-  if (!r) return null
+  if (!r) return <Loading />
   return (
     <section className="narrow-wide">
       <RecordHeader

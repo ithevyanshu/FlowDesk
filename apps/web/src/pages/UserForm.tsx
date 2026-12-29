@@ -5,6 +5,7 @@ import { Notice, RecordHeader } from '../Record'
 import { readCustom, useFields } from '../fields'
 import { CustomInputs } from '../FieldInputs'
 import type { Person } from './UsersList'
+import { ErrorLine, Loading } from '../RecordParts'
 
 /** One person: a new account (/users/new) or an existing one (/users/:id). */
 export default function UserForm({ me }: { me: User }) {
@@ -101,7 +102,7 @@ export default function UserForm({ me }: { me: User }) {
     return (
       <section className="narrow">
         <RecordHeader back={{ to: '/users', label: 'Users' }} title="User" />
-        {error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}
+        {error ? <ErrorLine>{error}</ErrorLine> : <Loading />}
       </section>
     )
   }

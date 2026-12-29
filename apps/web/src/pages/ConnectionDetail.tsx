@@ -4,9 +4,10 @@ import { api, ApiError, formatDate } from '../api'
 import { STATE_LABEL, type SetState } from '../configSets'
 import { isOver, KIND_LABEL, type Connection } from '../connections'
 import { RecordHeader } from '../Record'
-import { ErrorLine, useRun } from '../RecordParts'
+import { ErrorLine, Loading, useRun } from '../RecordParts'
 import CloneRefresh from './CloneRefresh'
 import CloneRestore from './CloneRestore'
+import { ListTable } from '../ListTable'
 
 /** One FlowDesk this workspace pulls from, with what its key lets you pull. */
 export default function ConnectionDetail() {
@@ -37,7 +38,7 @@ export default function ConnectionDetail() {
     return (
       <section className="connections">
         <RecordHeader back={{ to: '/connections', label: 'Connections' }} title="Connection" />
-        {error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}
+        {error ? <ErrorLine>{error}</ErrorLine> : <Loading />}
       </section>
     )
   const over = isOver(connection.expiresAt)
@@ -109,46 +110,47 @@ function Sets({ connection }: { connection: Connection }) {
       <h2>Complete config sets there</h2>
       <ErrorLine>{failed || error}</ErrorLine>
       {!failed && sets === null && <p className="muted">Asking {connection.url}…</p>}
-      {sets?.length === 0 && <p className="muted">None yet. A set shows here once it’s marked Complete there.</p>}
+      {sets?.length === 0 && <p className="empty">None yet. A set shows here once it’s marked Complete there.</p>}
       {sets && sets.length > 0 && (
         <>
           <p className="muted">Retrieving changes nothing yet: you see what each change would do first.</p>
           <label className="check">
             <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} />I trust this FlowDesk, even if its sets aren’t signed with this server’s transfer key
           </label>
-          <table className="tickets admin">
-            <thead>
-              <tr>
-                <th>Set</th>
-                <th>Changes</th>
-                <th>Completed</th>
-                <th>Here</th>
-                <th>Pull</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sets.map((s) => (
-                <tr key={s.id}>
-                  <td>
+          <ListTable
+            list="connection-sets"
+            columns={[
+              {
+                key: 'name',
+                label: 'Set',
+                render: (s) => (
+                  <>
                     {s.name}
                     {s.description && (
                       <span className="meta">
                         <span>{s.description}</span>
                       </span>
                     )}
-                  </td>
-                  <td>{s.entries}</td>
-                  <td>{s.completedAt ? formatDate(s.completedAt) : ''}</td>
-                  <td>{s.here ? <Link to={`/config-sets/${s.here.id}`}>{STATE_LABEL[s.here.state]}</Link> : <span className="muted">Not yet</span>}</td>
-                  <td>
-                    <button type="button" className="secondary small" disabled={busy} onClick={() => void retrieve(s)} aria-label={`Retrieve ${s.name}`}>
-                      {s.here ? 'Retrieve again' : 'Retrieve'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </>
+                ),
+              },
+              { key: 'changes', label: 'Changes', className: 'qty', render: (s) => s.entries, sortValue: (s) => s.entries },
+              { key: 'completed', label: 'Completed', className: 'when', render: (s) => (s.completedAt ? formatDate(s.completedAt) : ''), sortValue: (s) => s.completedAt },
+              { key: 'here', label: 'Here', render: (s) => (s.here ? <Link to={`/config-sets/${s.here.id}`}>{STATE_LABEL[s.here.state]}</Link> : <span className="muted">Not yet</span>) },
+              {
+                key: 'pull',
+                label: 'Pull',
+                action: true,
+                render: (s) => (
+                  <button type="button" className="secondary small" disabled={busy} onClick={() => void retrieve(s)} aria-label={`Retrieve ${s.name}`}>
+                    {s.here ? 'Retrieve again' : 'Retrieve'}
+                  </button>
+                ),
+              },
+            ]}
+            rows={sets}
+            rowKey={(s) => s.id}
+          />
         </>
       )}
     </>

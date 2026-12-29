@@ -41,7 +41,7 @@ export default function HrSetup({ me }: { me: User }) {
   return (
     <section className="narrow-wide">
       <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="HR setup" />
-      {failed && <p className="error">{failed}</p>}
+      <ErrorLine>{failed}</ErrorLine>
       <section className="form hr-setup" aria-labelledby="hr-role">
         <h2 id="hr-role">Who works in HR</h2>
         <p className="muted small">They open and change every employee’s record, private details included. Admins can’t, and can’t give this role. Keep at least two people here: if the only one can’t sign in, it takes someone with access to the server to help.</p>

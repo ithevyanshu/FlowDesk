@@ -6,7 +6,7 @@ import { CustomersTag, CustomersToo, readVisibility } from '../CustomerVisibilit
 import { fromLocalInput, toLocalInput } from '../changes'
 import { usePaths } from '../paths'
 import { RecordHeader } from '../Record'
-import { ErrorLine, useRun } from '../RecordParts'
+import { ErrorLine, Loading, useRun } from '../RecordParts'
 import { MeToo, ServiceState } from '../ServiceNotices'
 import { dailyStatus, SERVICE_STATUS_LABEL, SERVICE_STATUSES, type ServiceDefinition, type ServiceStatus, type StatusNotice, type StatusPage } from '../status'
 
@@ -31,7 +31,7 @@ export default function ServiceStatusPage({ user }: { user: User }) {
   const wrong = page?.services.filter((s) => s.status !== 'operational').length ?? 0
 
   return (
-    <section className="status-page">
+    <section className="narrow-wide">
       <RecordHeader
         title="Service status"
         meta={page && (page.services.length === 0 ? undefined : wrong === 0 ? 'Everything is working' : wrong === 1 ? '1 service has trouble' : `${wrong} services have trouble`)}
@@ -46,12 +46,13 @@ export default function ServiceStatusPage({ user }: { user: User }) {
           )
         }
       />
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
+      {!page && !error && <Loading />}
       {page?.notices.map((n) => (
         <NoticeCard key={n.id} notice={n} staff={staff} services={page.services} onChanged={load} />
       ))}
       {page && page.services.length === 0 && (
-        <p className="muted">No services are listed yet.{user.roles.includes('admin') && !portal && <> Add the ones people ask about, such as email or VPN, under <Link to="/status/services">Set up services</Link>.</>}</p>
+        <p className="empty">No services are listed yet.{user.roles.includes('admin') && !portal && <> Add the ones people ask about, such as email or VPN, under <Link to="/status/services">Set up services</Link>.</>}</p>
       )}
       {page && page.services.length > 0 && (
         <ul className="service-list">
@@ -401,7 +402,7 @@ export function StatusServices() {
       ) : (
         <>
           <ErrorLine>{failed ? 'Could not load the services. Reload the page.' : ''}</ErrorLine>
-          {services?.length === 0 && <p className="muted">None yet. Add the ones people ask about first, such as email, VPN or Wi-Fi.</p>}
+          {services?.length === 0 && <p className="empty">None yet. Add the ones people ask about first, such as email, VPN or Wi-Fi.</p>}
           <ul className="setup-list">
             {services?.map((s) => (
               <li key={s.id}>

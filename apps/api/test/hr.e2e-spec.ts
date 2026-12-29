@@ -288,6 +288,27 @@ describe('Employee records (e2e)', () => {
     await send('patch', '/hr/settings', { switchOffLeavers: true }, hr.cookie).expect(200);
   });
 
+  it('sorts and filters the list on what the person asking can see', async () => {
+    const all = async (query: string, cookie: string) => (await get(`/hr/employees?pageSize=100&${query}`, cookie).expect(200)).body;
+    const names = (await all('sort=name&dir=desc', hr.cookie)).items.map((e: { name: string }) => e.name.toLowerCase());
+    expect(names.length).toBeGreaterThan(2);
+    expect(names).toEqual([...names].sort().reverse());
+    const mine = await all(`filter=${encodeURIComponent(`number=${numbers.worker}`)}`, admin);
+    expect(mine).toMatchObject({ total: 1, items: [{ number: numbers.worker }] });
+    const [{ manager }] = mine.items;
+    const under = await all(`filter=${encodeURIComponent(`manager=${manager.name}`)}`, admin);
+    expect(under.total).toBe(under.items.length);
+    expect(under.items.map((e: { number: string }) => e.number)).toContain(numbers.worker);
+    // Employment details sort and filter only for those who see them.
+    const joined = encodeURIComponent('joinedON2025-04-01');
+    expect((await all(`filter=${joined}`, hr.cookie)).items.map((e: { number: string }) => e.number)).toContain(numbers.worker);
+    expect((await all(`scope=team&filter=${joined}`, boss.cookie)).items.map((e: { number: string }) => e.number)).toContain(numbers.worker);
+    for (const filter of [joined, 'status%3Dnotice', 'type%3Dintern']) await get(`/hr/employees?filter=${filter}`, admin).expect(400);
+    const order = async (query: string) => (await all(query, admin)).items.map((e: { number: string }) => e.number);
+    expect(await order('sort=joined&dir=desc')).toEqual(await order(''));
+    await get('/hr/employees?filter=salary%3D1', hr.cookie).expect(400);
+  });
+
   it('takes corrections from employees to HR and back', async () => {
     await send('post', '/hr/me/corrections', { message: 'Hello' }, agent.cookie).expect(400);
     const [sent] = (await send('post', '/hr/me/corrections', { message: 'My address is 9 New Road' }, worker.cookie).expect(201)).body;

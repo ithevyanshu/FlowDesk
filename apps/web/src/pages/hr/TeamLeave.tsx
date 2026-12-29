@@ -33,7 +33,7 @@ export default function TeamLeave() {
           </div>
         </div>
       )}
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
       {deciding && data?.length === 0 && <p className="empty">{state === 'pending' ? 'Nobody is waiting for an answer.' : 'None here.'}</p>}
       {deciding && !!data?.length && (
         <ul className="corrections">
@@ -135,7 +135,7 @@ function LeaveCalendar() {
           </button>
         </span>
       </div>
-      {error && <p className="error">{error}</p>}
+      <ErrorLine>{error}</ErrorLine>
       <div className="table-scroll" role="region" aria-labelledby="calendar-title" tabIndex={0}>
         <table className="leave-month">
           <thead>

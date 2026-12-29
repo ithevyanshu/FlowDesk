@@ -9,7 +9,6 @@ export default function ContactsList({ me }: { me: User }) {
   const { info } = useFields('contacts')
   return (
     <PagedList<ContactListItem>
-      me={me}
       path="/contacts"
       list="contacts"
       exportTable="contacts"

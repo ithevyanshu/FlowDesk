@@ -13,13 +13,19 @@ export interface RelatedLink {
  */
 export function RecordHeader({
   back,
+  number,
   title,
+  badges,
   meta,
   actions,
   related,
 }: {
   back?: RelatedLink
+  /** A record's number, over its title. */
+  number?: string
   title: ReactNode
+  /** A record's state and what kind it is, under its title. */
+  badges?: ReactNode
   meta?: ReactNode
   actions?: ReactNode
   related?: RelatedLink[]
@@ -34,7 +40,9 @@ export function RecordHeader({
       )}
       <div className="record-title">
         <div>
+          {number && <span className="record-number">{number}</span>}
           <h1>{title}</h1>
+          {badges && <div className="badges">{badges}</div>}
           {meta && <p className="muted record-meta">{meta}</p>}
         </div>
         {actions && <div className="record-actions">{actions}</div>}

@@ -1,5 +1,6 @@
 // Attendance: what its pages share.
 import { formatDay } from './hr'
+import { ListTable, type Column } from './ListTable'
 
 export type DayState = 'present' | 'short' | 'open' | 'missed_out' | 'absent' | 'leave' | 'half_leave' | 'holiday' | 'off' | 'none'
 export interface DayRow {
@@ -64,55 +65,51 @@ export function Totals({ of: s }: { of: Summary }) {
   )
 }
 
+const DAYS: Column<DayRow>[] = [
+  { key: 'day', label: 'Day', className: 'when', render: (d) => `${weekday.format(new Date(`${d.day}T00:00:00Z`))} ${formatDay(d.day)}`, sortValue: (d) => d.day },
+  { key: 'in', label: 'In', render: (d) => (d.late ? <span className="late">{d.checkIn} late</span> : d.checkIn) },
+  { key: 'out', label: 'Out', render: (d) => d.checkOut },
+  { key: 'time', label: 'Time', className: 'qty', render: (d) => d.minutes > 0 && hoursText(d.minutes), sortValue: (d) => d.minutes },
+  {
+    key: 'what',
+    label: 'What it was',
+    render: (d) => (
+      <>
+        <span className={ATTENTION.includes(d.state) ? 'late' : undefined}>{STATE[d.state]}</span>
+        {(d.label || (d.source && SOURCE[d.source])) && <span className="meta">{[d.label, d.source && SOURCE[d.source]].filter(Boolean).join(', ')}</span>}
+      </>
+    ),
+  },
+]
+
 /** A month, one row a day. `onPick` adds a button to put a day right. */
 export function DayTable({ days, action, onPick }: { days: DayRow[]; action?: string; onPick?: (day: DayRow) => void }) {
   const shown = days.filter((d) => d.state !== 'none')
-  if (!shown.length) return <p className="empty">Nothing in this month.</p>
   return (
-    <div className="table-scroll">
-      <table className="tickets people-table">
-        <thead>
-          <tr>
-            <th>Day</th>
-            <th>In</th>
-            <th>Out</th>
-            <th className="qty">Time</th>
-            <th>What it was</th>
-            {onPick && (
-              <th>
-                <span className="sr-only">Change</span>
-              </th>
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((d) => (
-            <tr key={d.day} className={d.state === 'off' || d.state === 'holiday' ? 'day-off' : undefined}>
-              <td className="date">
-                {weekday.format(new Date(`${d.day}T00:00:00Z`))} {formatDay(d.day)}
-              </td>
-              <td className={d.late ? 'late' : undefined}>
-                {d.checkIn}
-                {d.late && ' late'}
-              </td>
-              <td>{d.checkOut}</td>
-              <td className="qty">{d.minutes > 0 && hoursText(d.minutes)}</td>
-              <td>
-                <span className={ATTENTION.includes(d.state) ? 'late' : undefined}>{STATE[d.state]}</span>
-                {(d.label || (d.source && SOURCE[d.source])) && <span className="meta">{[d.label, d.source && SOURCE[d.source]].filter(Boolean).join(', ')}</span>}
-              </td>
-              {onPick && (
-                <td>
+    <ListTable
+      list="attendance-days"
+      columns={[
+        ...DAYS,
+        ...(onPick
+          ? [
+              {
+                key: 'change',
+                label: 'Change',
+                action: true,
+                render: (d: DayRow) => (
                   <button type="button" className="link" onClick={() => onPick(d)} aria-label={`${action} ${formatDay(d.day)}`}>
                     {action}
                   </button>
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+                ),
+              },
+            ]
+          : []),
+      ]}
+      rows={shown}
+      rowKey={(d) => d.day}
+      rowClassName={(d) => (d.state === 'off' || d.state === 'holiday' ? 'day-off' : undefined)}
+      empty="Nothing in this month"
+    />
   )
 }
 

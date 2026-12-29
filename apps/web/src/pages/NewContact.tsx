@@ -7,7 +7,7 @@ import type { Company, Contact } from '../crm'
 import { ContactFields, readContactForm } from '../CrmInputs'
 import { useFields } from '../fields'
 import { Notice, RecordHeader } from '../Record'
-import { useRun } from '../RecordParts'
+import { Loading, useRun } from '../RecordParts'
 
 /** Adds a contact; `?company=ACC0001001` starts with their company filled in. */
 export default function NewContact() {
@@ -40,7 +40,7 @@ export default function NewContact() {
     <section className="narrow">
       <RecordHeader back={back} title="New contact" meta="To add many at once, import a file." />
       {!ready ? (
-        <p className="muted">Loading…</p>
+        <Loading />
       ) : (
         <form className="form" onSubmit={submit}>
           <ContactFields company={company ?? undefined} show={rules.show} required={rules.required} custom={rules.custom} />
