@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, ApiError } from '../api'
 import { RecordHeader } from '../Record'
 import CloneRefresh from './CloneRefresh'
+import CloneRestore from './CloneRestore'
 
 type Mode = 'test' | 'move'
 interface Status {
@@ -9,34 +10,6 @@ interface Status {
   secretsKey: boolean
   backupKey: boolean
 }
-interface Report {
-  name: string
-  mode: Mode
-  masked: boolean
-  counts: Record<string, number>
-  files: number
-  notes: string[]
-}
-
-const COUNT_LABEL: Record<string, string> = {
-  users: 'people',
-  groups: 'groups',
-  categories: 'categories',
-  catalog_items: 'catalog items',
-  kb_articles: 'articles',
-  tickets: 'tickets',
-  subtasks: 'subtasks',
-  problems: 'problems',
-  changes: 'changes',
-  assets: 'assets',
-  companies: 'companies',
-  contacts: 'contacts',
-  deals: 'deals',
-  activities: 'activities',
-  ticket_comments: 'comments',
-  attachments: 'files',
-}
-
 /**
  * Cloning: this whole workspace (setup, people, tickets, files, history) as a file, and a new
  * workspace from such a file. Two kinds: a masked copy to test with, or a move to another server
@@ -46,13 +19,8 @@ export default function Cloning() {
   const [status, setStatus] = useState<Status | null>(null)
   const [mode, setMode] = useState<Mode>('test')
   const [maskText, setMaskText] = useState(false)
-  const [busy, setBusy] = useState<'export' | 'restore' | null>(null)
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [file, setFile] = useState<File | null>(null)
-  const [name, setName] = useState('')
-  const [trust, setTrust] = useState(false)
-  const [admin, setAdmin] = useState({ name: '', email: '', password: '' })
-  const [report, setReport] = useState<Report | null>(null)
 
   useEffect(() => {
     api<Status>('/clones/status')
@@ -61,7 +29,7 @@ export default function Cloning() {
   }, [])
 
   async function download() {
-    setBusy('export')
+    setBusy(true)
     setError('')
     try {
       const res = await fetch(`/api/clones/export?mode=${mode}&maskText=${mode === 'test' && maskText}`, { credentials: 'same-origin' })
@@ -73,32 +41,7 @@ export default function Cloning() {
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not make the clone.')
     } finally {
-      setBusy(null)
-    }
-  }
-
-  async function restore(e: React.FormEvent) {
-    e.preventDefault()
-    if (!file) return
-    setBusy('restore')
-    setError('')
-    setReport(null)
-    const form = new FormData()
-    form.append('file', file)
-    form.append('name', name)
-    form.append('trust', String(trust))
-    if (admin.email) {
-      form.append('adminName', admin.name)
-      form.append('adminEmail', admin.email)
-      form.append('adminPassword', admin.password)
-    }
-    try {
-      setReport(await api<Report>('/clones/restore', { body: form }))
-      setFile(null)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not restore the clone.')
-    } finally {
-      setBusy(null)
+      setBusy(false)
     }
   }
 
@@ -109,7 +52,10 @@ export default function Cloning() {
       <RecordHeader
         title="Cloning"
         meta="Copy this whole workspace (setup, people, tickets, files and history) into a new workspace, here or on another FlowDesk."
-        related={[{ to: '/config-sets', label: 'Config sets' }]}
+        related={[
+          { to: '/connections', label: 'Connections' },
+          { to: '/config-sets', label: 'Config sets' },
+        ]}
       />
 
       {error && (
@@ -144,69 +90,13 @@ export default function Cloning() {
         {moveBlocked && <p className="muted">Moving needs TRANSFER_KEY set on this server and the other one: the file holds everyone’s passwords, so it’s always encrypted.</p>}
         <p className="muted">The file holds this workspace’s data{mode === 'move' ? ', personal data and passwords included' : ''}. Keep it as safe as the workspace itself.</p>
         <div className="actions">
-          <button type="button" disabled={!!busy || !!moveBlocked} onClick={download}>
-            {busy === 'export' ? 'Making the file…' : 'Download clone file'}
+          <button type="button" disabled={busy || !!moveBlocked} onClick={download}>
+            {busy ? 'Making the file…' : 'Download clone file'}
           </button>
         </div>
       </div>
 
-      <h2>Make a new workspace from a clone</h2>
-      <form className="form clone-form" onSubmit={restore}>
-        <label>
-          Clone file (.flowdesk-clone)
-          <input type="file" accept=".flowdesk-clone" onClick={(e) => (e.currentTarget.value = '')} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-        </label>
-        <label>
-          Name of the new workspace
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} placeholder="Such as Hashorn (test)" />
-        </label>
-        <fieldset>
-          <legend>Who signs in to a test copy</legend>
-          <p className="muted">A test copy’s people have no passwords. Give an admin for it, with an email that has no account here yet. A moved workspace doesn’t need one.</p>
-          <div className="clone-admin">
-            <label>
-              Name
-              <input value={admin.name} onChange={(e) => setAdmin({ ...admin, name: e.target.value })} autoComplete="off" />
-            </label>
-            <label>
-              Email
-              <input type="email" value={admin.email} onChange={(e) => setAdmin({ ...admin, email: e.target.value })} autoComplete="off" />
-            </label>
-            <label>
-              Password (12 characters or more)
-              <input type="password" value={admin.password} onChange={(e) => setAdmin({ ...admin, password: e.target.value })} autoComplete="new-password" />
-            </label>
-          </div>
-        </fieldset>
-        <label className="check">
-          <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} />
-          I trust where this file came from, even if it isn’t encrypted with this server’s transfer key
-        </label>
-        <p className="muted">This workspace isn’t changed: the clone becomes a new workspace beside it. Nobody is emailed.</p>
-        <div className="actions">
-          <button type="submit" disabled={!file || name.trim().length < 2 || !!busy}>
-            {busy === 'restore' ? 'Restoring…' : 'Make the workspace'}
-          </button>
-        </div>
-      </form>
-
-      {report && (
-        <div role="status" className="clone-report">
-          <p>
-            <strong>{report.name}</strong> is ready
-            {report.masked ? ', with people masked' : ''}:{' '}
-            {Object.entries(COUNT_LABEL)
-              .filter(([k]) => report.counts[k])
-              .map(([k, label]) => `${report.counts[k]} ${label}`)
-              .join(', ')}
-            .
-          </p>
-          {report.notes.map((n) => (
-            <p key={n}>{n}</p>
-          ))}
-          <p className="muted">Sign out and sign in with an account of the new workspace to open it.</p>
-        </div>
-      )}
+      <CloneRestore />
 
       <CloneRefresh canBackUp={!!status?.backupKey} />
     </section>

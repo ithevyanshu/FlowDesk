@@ -1158,6 +1158,8 @@ tr.config-waiting td { background: var(--warn-soft); }
 .clone-admin { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .clone-report { margin-top: 20px; padding: 16px; border-radius: 8px; background: var(--ok-soft); }
 .clone-report p { margin: 0 0 6px; }
+.pull-key { overflow-wrap: anywhere; user-select: all; }
+.connections table, .connections .clone-report { margin-bottom: 20px; }
 @media (max-width: 720px) { .clone-admin { grid-template-columns: minmax(0, 1fr); } }
 
 /* Menu groups fold open and closed. */

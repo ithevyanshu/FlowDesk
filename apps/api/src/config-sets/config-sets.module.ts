@@ -10,5 +10,6 @@ import { ConfigSetsService } from './config-sets.service.js';
   imports: [AccessModule, FieldsModule],
   controllers: [ConfigSetsController],
   providers: [ConfigSetsService, ConfigSetsPolicy],
+  exports: [ConfigSetsService],
 })
 export class ConfigSetsModule {}

@@ -11,5 +11,6 @@ import { CloneRefreshService } from './refresh.service.js';
   imports: [AccessModule, FieldsModule],
   controllers: [CloneController],
   providers: [CloneService, CloneRefreshService, ClonePolicy],
+  exports: [CloneService, CloneRefreshService],
 })
 export class CloneModule {}

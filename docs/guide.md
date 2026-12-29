@@ -388,10 +388,41 @@ People's emails are unique per server, so a move can only land on a server its p
 
 **Not built yet:**
 - the background job and the command-line clone for very large workspaces (files are capped at 200 MB and handled in memory);
-- pulling directly from another server;
 - an `instance_admin` permission of its own.
 
 The API is `GET /api/clones/export?mode=test|move&maskText=true|false`, `POST /api/clones/restore` (multipart: `file`, `name`, `trust`, and `adminName`, `adminEmail`, `adminPassword` for a test copy), `GET /api/clones/status`, `POST /api/clones/refresh` (multipart: `file`, `confirm`, `trust`, `keepAdmins`, `keepAgentKeys`, `keepBranding`), `GET /api/clones/backups` and `POST /api/clones/backups/:id/undo` (`{ confirm }`).
+
+## Pulling from another FlowDesk
+
+**Administration → Connections** (`/connections`, admins only) moves config sets and clones between two FlowDesks without downloading and uploading files. The side with the data makes a key; the side that wants it uses the key.
+
+**1. Make a pull key** where the data is, under *Let another FlowDesk pull from here*. You choose what it opens, and that can't be changed later:
+
+| The key is for | What it opens | Longest it can last |
+|---|---|---|
+| Config sets | The complete config sets made in this workspace | 30 days |
+| Copy to test with | The whole workspace, people masked, and ticket text blanked too if you tick it | 7 days |
+| Move to another server | The whole workspace, passwords included; needs `TRANSFER_KEY` on both servers | 1 day |
+
+The key is shown once. It stops working when it expires, when it's removed, or when whoever made it is no longer an active admin. The list shows when each key was last used, and every pull is in the audit log under the key's name.
+
+**2. Connect** where you want the data, under *Pull from another FlowDesk*: a name, the other side's address and the key.
+
+**3. Pull**, from the connection's page:
+- **Config sets:** the sets marked Complete there, and whether you already have them. *Retrieve* works like uploading the file: preview it, then commit it.
+- **A clone:** *Make a new workspace from it* or *Refresh this workspace from it*, with the same choices, checks, backup and undo as with a file. The copy is made when you start, so it's always up to date.
+
+*I trust this FlowDesk* is needed when the two servers don't share a `TRANSFER_KEY`, as with files.
+
+**On the server that pulls** (`src/connections/`):
+- `SECRETS_KEY` must be set: keys are stored encrypted. The source keeps only a hash of each.
+- Addresses must be `https://`, and may not be on this machine or a private network. `PULL_PRIVATE_HOSTS=on` allows private ones, over plain `http://` too. Leave it off where strangers can make workspaces, or they could probe your network.
+- Redirects aren't followed, the address that was checked is the one connected to, and answers are capped in size and time (200 MB and 10 minutes for a clone).
+- A proxy in front of either server must allow slow answers on `/api/pull` and `/api/connections`: the source builds the whole copy before it sends any. `docker/nginx.conf` allows 20 minutes.
+
+**Not built yet:** pulling on a schedule. A clone still has to fit in 200 MB.
+
+The API is `/api/pull-keys` and `/api/connections` for admins, and `/api/pull` (`GET /`, `/config-sets`, `/config-sets/:id`, `POST /clone`) for the other server, with the key in `Authorization: Bearer`. Those four count against `LINK_LIMIT` per address, and a key starts a clone at most every 30 seconds. Migration `0034_direct_pull` adds `pull_keys` and `connections`; clones never carry either.
 
 ## System logs
 

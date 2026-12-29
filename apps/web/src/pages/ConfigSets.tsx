@@ -59,7 +59,10 @@ export default function ConfigSets() {
       <RecordHeader
         title="Config sets"
         meta="Setup you change here (groups, categories, the catalog, SLAs, fields, access rules, list layouts and topics) is recorded in your current set. Export a complete set and retrieve it on another FlowDesk to move exactly those changes."
-        related={[{ to: '/import', label: 'Import data' }]}
+        related={[
+          { to: '/connections', label: 'Connections' },
+          { to: '/import', label: 'Import data' },
+        ]}
       />
 
       {error && (

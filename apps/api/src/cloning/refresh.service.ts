@@ -110,6 +110,12 @@ export class CloneRefreshService {
     return rows.map((r) => ({ ...r, canUndo: r.id === latest }));
   }
 
+  /** Whether a refresh could start: a backup can be made, and the name was typed right. */
+  async check(org: string, confirm: string) {
+    this.key();
+    await this.confirmed(org, confirm);
+  }
+
   async refresh(
     actorId: string,
     org: string,

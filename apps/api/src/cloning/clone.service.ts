@@ -209,6 +209,8 @@ export class CloneService {
     actorId: string,
     org: string,
     options: ExportOptions,
+    /** The pull key another FlowDesk used, when it wasn't downloaded by hand. */
+    pullKey?: string,
   ): Promise<{ filename: string; bytes: Buffer; manifest: CloneManifest }> {
     if (options.mode === 'move' && !transferKey()) {
       throw new BadRequestException(
@@ -225,7 +227,10 @@ export class CloneService {
       entityId: org,
       actorId,
       action: 'cloned_out',
-      changes: { clone: { from: null, to: test ? 'copy to test' : 'move' } },
+      changes: {
+        clone: { from: null, to: test ? 'copy to test' : 'move' },
+        ...(pullKey && { pullKey: { from: null, to: pullKey } }),
+      },
     });
     const slug =
       manifest.organisation

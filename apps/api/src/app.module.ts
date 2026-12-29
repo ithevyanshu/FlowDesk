@@ -18,6 +18,7 @@ import { ChangesModule } from './changes/changes.module.js';
 import { ProblemsModule } from './problems/problems.module.js';
 import { ConfigRecorderModule } from './config-sets/recorder.module.js';
 import { ConfigSetsModule } from './config-sets/config-sets.module.js';
+import { ConnectionsModule } from './connections/connections.module.js';
 import { CloneModule } from './cloning/clone.module.js';
 import { SystemLogsModule } from './system-logs/system-logs.module.js';
 import { DataTransferModule } from './data-transfer/data-transfer.module.js';
@@ -112,6 +113,7 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     ConfigRecorderModule,
     ConfigSetsModule,
     CloneModule,
+    ConnectionsModule,
     SystemLogsModule,
     KbModule,
     SearchModule,

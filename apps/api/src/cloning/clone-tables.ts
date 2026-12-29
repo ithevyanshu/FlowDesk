@@ -329,6 +329,9 @@ export const NOT_CLONED = [
   'data_imports',
   'instance',
   'clone_backups',
+  // Ways in to and out of this workspace: a copy must not have them.
+  'pull_keys',
+  'connections',
   'system_logs',
   // Transcripts of AI agent sessions: kept 90 days where they were held, never copied.
   'agent_sessions',

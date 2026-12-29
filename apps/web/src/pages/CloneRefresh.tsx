@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError, formatDate } from '../api'
+import type { Connection } from '../connections'
 
 interface Backup {
   id: string
@@ -22,9 +23,10 @@ const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round
 
 /**
  * Refreshing this workspace from a clone, such as a test workspace from production: everything in
- * it is replaced but what's kept, after a backup that undo puts back for 7 days.
+ * it is replaced but what's kept, after a backup that undo puts back for 7 days. The clone is a
+ * file, or pulled straight from the FlowDesk of a connection.
  */
-export default function CloneRefresh({ canBackUp }: { canBackUp: boolean }) {
+export default function CloneRefresh({ canBackUp, connection, onPulled }: { canBackUp: boolean; connection?: Connection; onPulled?: () => void }) {
   const [workspace, setWorkspace] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [keep, setKeep] = useState({ keepAdmins: true, keepAgentKeys: true, keepBranding: true })
@@ -50,19 +52,24 @@ export default function CloneRefresh({ canBackUp }: { canBackUp: boolean }) {
 
   async function refresh(e: React.FormEvent) {
     e.preventDefault()
-    if (!file) return
+    if (!file && !connection) return
     setBusy(true)
     setError('')
     setDone(null)
     setUndone('')
-    const form = new FormData()
-    form.append('file', file)
-    form.append('confirm', confirm)
-    form.append('trust', String(trust))
-    for (const [k, v] of Object.entries(keep)) form.append(k, String(v))
+    let body: object
+    if (file) {
+      const form = new FormData()
+      form.append('file', file)
+      form.append('confirm', confirm)
+      form.append('trust', String(trust))
+      for (const [k, v] of Object.entries(keep)) form.append(k, String(v))
+      body = form
+    } else body = { confirm, trust, ...keep }
     try {
-      setDone(await api<Refreshed>('/clones/refresh', { body: form }))
+      setDone(await api<Refreshed>(connection ? `/connections/${connection.id}/refresh` : '/clones/refresh', { body }))
       setFile(null)
+      onPulled?.()
       setConfirm('')
       setBackups(await fetchBackups())
     } catch (err) {
@@ -95,17 +102,17 @@ export default function CloneRefresh({ canBackUp }: { canBackUp: boolean }) {
 
   return (
     <>
-      <h2>Refresh this workspace from a clone</h2>
+      <h2>{connection ? 'Refresh this workspace from it' : 'Refresh this workspace from a clone'}</h2>
       <form className="form clone-form" onSubmit={refresh}>
         <p className="muted">
           Everything in {workspace || 'this workspace'} is replaced by the clone: setup, people, tickets, files and history. Use it to bring a test workspace up to
           date with production. A backup is taken first, and you can undo the refresh for 7 days.
         </p>
         {!canBackUp && <p className="muted">Refreshing needs SECRETS_KEY set on this server: the backup holds everyone’s passwords, so it’s always encrypted.</p>}
-        <label>
+        {!connection && <label>
           Clone file (.flowdesk-clone)
           <input type="file" accept=".flowdesk-clone" onClick={(e) => (e.currentTarget.value = '')} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-        </label>
+        </label>}
         <fieldset>
           <legend>Keep from this workspace</legend>
           <label className="check">
@@ -123,7 +130,7 @@ export default function CloneRefresh({ canBackUp }: { canBackUp: boolean }) {
         </fieldset>
         <label className="check">
           <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} />
-          I trust where this file came from, even if it isn’t encrypted with this server’s transfer key
+          {connection ? 'I trust this FlowDesk, even if what it sends isn’t encrypted with this server’s transfer key' : 'I trust where this file came from, even if it isn’t encrypted with this server’s transfer key'}
         </label>
         <label>
           <span>
@@ -132,8 +139,8 @@ export default function CloneRefresh({ canBackUp }: { canBackUp: boolean }) {
           <input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />
         </label>
         <div className="actions">
-          <button type="submit" className="danger" disabled={!file || !canBackUp || !workspace || confirm.trim() !== workspace.trim() || busy}>
-            {busy && !undoing ? 'Refreshing…' : 'Replace this workspace'}
+          <button type="submit" className="danger" disabled={(!file && !connection) || !canBackUp || !workspace || confirm.trim() !== workspace.trim() || busy}>
+            {busy && !undoing ? (connection ? 'Pulling and refreshing…' : 'Refreshing…') : 'Replace this workspace'}
           </button>
         </div>
       </form>

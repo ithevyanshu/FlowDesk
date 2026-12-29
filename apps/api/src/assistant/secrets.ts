@@ -10,7 +10,7 @@ function secretsKey() {
   const raw = process.env.SECRETS_KEY;
   const key = raw ? Buffer.from(raw, 'base64') : undefined;
   if (key?.length !== 32) {
-    throw new ServiceUnavailableException('Set SECRETS_KEY (32 random bytes, base64) on the server to store AI provider keys');
+    throw new ServiceUnavailableException('Set SECRETS_KEY (32 random bytes, base64) on the server to store keys and passwords');
   }
   return key;
 }

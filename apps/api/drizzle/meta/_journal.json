@@ -239,6 +239,13 @@
       "when": 1798532093140,
       "tag": "0033_customer_portal",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798535112173,
+      "tag": "0034_direct_pull",
+      "breakpoints": true
     }
   ]
 }

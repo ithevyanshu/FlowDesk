@@ -48,6 +48,7 @@ import {
   Users,
   UsersRound,
   type LucideProps,
+  Cable,
 } from 'lucide-react'
 import { can, canImport, isSales, isStaff, seesCustomers, type User } from '../api'
 import { recordVisit, type Entry } from './navStore'
@@ -165,6 +166,7 @@ export function modulesFor(user: User): ModuleGroup[] {
     canImport(user) && { path: '/import', label: 'Import data', icon: Upload },
     admin && { path: '/config-sets', label: 'Config sets', icon: PackageCheck },
     admin && { path: '/cloning', label: 'Cloning', icon: CopyPlus },
+    admin && { path: '/connections', label: 'Connections', icon: Cable },
   ])
   return groups
 }

@@ -304,6 +304,8 @@ export class ConfigSetsService {
   async export(
     actorId: string,
     id: string,
+    /** The pull key another FlowDesk used, when it wasn't downloaded by hand. */
+    pullKey?: string,
   ): Promise<{ filename: string; file: ConfigSetFile }> {
     const set = await this.local(id);
     if (set.state !== 'complete')
@@ -343,6 +345,7 @@ export class ConfigSetsService {
     });
     await this.audit(actorId, 'exported', {
       configSet: { from: null, to: set.name },
+      ...(pullKey && { pullKey: { from: null, to: pullKey } }),
     });
     const slug =
       set.name
@@ -452,16 +455,14 @@ export class ConfigSetsService {
           reason: e.reason ?? null,
         });
       }
-      await tx
-        .insert(auditLog)
-        .values({
-          orgId: orgId(),
-          entityType: 'config_set',
-          entityId: set.id,
-          actorId,
-          action: 'retrieved',
-          changes: { configSet: { from: file.set.instanceName, to: set.name } },
-        });
+      await tx.insert(auditLog).values({
+        orgId: orgId(),
+        entityType: 'config_set',
+        entityId: set.id,
+        actorId,
+        action: 'retrieved',
+        changes: { configSet: { from: file.set.instanceName, to: set.name } },
+      });
       return set;
     });
   }
@@ -526,16 +527,14 @@ export class ConfigSetsService {
         })
         .where(eq(configSets.id, setId));
       const applied = rows.filter((r) => r.action === 'apply').length;
-      await tx
-        .insert(auditLog)
-        .values({
-          orgId: orgId(),
-          entityType: 'config_set',
-          entityId: setId,
-          actorId,
-          action: 'committed',
-          changes: { [set.name]: { from: null, to: `${applied} changes` } },
-        });
+      await tx.insert(auditLog).values({
+        orgId: orgId(),
+        entityType: 'config_set',
+        entityId: setId,
+        actorId,
+        action: 'committed',
+        changes: { [set.name]: { from: null, to: `${applied} changes` } },
+      });
       return rows;
     });
     await this.refresh();
@@ -883,16 +882,14 @@ export class ConfigSetsService {
         .update(configSets)
         .set({ state: 'backed_out', updatedAt: new Date() })
         .where(eq(configSets.id, setId));
-      await tx
-        .insert(auditLog)
-        .values({
-          orgId: orgId(),
-          entityType: 'config_set',
-          entityId: setId,
-          actorId,
-          action: 'backed_out',
-          changes: { [set.name]: { from: 'committed', to: 'backed out' } },
-        });
+      await tx.insert(auditLog).values({
+        orgId: orgId(),
+        entityType: 'config_set',
+        entityId: setId,
+        actorId,
+        action: 'backed_out',
+        changes: { [set.name]: { from: 'committed', to: 'backed out' } },
+      });
     });
     await this.refresh();
   }
@@ -975,16 +972,14 @@ export class ConfigSetsService {
     action: string,
     changes: Record<string, { from: unknown; to: unknown }>,
   ) {
-    await this.db
-      .insert(auditLog)
-      .values({
-        orgId: orgId(),
-        entityType: 'config_set',
-        entityId: ENTITY,
-        actorId,
-        action,
-        changes,
-      });
+    await this.db.insert(auditLog).values({
+      orgId: orgId(),
+      entityType: 'config_set',
+      entityId: ENTITY,
+      actorId,
+      action,
+      changes,
+    });
   }
 }
 

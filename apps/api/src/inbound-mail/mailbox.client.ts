@@ -50,6 +50,8 @@ PRIVATE.addAddress('::1', 'ipv6');
 PRIVATE.addAddress('::', 'ipv6');
 PRIVATE.addSubnet('fc00::', 7, 'ipv6');
 PRIVATE.addSubnet('fe80::', 10, 'ipv6');
+// IPv4 addresses a gateway reaches through IPv6.
+PRIVATE.addSubnet('64:ff9b::', 96, 'ipv6');
 
 /** An address of this machine or its network. IPv4 written as IPv6 (::ffff:10.0.0.1) counts as the IPv4. */
 export function isPrivateAddress(address: string) {

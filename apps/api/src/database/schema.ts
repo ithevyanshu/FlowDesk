@@ -1369,6 +1369,56 @@ export const cloneBackups = pgTable(
   (t) => [index('clone_backups_org_created_idx').on(t.orgId, t.createdAt)],
 );
 
+/** What a pull key opens: complete config sets, or this workspace as a clone of one kind. */
+export const PULL_KINDS = ['config_sets', 'test', 'move'] as const;
+export type PullKind = (typeof PULL_KINDS)[number];
+
+/**
+ * Keys an admin makes so another FlowDesk can pull from this workspace, for a short time and one
+ * purpose. Only the hash is kept. A key works while whoever made it is still an active admin here.
+ */
+export const pullKeys = pgTable(
+  'pull_keys',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    name: text('name').notNull(),
+    hash: text('hash').notNull(),
+    kind: text('kind').$type<PullKind>().notNull(),
+    /** Test copies: ticket text blanked and files left out, whatever the other side asks for. */
+    maskText: boolean('mask_text').notNull().default(false),
+    createdById: uuid('created_by_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+    expiresAt: at('expires_at').notNull(),
+    lastUsedAt: at('last_used_at'),
+  },
+  (t) => [index('pull_keys_org_idx').on(t.orgId, t.createdAt)],
+);
+
+/** Another FlowDesk this workspace pulls from: its address and the key made there (encrypted with SECRETS_KEY). */
+export const connections = pgTable(
+  'connections',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    name: text('name').notNull(),
+    url: text('url').notNull(),
+    keyEncrypted: text('key_encrypted').notNull(),
+    /** What the other side said when the connection was made. */
+    kind: text('kind').$type<PullKind>().notNull(),
+    maskText: boolean('mask_text').notNull(),
+    workspace: text('workspace').notNull(),
+    sourceInstance: uuid('source_instance').notNull(),
+    expiresAt: at('expires_at').notNull(),
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    lastPulledAt: at('last_pulled_at'),
+  },
+  (t) => [index('connections_org_idx').on(t.orgId, t.createdAt)],
+);
+
 /**
  * Parent and child tickets: a ticket has at most one parent (one row per child) and any number
  * of children. A parent can't be resolved while a child is still open.
