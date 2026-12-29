@@ -337,6 +337,14 @@ export class CloneService {
           address: '',
           description: '',
         });
+      // What companies were called is in the history too: theirs, and that of tickets and assets.
+      for (const a of tables.audit_log) {
+        const changes = a.changes as Record<string, unknown> | null;
+        if (a.entityType === 'company') a.changes = null;
+        else
+          for (const key of ['company', 'companies'])
+            if (changes?.[key]) changes[key] = { from: null, to: '(masked)' };
+      }
       for (const c of tables.contacts) c.jobTitle = '';
       for (const c of tables.ticket_comments) c.body = '(masked)';
       for (const t of tables.time_entries) t.note = '';

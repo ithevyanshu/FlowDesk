@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuthorizationService } from '@nestjs/authorization';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, count, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
@@ -6,6 +6,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { AccessService } from '../access/access.service.js';
 import { ChangesService, type LinkedRecord } from '../changes/changes.service.js';
 import { customFilterFields, filterSql, type FilterFields } from '../conditions/conditions.js';
+import { CustomersService } from '../crm/customers.service.js';
 import type { Db } from '../database/db.js';
 import {
   ASSET_STATUSES,
@@ -15,6 +16,7 @@ import {
   assets,
   auditLog,
   changes,
+  companies,
   groups,
   problems,
   tickets,
@@ -72,6 +74,11 @@ export const ASSET_FILTERS: FilterFields = {
   updated: { kind: 'date', expr: assets.updatedAt },
 };
 
+/** What people who may see companies filter on besides. */
+const COMPANY_FILTER: FilterFields = {
+  company: { kind: 'text', expr: sql`(select ${companies.name} from ${companies} where ${companies.id} = ${assets.companyId})` },
+};
+
 /** What a short mention of an asset holds. */
 const BRIEF = { id: assets.id, tag: assets.tag, name: assets.name, className: assetClasses.name, status: assets.status };
 const LINK_COLUMN = { ticket: assetLinks.ticketId, change: assetLinks.changeId, problem: assetLinks.problemId } as const;
@@ -88,15 +95,17 @@ export class AssetsService {
     private readonly assignment: AssignmentService,
     private readonly routing: RoutingService,
     private readonly changes: ChangesService,
+    private readonly customers: CustomersService,
   ) {}
 
   // ---------------------------------------------------------------- assets
 
   async create(user: User, input: CreateAssetDto) {
     await this.authorizationService.authorize(AssetPolicy, 'create', user);
-    const { custom: added, attributes = {}, ...given } = input;
+    const { custom: added, attributes = {}, company: companyRef, ...given } = input;
     const type = await this.classOf(input.classId);
-    const values = { ...given, attributes: this.attributes(type, attributes) };
+    const company = companyRef ? await this.customers.company(user, companyRef) : null;
+    const values = { ...given, companyId: company?.id ?? null, attributes: this.attributes(type, attributes) };
     const person = input.ownerId ? await this.person(input.ownerId) : null;
     const group = input.supportGroupId ? await this.assignment.group(input.supportGroupId) : null;
     const state = input.status ?? 'in_use';
@@ -112,6 +121,7 @@ export class AssetsService {
           class: { from: null, to: type.name },
           ...(person && { owner: { from: null, to: person.name } }),
           ...(group && { group: { from: null, to: group.name } }),
+          ...(company && { company: { from: null, to: company.name } }),
         });
         return row.id;
       }),
@@ -121,6 +131,7 @@ export class AssetsService {
 
   async findAll(user: User, query: ListAssetsQuery) {
     const where = await this.listWhere(user, query);
+    const sees = this.customers.sees(user).company;
     const [items, [{ total }]] = await Promise.all([
       this.db
         .select({
@@ -132,13 +143,15 @@ export class AssetsService {
           updatedAt: assets.updatedAt,
           ownerName: owner.name,
           groupName: groups.name,
+          ...(sees && { companyName: companies.name }),
         })
         .from(assets)
         .innerJoin(assetClasses, eq(assetClasses.id, assets.classId))
         .leftJoin(owner, eq(owner.id, assets.ownerId))
         .leftJoin(groups, eq(groups.id, assets.supportGroupId))
+        .leftJoin(companies, eq(companies.id, assets.companyId))
         .where(where)
-        .orderBy(...[sortOrder(ASSET_SORTS, assets.custom, query), asc(assets.name), asc(assets.id)].filter((o) => !!o))
+        .orderBy(...[sortOrder({ ...ASSET_SORTS, ...(sees && { company: companies.name }) }, assets.custom, query), asc(assets.name), asc(assets.id)].filter((o) => !!o))
         .limit(query.pageSize)
         .offset((query.page - 1) * query.pageSize),
       this.db.select({ total: count() }).from(assets).where(where),
@@ -154,12 +167,13 @@ export class AssetsService {
     if (query.class) filters.push(eq(assets.classId, query.class));
     if (query.owner === 'none') filters.push(isNull(assets.ownerId));
     else if (query.owner) filters.push(eq(assets.ownerId, query.owner === 'me' ? user.id : query.owner));
+    if (query.company) filters.push(eq(assets.companyId, (await this.customers.company(user, query.company)).id));
     if (query.group === 'mine') {
       const mine = await this.routing.groupIdsOf(user.id);
       filters.push(mine.length ? inArray(assets.supportGroupId, mine) : sql`false`);
     } else if (query.group) filters.push(eq(assets.supportGroupId, query.group));
     if (query.q) filters.push(or(ilike(assets.tag, likeContains(query.q)), ilike(assets.name, likeContains(query.q)), ilike(assets.serial, likeContains(query.q)))!);
-    const condition = filterSql(query.filter, { ...ASSET_FILTERS, ...customFilterFields(this.fields.fields('assets'), assets.custom) });
+    const condition = filterSql(query.filter, { ...ASSET_FILTERS, ...(this.customers.sees(user).company && COMPANY_FILTER), ...customFilterFields(this.fields.fields('assets'), assets.custom) });
     if (condition) filters.push(condition);
     return and(...filters)!;
   }
@@ -173,19 +187,22 @@ export class AssetsService {
         class: { id: assetClasses.id, name: assetClasses.name, fields: assetClasses.fields },
         owner: { id: owner.id, name: owner.name, email: owner.email },
         group: { id: groups.id, name: groups.name },
+        company: { id: companies.id, number: companies.number, name: companies.name },
       })
       .from(assets)
       .innerJoin(assetClasses, eq(assetClasses.id, assets.classId))
       .leftJoin(owner, eq(owner.id, assets.ownerId))
       .leftJoin(groups, eq(groups.id, assets.supportGroupId))
+      .leftJoin(companies, eq(companies.id, assets.companyId))
       .where(eq(assets.id, id));
-    const { orgId: _o, classId: _c, ownerId: _w, supportGroupId: _g, createdById: _b, ...fields } = row.asset;
+    const { orgId: _o, classId: _c, ownerId: _w, supportGroupId: _g, companyId: _co, createdById: _b, ...fields } = row.asset;
     const [relations, records, affects] = await Promise.all([this.relations(id), this.records(user, id), this.impact([id])]);
     return {
       ...fields,
       class: row.class,
       owner: row.owner,
       group: row.group,
+      company: this.customers.sees(user).company ? row.company : null,
       relations,
       ...records,
       /** What stops working with it: everything that depends on it or runs on it, however far. */
@@ -228,6 +245,14 @@ export class AssetsService {
       const group = input.supportGroupId ? await this.assignment.group(input.supportGroupId) : null;
       set.supportGroupId = group?.id ?? null;
       edits.group = { from: before.group?.name ?? null, to: group?.name ?? null };
+    }
+    if (input.company !== undefined) {
+      const company = input.company ? await this.customers.company(user, input.company) : null;
+      if ((company?.id ?? null) !== row.companyId) {
+        if (!this.customers.sees(user).company) throw new ForbiddenException('You can’t set the customer');
+        set.companyId = company?.id ?? null;
+        edits.company = { from: before.company?.name ?? null, to: company?.name ?? null };
+      }
     }
     const after = { ...row, ...set };
     const custom = this.fields.prepare('assets', { values: this.fields.valuesOf('assets', after), custom: added, before: row.custom, state: after.status, scope: 'update' });

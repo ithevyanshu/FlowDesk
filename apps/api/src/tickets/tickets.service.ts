@@ -33,6 +33,8 @@ import {
   auditLog,
   catalogItems,
   categories,
+  companies,
+  contacts,
   groups,
   organisations,
   problems,
@@ -48,6 +50,7 @@ import {
   type TicketStatus,
   type TicketType,
 } from '../database/schema.js';
+import { CustomersService, type Customer } from '../crm/customers.service.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { RoutingService } from '../routing/routing.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -148,6 +151,14 @@ export const TICKET_FILTERS: FilterFields = {
   resolved: { kind: 'date', expr: tickets.resolvedAt },
 };
 
+/** What people who may see companies, and contacts, filter on besides. */
+const COMPANY_FILTER: FilterFields = {
+  company: { kind: 'text', expr: sql`(select ${companies.name} from ${companies} where ${companies.id} = ${tickets.companyId})` },
+};
+const CONTACT_FILTER: FilterFields = {
+  contact: { kind: 'text', expr: sql`(select ${contacts.name} from ${contacts} where ${contacts.id} = ${tickets.contactId})` },
+};
+
 /**
  * The ORDER BY for a list: the chosen column (empty values last), then newest first so pages
  * stay stable. An added column (u_...) sorts by its value as text.
@@ -185,6 +196,7 @@ export class TicketsService {
     private readonly notifications: NotificationsService,
     private readonly access: AccessService,
     private readonly fields: FieldsService,
+    private readonly customers: CustomersService,
   ) {}
 
   /** `quiet` (imports) writes the ticket without emailing anyone about it. */
@@ -200,6 +212,7 @@ export class TicketsService {
       input.type,
     );
     const requesterId = input.requesterId ?? user.id;
+    let requesterRow: Pick<User, 'id' | 'email' | 'roles'> = user;
     if (requesterId !== user.id) {
       await this.authorizationService.authorize(
         TicketPolicy,
@@ -211,7 +224,9 @@ export class TicketsService {
         where: and(eq(users.id, requesterId), inOrg(users.orgId)),
       });
       if (!target?.active) throw new BadRequestException('Requester not found');
+      requesterRow = target;
     }
+    const customer = await this.customerFor(user, input, requesterRow);
 
     let { categoryId, priority } = input;
     let chain: { id: string; name: string }[] = [];
@@ -289,6 +304,8 @@ export class TicketsService {
           createdById: user.id,
           categoryId,
           catalogItemId: input.catalogItemId,
+          companyId: customer.company?.id,
+          contactId: customer.contact?.id,
           formData: input.formData,
           custom,
           // The same instant the SLA clocks start from, so targets count from when the ticket was raised.
@@ -301,6 +318,21 @@ export class TicketsService {
         })
         .returning({ id: tickets.id });
       await this.audit(tx, ticket.id, user.id, 'created');
+      if (customer.company || customer.contact)
+        await this.audit(
+          tx,
+          ticket.id,
+          customer.given ? user.id : null,
+          'customer_set',
+          {
+            ...(customer.company && {
+              company: { from: null, to: customer.company.name },
+            }),
+            ...(customer.contact && {
+              contact: { from: null, to: customer.contact.id },
+            }),
+          },
+        );
       if (waiting) {
         // A snapshot of the chain: later catalog edits don't change requests in flight.
         await tx
@@ -322,7 +354,12 @@ export class TicketsService {
       if (!waiting)
         await this.slaService.start(
           tx,
-          { id: ticket.id, priority: priority ?? 'P3', type: input.type },
+          {
+            id: ticket.id,
+            priority: priority ?? 'P3',
+            type: input.type,
+            companyId: customer.company?.id ?? null,
+          },
           now,
         );
       if (group) {
@@ -361,9 +398,40 @@ export class TicketsService {
     return this.findOne(user, id);
   }
 
+  /** The customer a new ticket is for: the one staff chose, else the one its requester belongs to. */
+  private async customerFor(
+    user: User,
+    input: CreateTicketDto,
+    requester: Pick<User, 'id' | 'email' | 'roles'>,
+  ): Promise<Customer & { given: boolean }> {
+    if (input.company === undefined && input.contactId === undefined) {
+      // The desk's own people raise the workspace's own tickets.
+      if (isStaff(requester))
+        return { company: null, contact: null, given: false };
+      return { ...(await this.customers.of(requester)), given: false };
+    }
+    if (!isStaff(user))
+      throw new ForbiddenException('You can’t set the customer');
+    const set = await this.customers.chosen(user, input, {
+      companyId: null,
+      contactId: null,
+    });
+    const [company] = await this.customers.named(
+      set.companyId ? [set.companyId] : [],
+    );
+    const name =
+      set.contactId &&
+      (await this.customers.contactNames([set.contactId])).get(set.contactId);
+    return {
+      company: company ?? null,
+      contact: set.contactId && name ? { id: set.contactId, name } : null,
+      given: true,
+    };
+  }
+
   async findAll(user: User, query: ListTicketsQuery) {
     const where = await this.listWhere(user, query);
-    const result = await this.page(where, query);
+    const result = await this.page(where, query, this.customers.sees(user));
     // The status changes this person may make to each ticket, for the task board's lanes.
     return {
       ...result,
@@ -433,16 +501,34 @@ export class TicketsService {
           ilike(tickets.title, likeContains(query.q)),
         )!,
       );
+    const sees = this.customers.sees(user);
+    if (query.company)
+      filters.push(
+        eq(
+          tickets.companyId,
+          (await this.customers.company(user, query.company)).id,
+        ),
+      );
+    if (query.contact) {
+      if (!sees.contact) throw new ForbiddenException();
+      filters.push(eq(tickets.contactId, query.contact));
+    }
     // The condition filter: one table's list also filters on the columns admins added to it.
     const condition = filterSql(query.filter, {
       ...TICKET_FILTERS,
+      ...(sees.company && COMPANY_FILTER),
+      ...(sees.contact && CONTACT_FILTER),
       ...(query.type ? customFilterFields(this.fields.fields(tableFor(query.type)), tickets.custom) : {}),
     });
     if (condition) filters.push(condition);
     return and(...filters)!;
   }
 
-  private async page(where: SQL, query: ListTicketsQuery) {
+  private async page(
+    where: SQL,
+    query: ListTicketsQuery,
+    sees: { company: boolean; contact: boolean },
+  ) {
     const [items, [{ total }]] = await Promise.all([
       this.db
         .select({
@@ -457,6 +543,8 @@ export class TicketsService {
           assigneeName: assignee.name,
           groupName: groups.name,
           categoryName: categories.name,
+          ...(sees.company && { companyName: companies.name }),
+          ...(sees.contact && { contactName: contacts.name }),
           custom: tickets.custom,
           createdAt: tickets.createdAt,
           updatedAt: tickets.updatedAt,
@@ -480,10 +568,20 @@ export class TicketsService {
         .leftJoin(assignee, eq(assignee.id, tickets.assigneeId))
         .leftJoin(groups, eq(groups.id, tickets.assignedGroupId))
         .leftJoin(categories, eq(categories.id, tickets.categoryId))
+        .leftJoin(companies, eq(companies.id, tickets.companyId))
+        .leftJoin(contacts, eq(contacts.id, tickets.contactId))
         .where(where)
         .orderBy(
           ...[
-            sortOrder(TICKET_SORTS, tickets.custom, query),
+            sortOrder(
+              {
+                ...TICKET_SORTS,
+                ...(sees.company && { company: companies.name }),
+                ...(sees.contact && { contact: contacts.name }),
+              },
+              tickets.custom,
+              query,
+            ),
             desc(tickets.createdAt),
             desc(tickets.number),
           ].filter((o) => !!o),
@@ -526,6 +624,12 @@ export class TicketsService {
           name: catalogItems.name,
           formFields: catalogItems.formFields,
         },
+        company: {
+          id: companies.id,
+          number: companies.number,
+          name: companies.name,
+        },
+        contact: { id: contacts.id, name: contacts.name },
       })
       .from(tickets)
       .innerJoin(requester, eq(requester.id, tickets.requesterId))
@@ -534,6 +638,8 @@ export class TicketsService {
       .leftJoin(groups, eq(groups.id, tickets.assignedGroupId))
       .leftJoin(categories, eq(categories.id, tickets.categoryId))
       .leftJoin(catalogItems, eq(catalogItems.id, tickets.catalogItemId))
+      .leftJoin(companies, eq(companies.id, tickets.companyId))
+      .leftJoin(contacts, eq(contacts.id, tickets.contactId))
       .where(
         and(
           inOrg(tickets.orgId),
@@ -554,7 +660,8 @@ export class TicketsService {
     ) {
       throw new NotFoundException('Ticket not found');
     }
-    const { ticket, ...related } = row;
+    const { ticket, company, contact, ...related } = row;
+    const sees = this.customers.sees(user);
     const facts = { ...ticket, ...involved };
     const editable = Object.fromEntries(
       await Promise.all(
@@ -580,6 +687,8 @@ export class TicketsService {
       assignedGroupId: _g,
       categoryId: _cat,
       catalogItemId: _ci,
+      companyId: _co,
+      contactId: _ct,
       problemId,
       ...fields
     } = ticket;
@@ -592,6 +701,8 @@ export class TicketsService {
     return {
       ...fields,
       ...related,
+      company: sees.company ? company : null,
+      contact: sees.contact ? contact : null,
       allowedTransitions: (await this.authorizationService.can(
         TicketPolicy,
         'transition',
@@ -833,7 +944,11 @@ export class TicketsService {
   ) {
     const before = await this.findOne(user, ref);
     const ticket = await this.row(before.id);
-    // Each field the request changes needs its own say-so: priority, category, group, assignee.
+    const customer =
+      input.company === undefined && input.contactId === undefined
+        ? {}
+        : await this.customers.chosen(user, input, ticket);
+    // Each field the request changes needs its own say-so: priority, category, group, assignee, customer.
     const asked: [TicketField, boolean][] = [
       ['priority', !!input.priority && input.priority !== ticket.priority],
       [
@@ -850,6 +965,8 @@ export class TicketsService {
         input.assigneeId !== undefined &&
           input.assigneeId !== ticket.assigneeId,
       ],
+      ['company', customer.companyId !== undefined && input.company !== undefined],
+      ['contact', customer.contactId !== undefined && input.contactId !== undefined],
     ];
     const changing = asked
       .filter(([, changed]) => changed)
@@ -877,8 +994,22 @@ export class TicketsService {
         field,
       );
 
-    const set: Partial<TicketRow> = {};
+    const set: Partial<TicketRow> = { ...customer };
     const changes: Changes = {};
+    if (customer.companyId !== undefined) {
+      const names = await this.customers.named(
+        [ticket.companyId, customer.companyId].filter((c) => !!c) as string[],
+      );
+      const name = (id: string | null) =>
+        names.find((c) => c.id === id)?.name ?? null;
+      changes.company = {
+        from: name(ticket.companyId),
+        to: name(customer.companyId),
+      };
+    }
+    // By id: activity() says what they're called now, so erasing one leaves no name here.
+    if (customer.contactId !== undefined)
+      changes.contact = { from: ticket.contactId, to: customer.contactId };
     if (input.priority && input.priority !== ticket.priority) {
       set.priority = input.priority;
       changes.priority = { from: ticket.priority, to: input.priority };
@@ -1004,12 +1135,10 @@ export class TicketsService {
         throw new ConflictException(
           'The ticket changed meanwhile; reload and try again',
         );
-      if (set.priority)
-        await this.slaService.reprioritise(
-          tx,
-          { id: ticket.id, priority: set.priority, type: ticket.type },
-          new Date(),
-        );
+      if (set.priority || set.companyId !== undefined)
+        await this.slaService.reprioritise(tx, after, new Date());
+      if (set.companyId)
+        await this.slaService.startMissing(tx, after, new Date());
       await this.audit(tx, ticket.id, user.id, 'updated', changes);
       // A new assignee hears of it; with nobody assigned, a new group's queue does.
       const assigneeNow =
@@ -1207,13 +1336,43 @@ export class TicketsService {
     const problems = this.access.can(user, 'problems', 'read');
     const planned = this.access.can(user, 'changes', 'read');
     const owned = this.access.can(user, 'assets', 'read');
-    if (problems && planned && owned) return entries;
-    return entries
+    const told = await this.withCustomers(user, entries);
+    if (problems && planned && owned) return told;
+    return told
       .filter((e) => (problems || !e.action.startsWith('problem_')) && (planned || !e.action.startsWith('change_')) && (owned || !e.action.startsWith('asset_')))
       .map((e) => {
         const { because: _, ...changes } = (e.changes ?? {}) as Changes;
         return { ...e, changes: e.changes && changes };
       });
+  }
+
+  /** History with contacts by name, and without the customer for people who may not see it. */
+  private async withCustomers<
+    T extends { action: string; changes: Changes | null },
+  >(user: User, entries: T[]): Promise<T[]> {
+    const mentions = (e: T) =>
+      !!e.changes &&
+      ['customer_set', 'updated'].includes(e.action) &&
+      ('company' in e.changes || 'contact' in e.changes);
+    if (!entries.some(mentions)) return entries;
+    const sees = this.customers.sees(user);
+    const names = await this.customers.contactNames(
+      entries.filter(mentions).flatMap((e) =>
+        [e.changes!.contact?.from, e.changes!.contact?.to].filter(
+          (id) => typeof id === 'string',
+        ),
+      ),
+    );
+    const name = (id: unknown) =>
+      typeof id === 'string' ? (names.get(id) ?? null) : null;
+    return entries.flatMap((e) => {
+      if (!mentions(e)) return [e];
+      const { company, contact, ...changes } = e.changes!;
+      if (sees.company && company) changes.company = company;
+      if (sees.contact && contact)
+        changes.contact = { from: name(contact.from), to: name(contact.to) };
+      return Object.keys(changes).length ? [{ ...e, changes }] : [];
+    });
   }
 
   /** The ticket row with its approval chain: what the access rules' conditions look at. */

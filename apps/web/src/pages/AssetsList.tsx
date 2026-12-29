@@ -32,8 +32,8 @@ export default function AssetsList({ me }: { me: User }) {
         ...classes.map((c) => ({ label: c.name, query: { class: c.id, group: '' } })),
       ]}
       placeholder="Search tag, name, serial or Sys ID"
-      columns={assetColumns(info)}
-      filterFields={assetFilterFields(info)}
+      columns={assetColumns(me, info)}
+      filterFields={assetFilterFields(me, info)}
       related={assetLinks(me)}
       actions={
         can(me, 'assets', 'create') && (

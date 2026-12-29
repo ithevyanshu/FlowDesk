@@ -1,7 +1,10 @@
 import { z } from 'zod';
+import { companyRefSchema } from '../crm/crm.schemas.js';
 import { PRIORITIES, TICKET_TYPES } from '../database/schema.js';
 import { SLA_STATES } from './sla.service.js';
 
+/** The customers it's for; none means every ticket no such definition covers. */
+const companies = z.array(companyRefSchema).max(200);
 const minutes = z.number().int().min(1).max(60 * 24 * 365);
 
 export const slaDefinitionSchema = z
@@ -17,6 +20,7 @@ export const slaDefinitionSchema = z
     calendarId: z.uuid().nullable(),
     warnAtPercent: z.number().int().min(1).max(99),
     active: z.boolean().optional(),
+    companies: companies.optional(),
     /** Values for the columns admins added, by key. */
     custom: z.record(z.string().max(60), z.unknown()).optional(),
   })
@@ -35,6 +39,7 @@ export const updateSlaDefinitionSchema = z
     calendarId: z.uuid().nullable(),
     warnAtPercent: z.number().int().min(1).max(99),
     active: z.boolean(),
+    companies,
     custom: z.record(z.string().max(60), z.unknown()),
   })
   .partial()

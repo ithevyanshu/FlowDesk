@@ -5,6 +5,7 @@ import { COMPANY_STATUS_LABEL, CompanyState, type Company, type CompanyStatus, t
 import { CompanyFields, readCompanyForm } from '../CrmInputs'
 import { CustomFacts } from '../FieldInputs'
 import { useFields } from '../fields'
+import { CompanyWork } from '../CustomerWork'
 import { recordVisit } from '../nav/navStore'
 import { describeEdit, ErrorLine, History, useRun } from '../RecordParts'
 import { Fact } from './TicketDetail'
@@ -140,6 +141,7 @@ export default function CompanyDetail({ me }: { me: User }) {
               </ul>
             </section>
           )}
+          <CompanyWork key={company.number} me={me} company={company.number} />
           <History activity={activity} describe={describe} />
         </article>
         <aside>

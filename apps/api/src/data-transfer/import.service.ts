@@ -349,6 +349,7 @@ export class ImportService {
         },
         { key: 'owner', label: 'Owner', aliases: ['assigned_to', 'user'] },
         { key: 'support_group', label: 'Support group', aliases: ['group'] },
+        ...this.companyTarget(),
         { key: 'location', label: 'Location' },
         { key: 'description', label: 'Description', aliases: ['notes'] },
       ],
@@ -507,7 +508,24 @@ export class ImportService {
         aliases: ['group'],
       },
       { key: 'assigned_to', label: 'Assigned to', aliases: ['assignee'] },
+      ...this.companyTarget(),
+      ...(this.access.inUse('contacts')
+        ? [{ key: 'contact', label: 'Contact', aliases: ['contact_email'] }]
+        : []),
     ];
+  }
+
+  /** Only where the workspace uses the CRM. */
+  private companyTarget(): ImportTarget[] {
+    return this.access.inUse('companies')
+      ? [
+          {
+            key: 'company',
+            label: 'Company',
+            aliases: ['company_name', 'account_name', 'customer'],
+          },
+        ]
+      : [];
   }
 
   /** Each column to the target with the same name, label or a known other name; each target once. */
@@ -809,6 +827,8 @@ export class ImportService {
       ? await l.group(v.assignment_group)
       : undefined;
     const assigneeId = v.assigned_to ? await l.staff(v.assigned_to) : undefined;
+    const company = v.company ? await l.company(v.company) : undefined;
+    const contactId = v.contact ? await l.contact(v.contact) : undefined;
     const quiet = !req.notify;
 
     const key =
@@ -849,6 +869,8 @@ export class ImportService {
         ...(assignedGroupId &&
           assignedGroupId !== ticket.assignedGroupId && { assignedGroupId }),
         ...(assigneeId && assigneeId !== ticket.assigneeId && { assigneeId }),
+        ...(company && company !== ticket.companyId && { company }),
+        ...(contactId && contactId !== ticket.contactId && { contactId }),
         ...(Object.entries(custom).some(
           ([k, value]) => !same(ticket.custom[k], value),
         ) && { custom }),
@@ -891,6 +913,8 @@ export class ImportService {
       categoryId,
       catalogItemId,
       requesterId,
+      company,
+      contactId,
       custom,
     });
     this.fields.prepare(table, {
@@ -1114,6 +1138,7 @@ export class ImportService {
       location: v.location,
       description: v.description,
     };
+    const company = v.company ? await l.company(v.company) : undefined;
     const match =
       req.match === 'sys_id' && v.sys_id
         ? eq(assets.id, v.sys_id)
@@ -1140,6 +1165,7 @@ export class ImportService {
         ...changed(row, rest, custom),
         ...(tag && tag.toLowerCase() !== row.tag.toLowerCase() && { tag }),
         ...(Object.keys(different).length && { attributes: different }),
+        ...(company && company !== row.companyId && { company }),
       });
       const claims = `id:${row.id}`;
       if (!Object.keys(dto).length)
@@ -1169,7 +1195,12 @@ export class ImportService {
           `An asset with the tag ${v.tag} already exists: match rows by tag to update it`,
         );
     }
-    const dto = check(createAssetSchema, { ...values, attributes, custom });
+    const dto = check(createAssetSchema, {
+      ...values,
+      company,
+      attributes,
+      custom,
+    });
     return {
       action: 'create',
       ref: dto.tag ?? dto.name,
@@ -1674,6 +1705,25 @@ class Lookups {
     if (!id)
       throw new RowError(
         `No company called ${name}: add it, or import companies first`,
+      );
+    return id;
+  }
+
+  /** By email, among those not erased. */
+  async contact(email: string) {
+    const normalized = normalizeEmail(email);
+    const id = await this.once(`contact:${normalized}`, async () => {
+      const rows = await this.db
+        .select({ id: contacts.id })
+        .from(contacts)
+        .where(and(inOrg(contacts.orgId), eq(contacts.email, normalized)));
+      if (rows.length > 1)
+        throw new RowError(`${rows.length} contacts have the email ${email}`);
+      return rows[0]?.id;
+    });
+    if (!id)
+      throw new RowError(
+        `No contact with the email ${email}: add them, or import contacts first`,
       );
     return id;
   }

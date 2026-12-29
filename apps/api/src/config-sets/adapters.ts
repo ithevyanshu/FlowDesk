@@ -7,6 +7,7 @@ import {
   asc,
   eq,
   getTableColumns,
+  inArray,
   isNull,
   sql,
   type SQL,
@@ -23,6 +24,7 @@ import {
   catalogItemApprovers,
   catalogItems,
   categories,
+  companies,
   CUSTOM_FIELD_TYPES,
   groups,
   listLayouts,
@@ -37,11 +39,15 @@ import {
   type TopicFlow,
 } from '../database/schema.js';
 import { formFieldsSchema } from '../catalog/catalog.schemas.js';
+import { checkOverlap } from '../sla/overlap.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { flowSchema } from '../topics/topics.schemas.js';
 
 /** A database or a transaction: adapters work in either. */
-export type Tx = Pick<Db, 'select' | 'insert' | 'update' | 'delete'>;
+export type Tx = Pick<
+  Db,
+  'select' | 'insert' | 'update' | 'delete' | 'execute'
+>;
 
 export const CONFIG_TABLES = [
   'groups',
@@ -63,7 +69,13 @@ export interface Snapshot {
 
 /** Something a snapshot points at, by name: it must exist on the target, or come in the same set. */
 export interface Ref {
-  kind: 'groups' | 'categories' | 'catalog_items' | 'users' | 'calendars';
+  kind:
+    | 'groups'
+    | 'categories'
+    | 'catalog_items'
+    | 'users'
+    | 'calendars'
+    | 'companies';
   name: string;
 }
 
@@ -121,6 +133,14 @@ async function idByName(
   name: string | null | undefined,
 ): Promise<string | null> {
   if (!name) return null;
+  if (kind === 'companies') {
+    const rows = await tx
+      .select({ id: companies.id })
+      .from(companies)
+      .where(and(inOrg(companies.orgId), lower(companies.name, name)));
+    // Two with the same name can't be told apart.
+    return rows.length === 1 ? rows[0].id : null;
+  }
   const [row] =
     kind === 'groups'
       ? await tx
@@ -477,13 +497,11 @@ const catalogAdapter: Adapter = {
       .where(eq(catalogItemApprovers.catalogItemId, id));
     const approvers = d.approvers as string[];
     for (const [i, email] of approvers.entries()) {
-      await tx
-        .insert(catalogItemApprovers)
-        .values({
-          catalogItemId: id,
-          step: i + 1,
-          userId: (await need(tx, 'users', email))!,
-        });
+      await tx.insert(catalogItemApprovers).values({
+        catalogItemId: id,
+        step: i + 1,
+        userId: (await need(tx, 'users', email))!,
+      });
     }
     return id;
   },
@@ -532,6 +550,8 @@ const slaAdapter: Adapter = {
       calendar: text(100).nullable(),
       warnAtPercent: z.number().int().min(1).max(99),
       active: z.boolean(),
+      /** The customers it's for, by name. Left out when it's for everyone. */
+      companies: z.array(text(200)).min(1).max(200).optional(),
       custom,
     })
     .strict(),
@@ -541,6 +561,15 @@ const slaAdapter: Adapter = {
       .from(slaPolicies)
       .where(and(eq(slaPolicies.id, id), inOrg(slaPolicies.orgId)));
     if (!s) return null;
+    const chosen = s.companyIds.length
+      ? await tx
+          .select({ name: companies.name })
+          .from(companies)
+          .where(
+            and(inOrg(companies.orgId), inArray(companies.id, s.companyIds)),
+          )
+          .orderBy(asc(companies.name))
+      : [];
     return {
       name: s.name || `${s.priority} ${s.ticketType ?? 'tickets'}`,
       key: slaKey(s.priority, s.ticketType, s.name),
@@ -554,6 +583,7 @@ const slaAdapter: Adapter = {
         calendar: await nameOf(tx, businessCalendars, s.calendarId),
         warnAtPercent: s.warnAtPercent,
         active: s.active,
+        ...(chosen.length && { companies: chosen.map((c) => c.name) }),
         custom: s.custom,
       },
     };
@@ -576,9 +606,19 @@ const slaAdapter: Adapter = {
       );
     return row?.id ?? null;
   },
-  refs: (d) =>
-    d.calendar ? [{ kind: 'calendars', name: d.calendar as string }] : [],
+  refs: (d) => [
+    ...(d.calendar
+      ? [{ kind: 'calendars' as const, name: d.calendar as string }]
+      : []),
+    ...((d.companies as string[] | undefined) ?? []).map((name) => ({
+      kind: 'companies' as const,
+      name,
+    })),
+  ],
   async write(tx, d, targetId) {
+    const companyIds: string[] = [];
+    for (const name of (d.companies as string[] | undefined) ?? [])
+      companyIds.push((await need(tx, 'companies', name))!);
     const values = {
       name: d.name as string,
       description: d.description as string,
@@ -589,6 +629,7 @@ const slaAdapter: Adapter = {
       calendarId: await need(tx, 'calendars', d.calendar as string | null),
       warnAtPercent: d.warnAtPercent as number,
       active: d.active as boolean,
+      companyIds,
       custom: d.custom as Record<string, unknown>,
     };
     if (targetId) {
@@ -596,12 +637,14 @@ const slaAdapter: Adapter = {
         .update(slaPolicies)
         .set({ ...values, updatedAt: new Date() })
         .where(and(eq(slaPolicies.id, targetId), inOrg(slaPolicies.orgId)));
+      await checkOverlap(tx, targetId);
       return targetId;
     }
     const [row] = await tx
       .insert(slaPolicies)
       .values({ ...values, orgId: orgId() })
       .returning({ id: slaPolicies.id });
+    await checkOverlap(tx, row.id);
     return row.id;
   },
   remove: () =>

@@ -173,6 +173,9 @@ export interface TicketListItem {
   assigneeName: string | null
   groupName: string | null
   categoryName: string | null
+  /** The customer it's for, for people who may see companies and contacts. */
+  companyName?: string | null
+  contactName?: string | null
   createdAt: string
   updatedAt: string
   /** The resolution clock; null when none runs (awaiting approval, or no SLA policy). */
@@ -224,6 +227,9 @@ export interface SlaDefinition {
   running?: number
   /** Values of the columns admins added, by key. */
   custom?: Record<string, unknown>
+  /** How many companies it's only for; 0 means everyone. Which ones, for people who may see companies. */
+  forCompanies: number
+  companies: { id: string; number: string; name: string }[]
 }
 
 /** One clock on one ticket, for the list of every ticket's SLAs. */
@@ -296,7 +302,10 @@ export interface Ticket {
   allowedTransitions: { to: TicketStatus; requires?: NoteKind }[]
   canEdit: boolean
   /** Which fields the access rules let this person change now; custom: the columns admins added. */
-  editable: Record<'priority' | 'category' | 'group' | 'assignee' | 'custom', boolean>
+  editable: Record<'priority' | 'category' | 'group' | 'assignee' | 'company' | 'contact' | 'custom', boolean>
+  /** The customer it's for, for people who may see companies and contacts. */
+  company: (Ref & { number: string }) | null
+  contact: Ref | null
   canComment: boolean
   canAddWorkNote: boolean
   slas: Sla[]

@@ -105,6 +105,14 @@ export function PagedList<T extends { id: string }>({
         }
         related={related}
       />
+      {/^ACC/i.test(params.get('company') ?? '') && (
+        <p className="filter-note">
+          Showing one company’s {noun[1]}.{' '}
+          <button type="button" className="link" onClick={() => update({ company: '' })}>
+            Show every company’s
+          </button>
+        </p>
+      )}
       <div className="filters">
         {views.length > 1 && (
           <div className="tabs" role="tablist">

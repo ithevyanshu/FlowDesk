@@ -1,5 +1,5 @@
 // The fields each paged list filters on, matching the API's TICKET_FILTERS and SUBTASK_FILTERS.
-import { isStaff, PRIORITY_LABEL, STATUS_LABEL, SUBTASK_STATUS_LABEL, SUBTASK_STATUSES, TYPE_LABEL, type Priority, type TicketStatus, type TicketType, type User } from './api'
+import { can, isStaff, PRIORITY_LABEL, STATUS_LABEL, SUBTASK_STATUS_LABEL, SUBTASK_STATUSES, TYPE_LABEL, type Priority, type TicketStatus, type TicketType, type User } from './api'
 import { customFilterFields, type FilterField } from './conditions'
 import type { TableInfo } from './fields'
 
@@ -17,6 +17,8 @@ export function ticketFilterFields(user: User, type?: TicketType, added?: TableI
     { key: 'status', label: 'Status', kind: 'choice', choices: (Object.keys(STATUS_LABEL) as TicketStatus[]).map((s) => ({ value: s, label: STATUS_LABEL[s] })) },
     text('category', 'Category'),
     ...(isStaff(user) ? [text('requester', 'Requester')] : []),
+    ...(can(user, 'companies', 'read') ? [text('company', 'Company')] : []),
+    ...(can(user, 'contacts', 'read') ? [text('contact', 'Contact')] : []),
     text('group', 'Assignment group'),
     text('assignee', 'Assigned to'),
     { key: 'opened', label: 'Opened', kind: 'date' },

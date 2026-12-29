@@ -20,26 +20,26 @@ export class SlaController {
 
   @Get('sla-definitions')
   @Can(SlaPolicy, 'view')
-  list() {
-    return this.definitions.list();
+  list(@CurrentUser() user: User) {
+    return this.definitions.list(user);
   }
 
   @Get('sla-definitions/:id')
   @Can(SlaPolicy, 'view')
-  get(@Param('id', { schema: slaIdSchema }) id: string) {
-    return this.definitions.get(id);
+  get(@CurrentUser() user: User, @Param('id', { schema: slaIdSchema }) id: string) {
+    return this.definitions.get(user, id);
   }
 
   @Post('sla-definitions')
   @Can(SlaPolicy, 'create')
-  create(@CurrentUser('id') actorId: string, @Body({ schema: slaDefinitionSchema }) body: SlaDefinitionDto) {
-    return this.definitions.create(actorId, body);
+  create(@CurrentUser() user: User, @Body({ schema: slaDefinitionSchema }) body: SlaDefinitionDto) {
+    return this.definitions.create(user, body);
   }
 
   @Patch('sla-definitions/:id')
   @Can(SlaPolicy, 'manage')
-  update(@CurrentUser('id') actorId: string, @Param('id', { schema: slaIdSchema }) id: string, @Body({ schema: updateSlaDefinitionSchema }) body: UpdateSlaDefinitionDto) {
-    return this.definitions.update(actorId, id, body);
+  update(@CurrentUser() user: User, @Param('id', { schema: slaIdSchema }) id: string, @Body({ schema: updateSlaDefinitionSchema }) body: UpdateSlaDefinitionDto) {
+    return this.definitions.update(user, id, body);
   }
 
   /** Business-hours calendars a definition can count in. */

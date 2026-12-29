@@ -215,14 +215,14 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'services', 'read') && <Route path="/status" element={<ServiceStatusPage user={user} />} />}
       {can(user, 'status_notices', 'create') && <Route path="/status/new" element={<NewNotice />} />}
       {can(user, 'services', 'write') && <Route path="/status/services" element={<StatusServices />} />}
-      {isStaff(user) && <Route path="/time" element={<TimeReport />} />}
+      {isStaff(user) && <Route path="/time" element={<TimeReport me={user} />} />}
       {can(user, 'changes', 'read') && <Route path="/changes/calendar" element={<ChangeCalendar me={user} />} />}
       {can(user, 'changes', 'read') && <Route path="/changes/setup" element={<ChangeSetup me={user} />} />}
       {can(user, 'changes', 'create') && <Route path="/changes/new" element={<NewChange />} />}
       <Route path="/changes/:ref" element={<ChangeDetail me={user} />} />
 
       {can(user, 'assets', 'read') && <Route path="/assets" element={<AssetsList me={user} />} />}
-      {can(user, 'assets', 'create') && <Route path="/assets/new" element={<NewAsset />} />}
+      {can(user, 'assets', 'create') && <Route path="/assets/new" element={<NewAsset me={user} />} />}
       {can(user, 'assets', 'read') && <Route path="/assets/:ref" element={<AssetDetail me={user} />} />}
       {admin && can(user, 'assets', 'read') && <Route path="/asset-classes" element={<AssetClasses />} />}
       {can(user, 'companies', 'read') && <Route path="/companies" element={<CompaniesList me={user} />} />}

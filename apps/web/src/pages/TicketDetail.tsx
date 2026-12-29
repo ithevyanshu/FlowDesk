@@ -6,6 +6,7 @@ import { ListTable } from '../ListTable'
 import { ticketSlaColumns } from '../sla'
 import { readCustom, useFields } from '../fields'
 import { CustomFacts, CustomInputs } from '../FieldInputs'
+import { CustomerFields, readCustomer } from '../CustomerInputs'
 import { subtaskColumns } from '../subtasks'
 import { problemState } from '../problems'
 import { LinkedAssets } from '../LinkedAssets'
@@ -182,7 +183,7 @@ export default function TicketDetail({ user }: { user: User }) {
 
         <aside>
           {ticket.canEdit ? (
-            <EditPanel key={ticket.updatedAt} ticket={ticket} rules={rules} onChanged={reload} />
+            <EditPanel key={ticket.updatedAt} me={user} ticket={ticket} rules={rules} onChanged={reload} />
           ) : (
             <>
               <dl className="facts">
@@ -194,6 +195,22 @@ export default function TicketDetail({ user }: { user: User }) {
             </>
           )}
           <dl className="facts">
+            {ticket.company && (
+              <div>
+                <dt>Company</dt>
+                <dd>
+                  <Link to={`/companies/${ticket.company.number}`}>{ticket.company.name}</Link>
+                </dd>
+              </div>
+            )}
+            {ticket.contact && (
+              <div>
+                <dt>Contact</dt>
+                <dd>
+                  <Link to={`/contacts/${ticket.contact.id}`}>{ticket.contact.name}</Link>
+                </dd>
+              </div>
+            )}
             <Fact label="Requester" value={`${ticket.requester.name} (${ticket.requester.email})`} />
             {ticket.createdBy.id !== ticket.requester.id && <Fact label="Raised by" value={ticket.createdBy.name} />}
             {ticket.catalogItem && <Fact label="Catalog item" value={ticket.catalogItem.name} />}
@@ -459,7 +476,7 @@ export function Actions({ ticket, onChanged, children }: { ticket: Ticket; onCha
   )
 }
 
-function EditPanel({ ticket, rules, onChanged }: { ticket: Ticket; rules: ReturnType<typeof useFields>; onChanged: () => void }) {
+function EditPanel({ me, ticket, rules, onChanged }: { me: User; ticket: Ticket; rules: ReturnType<typeof useFields>; onChanged: () => void }) {
   const [categories, setCategories] = useState<Category[]>([])
   const [groups, setGroups] = useState<Group[]>([])
   const [agents, setAgents] = useState<User[]>([])
@@ -493,6 +510,10 @@ function EditPanel({ ticket, rules, onChanged }: { ticket: Ticket; rules: Return
     setBusy(true)
     setError('')
     try {
+      if (can.company) {
+        const { company, contactId } = await readCustomer(form)
+        Object.assign(body, { company, ...(can.contact && { contactId }) })
+      }
       await api(`/tickets/${ticket.number}`, { method: 'PATCH', body })
       onChanged()
     } catch (e) {
@@ -562,6 +583,7 @@ function EditPanel({ ticket, rules, onChanged }: { ticket: Ticket; rules: Return
           ))}
         </select>
       </label>
+      {ticket.editable.company && <CustomerFields me={me} company={ticket.company} contact={ticket.contact} contactOff={!ticket.editable.contact} />}
       <CustomInputs fields={rules.custom} values={ticket.custom} required={rules.required} disabled={!ticket.editable.custom} />
       {error && (
         <p role="alert" className="error">
@@ -585,6 +607,10 @@ const FIELD_LABEL: Record<string, string> = {
 function describe(a: Activity): string {
   const c = a.changes ?? {}
   if (a.action === 'created') return 'created the ticket'
+  if (a.action === 'customer_set') {
+    const who = [c.company?.to, c.contact?.to].filter(Boolean).map(String)
+    return a.actor ? `raised it for ${who.reverse().join(' at ')}` : `matched it to ${who.reverse().join(' at ')} from who the requester is`
+  }
   if (a.action === 'approval_requested') return `asked for approval from ${((c.approvers?.to as string[] | undefined) ?? []).join(', then ')}`
   if (a.action === 'subtask_added') return `added subtask ${String(c.subtask?.to)} for ${String(c.group?.to)}`
   if (a.action === 'subtask_closed')
@@ -620,7 +646,7 @@ function describe(a: Activity): string {
     return `changed status from ${STATUS_LABEL[c.status.from as TicketStatus]} to ${to}${c.because ? ` with ${String(c.because.to)}` : ''}${note ? `: “${String(note)}”` : ''}`
   }
   const parts = Object.entries(c).map(
-    ([k, v]) => `${FIELD_LABEL[k] ?? k} ${v.from ? `from ${String(v.from)} ` : ''}to ${v.to ? String(v.to) : 'nobody'}`,
+    ([k, v]) => `${FIELD_LABEL[k] ?? k} ${v.from ? `from ${String(v.from)} ` : ''}to ${v.to ? String(v.to) : k === 'company' ? 'none' : 'nobody'}`,
   )
   return `changed ${parts.join(', ')}`
 }

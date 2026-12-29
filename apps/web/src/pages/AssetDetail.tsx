@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { api, ApiError, formatDate, type Activity, type User } from '../api'
+import { api, ApiError, can, formatDate, type Activity, type User } from '../api'
 import { AssetFields, AssetPicker, readAsset, readAssetForm } from '../AssetInputs'
 import { ASSET_STATUS_LABEL, AssetState, classFields, RELATION_LABEL, type Asset, type AssetRelated, type AssetRelationType } from '../assets'
 import { changeState } from '../changes'
@@ -75,6 +75,14 @@ export default function AssetDetail({ me }: { me: User }) {
           <dl className="facts plan-facts">
             {rules.show('owner') && <Fact label="Owner" value={asset.owner?.name ?? 'Nobody'} />}
             {rules.show('support_group') && <Fact label="Support group" value={asset.group?.name ?? 'None'} />}
+            {asset.company && (
+              <div>
+                <dt>Company</dt>
+                <dd>
+                  <Link to={`/companies/${asset.company.number}`}>{asset.company.name}</Link>
+                </dd>
+              </div>
+            )}
             {rules.show('location') && <Fact label="Location" value={asset.location || 'Not set'} />}
             {rules.show('serial') && <Fact label="Serial number" value={asset.serial || 'Not set'} />}
           </dl>
@@ -88,6 +96,7 @@ export default function AssetDetail({ me }: { me: User }) {
           {asset.canEdit && (
             <EditPanel
               key={asset.updatedAt}
+              me={me}
               asset={asset}
               onSaved={(tag) => {
                 if (tag !== asset.tag) navigate(`/assets/${tag}`, { replace: true })
@@ -208,7 +217,7 @@ function Relations({ asset, path, onChanged }: { asset: Asset; path: string; onC
   )
 }
 
-function EditPanel({ asset, onSaved }: { asset: Asset; onSaved: (tag: string) => void }) {
+function EditPanel({ me, asset, onSaved }: { me: User; asset: Asset; onSaved: (tag: string) => void }) {
   const rules = useFields('assets', asset.status)
   const { busy, error, run } = useRun(() => {})
   return (
@@ -216,13 +225,16 @@ function EditPanel({ asset, onSaved }: { asset: Asset; onSaved: (tag: string) =>
       className="edit"
       onSubmit={(e: FormEvent<HTMLFormElement>) => {
         e.preventDefault()
-        const body = readAssetForm(new FormData(e.currentTarget), rules.custom)
-        // An unticked box isn't in the form: say so, so it's cleared.
-        for (const f of asset.class.fields) if (f.type === 'checkbox' && body.classId === asset.class.id) body.attributes[f.key] ??= false
-        void run(async () => onSaved((await api<Asset>(`/assets/${encodeURIComponent(asset.tag)}`, { method: 'PATCH', body })).tag))
+        const form = new FormData(e.currentTarget)
+        void run(async () => {
+          const body = await readAssetForm(form, rules.custom)
+          // An unticked box isn't in the form: say so, so it's cleared.
+          for (const f of asset.class.fields) if (f.type === 'checkbox' && body.classId === asset.class.id) body.attributes[f.key] ??= false
+          onSaved((await api<Asset>(`/assets/${encodeURIComponent(asset.tag)}`, { method: 'PATCH', body })).tag)
+        })
       }}
     >
-      <AssetFields asset={asset} show={rules.show} required={rules.required} custom={rules.custom} />
+      <AssetFields asset={asset} companies={can(me, 'companies', 'read')} show={rules.show} required={rules.required} custom={rules.custom} />
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy}>
         {busy ? 'Saving…' : 'Save'}
@@ -231,7 +243,7 @@ function EditPanel({ asset, onSaved }: { asset: Asset; onSaved: (tag: string) =>
   )
 }
 
-const LABELS = { tag: 'asset tag', name: 'name', class: 'class', status: 'status', serial: 'serial number', location: 'location', description: 'description', owner: 'owner', group: 'support group' }
+const LABELS = { tag: 'asset tag', name: 'name', class: 'class', status: 'status', serial: 'serial number', location: 'location', description: 'description', owner: 'owner', group: 'support group', company: 'company' }
 
 function describe(a: Activity): string {
   const c = { ...a.changes }

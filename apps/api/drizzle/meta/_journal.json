@@ -211,6 +211,13 @@
       "when": 1798519928298,
       "tag": "0029_crm",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798521533832,
+      "tag": "0030_customer_tickets",
+      "breakpoints": true
     }
   ]
 }

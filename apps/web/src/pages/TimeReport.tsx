@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { api } from '../api'
+import { api, can, type User } from '../api'
 import { ExportButton } from '../ExportButton'
 import { RecordHeader } from '../Record'
 import { dayKey, duration } from '../time'
@@ -10,6 +10,7 @@ const VIEWS = [
   { by: 'agent', tab: 'By agent', heading: 'Agent', none: '' },
   { by: 'category', tab: 'By category', heading: 'Category', none: 'No category' },
   { by: 'ticket', tab: 'By ticket', heading: 'Ticket', none: '' },
+  { by: 'company', tab: 'By company', heading: 'Company', none: 'No company' },
 ] as const
 
 interface Report {
@@ -20,13 +21,15 @@ interface Report {
 }
 
 /** Where the desk's time went between two days. */
-export default function TimeReportPage() {
+export default function TimeReportPage({ me }: { me: User }) {
   const [params, setParams] = useSearchParams()
   const [today] = useState(() => new Date())
-  const view = VIEWS.find((v) => v.by === params.get('by')) ?? VIEWS[0]
+  const views = VIEWS.filter((v) => v.by !== 'company' || can(me, 'companies', 'read'))
+  const view = views.find((v) => v.by === params.get('by')) ?? views[0]
   const from = params.get('from') ?? dayKey(new Date(today.getFullYear(), today.getMonth(), 1))
   const to = params.get('to') ?? dayKey(today)
-  const query = new URLSearchParams({ by: view.by, from, to }).toString()
+  const company = params.get('company') ?? ''
+  const query = new URLSearchParams({ by: view.by, from, to, ...(company && { company }) }).toString()
   const [loaded, setLoaded] = useState<{ query: string; report: Report } | null>(null)
   const [error, setError] = useState('')
   const backwards = !!from && !!to && from > to
@@ -45,7 +48,7 @@ export default function TimeReportPage() {
   }, [query, backwards])
 
   const report = loaded?.query === query && !backwards ? loaded.report : null
-  const set = (patch: Record<string, string>) => setParams({ by: view.by, from, to, ...patch }, { replace: true })
+  const set = (patch: Record<string, string>) => setParams({ by: view.by, from, to, ...(company && { company }), ...patch }, { replace: true })
   const most = report?.rows[0]?.minutes ?? 0
 
   return (
@@ -60,12 +63,20 @@ export default function TimeReportPage() {
         }
       />
       <div className="tabs" role="tablist" aria-label="Totals">
-        {VIEWS.map((v) => (
+        {views.map((v) => (
           <button key={v.by} type="button" role="tab" aria-selected={v === view} className={v === view ? 'tab active' : 'tab'} onClick={() => set({ by: v.by })}>
             {v.tab}
           </button>
         ))}
       </div>
+      {company && (
+        <p className="filter-note">
+          Showing one company’s tickets.{' '}
+          <button type="button" className="link" onClick={() => setParams({ by: view.by, from, to }, { replace: true })}>
+            Show every company’s
+          </button>
+        </p>
+      )}
       <div className="filters time-range">
         <label>
           From

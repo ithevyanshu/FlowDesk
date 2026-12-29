@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { api, type Group, type Page, type User } from './api'
 import { ASSET_STATUS_LABEL, classFields, type Asset, type AssetBrief, type AssetClass } from './assets'
+import { companyOf, CompanyPicker, companyText } from './CrmInputs'
 import { CustomInputs } from './FieldInputs'
 import { readCustom, type TableField } from './fields'
 
@@ -52,15 +53,19 @@ export function AssetFields({
   show,
   required,
   custom,
+  companies,
 }: {
   asset?: Asset
   show: (key: string) => boolean
   required: (key: string) => boolean
   custom: TableField[]
+  /** Whether to ask which company it's for: only people who may see companies say. */
+  companies: boolean
 }) {
   const [classes, setClasses] = useState<AssetClass[] | null>(null)
   const [groups, setGroups] = useState<Group[]>([])
   const [people, setPeople] = useState<(User & { active: boolean })[]>([])
+  const [company, setCompany] = useState(asset?.company ? companyText(asset.company) : '')
   const [classId, setClassId] = useState(asset?.class.id ?? '')
   useEffect(() => {
     api<AssetClass[]>('/asset-classes').then(setClasses).catch(() => setClasses([]))
@@ -151,13 +156,14 @@ export function AssetFields({
           <textarea name="description" rows={3} maxLength={20000} defaultValue={asset?.description} required={required('description')} />
         </label>
       )}
+      {companies && <CompanyPicker label="Company" name="company" value={company} onChange={setCompany} />}
       <CustomInputs fields={custom} values={asset?.custom} required={required} />
     </>
   )
 }
 
 /** What AssetFields hold, for a request body. */
-export function readAssetForm(form: FormData, custom: TableField[]) {
+export async function readAssetForm(form: FormData, custom: TableField[]) {
   const text = (k: string) => (form.has(k) ? String(form.get(k)).trim() : undefined)
   const idOrNone = (k: string) => (form.has(k) ? String(form.get(k)) || null : undefined)
   const attributes: Record<string, unknown> = {}
@@ -172,6 +178,7 @@ export function readAssetForm(form: FormData, custom: TableField[]) {
     description: text('description'),
     ownerId: idOrNone('ownerId'),
     supportGroupId: idOrNone('supportGroupId'),
+    company: await companyOf(form, 'company'),
     attributes,
     custom: readCustom(form, custom),
   }

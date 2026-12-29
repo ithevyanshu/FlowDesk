@@ -23,7 +23,7 @@ import { TimeService } from './time.service.js';
 export class TimeController {
   constructor(private readonly time: TimeService) {}
 
-  /** Time per group, agent, category or ticket between two days. */
+  /** Time per group, agent, category, ticket or customer between two days. */
   @Get('report')
   report(@CurrentUser() user: User, @Query({ schema: timeRangeSchema }) { by, ...range }: TimeRange) {
     return this.time.report(user, by === 'entry' ? 'group' : by, range);

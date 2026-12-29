@@ -5,6 +5,7 @@ import { ListTable } from '../ListTable'
 import { Notice, RecordHeader } from '../Record'
 import { readCustom, useFields } from '../fields'
 import { CustomInputs } from '../FieldInputs'
+import { CompaniesField, readCompanies } from '../CustomerInputs'
 import { ticketSlaColumns } from '../sla'
 
 interface Calendar {
@@ -49,6 +50,7 @@ export default function SlaForm({ me }: { me: User }) {
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const rules = useFields('slas')
+  const seesCompanies = can(me, 'companies', 'read')
 
   useEffect(() => {
     api<Calendar[]>('/business-calendars').then(setCalendars).catch(() => {})
@@ -82,11 +84,12 @@ export default function SlaForm({ me }: { me: User }) {
     setError('')
     setNotice('')
     try {
+      const companies = seesCompanies ? await readCompanies(form) : undefined
       if (isNew) {
-        const created = await api<SlaDefinition>('/sla-definitions', { body })
+        const created = await api<SlaDefinition>('/sla-definitions', { body: { ...body, companies } })
         navigate(`/slas/${created.id}`, { replace: true })
       } else {
-        setDefinition(await api<SlaDefinition>(`/sla-definitions/${id}`, { method: 'PATCH', body }))
+        setDefinition(await api<SlaDefinition>(`/sla-definitions/${id}`, { method: 'PATCH', body: { ...body, companies } }))
         setNotice('Saved. New tickets get these targets; tickets already open keep theirs.')
       }
     } catch (e) {
@@ -171,6 +174,14 @@ export default function SlaForm({ me }: { me: User }) {
               <span className="hint">The group’s manager hears when a ticket gets this far.</span>
             </label>
           </div>
+          {seesCompanies && (
+            <CompaniesField
+              label="Only for some companies"
+              hint="Leave it empty for every ticket. A company’s own definition wins over the one for everyone."
+              companies={d?.companies ?? []}
+              disabled={!writable}
+            />
+          )}
           <CustomInputs fields={rules.custom} values={d?.custom} required={rules.required} disabled={!writable} />
           <label className="check">
             <input type="checkbox" name="active" defaultChecked={d?.active ?? true} disabled={!writable} />
@@ -190,8 +201,9 @@ export default function SlaForm({ me }: { me: User }) {
             <article className="panel">
               <h2>How it applies</h2>
               <p className="muted small">
-                {d.ticketType ? `${TYPE_LABEL[d.ticketType]}s` : 'Incidents and service requests'} at {d.priority} start on it, unless a definition for their own type covers
-                them. Changing it affects new tickets only.
+                {d.ticketType ? `${TYPE_LABEL[d.ticketType]}s` : 'Incidents and service requests'} at {d.priority}
+                {d.forCompanies > 0 && ` for ${d.companies.length ? d.companies.map((c) => c.name).join(', ') : `${d.forCompanies} chosen ${d.forCompanies === 1 ? 'company' : 'companies'}, while the CRM is on,`}`} start on it, unless a
+                definition for their own type{d.forCompanies ? '' : ' or company'} covers them. Changing it affects new tickets only.
               </p>
             </article>
           </aside>

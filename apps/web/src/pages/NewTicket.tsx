@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import {
   api,
   ApiError,
+  can,
   isStaff,
   PRIORITY_LABEL,
   type CatalogField,
@@ -18,6 +19,7 @@ import { usePaths } from '../paths'
 import { RecordHeader } from '../Record'
 import { readCustom, useFields } from '../fields'
 import { CustomInputs } from '../FieldInputs'
+import { CustomerFields, readCustomer } from '../CustomerInputs'
 
 type Kind = 'incident' | 'request'
 
@@ -34,6 +36,10 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
   const [catalog, setCatalog] = useState<CatalogItem[]>([])
   const [people, setPeople] = useState<User[]>([])
   const [itemId, setItemId] = useState(params.get('item') ?? '')
+  // A company's page links here with ?company=.
+  const customers = isStaff(user) && can(user, 'companies', 'read')
+  const companyRef = customers ? params.get('company') : null
+  const [company, setCompany] = useState<{ id: string; number: string; name: string } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const item = catalog.find((i) => i.id === itemId)
@@ -48,6 +54,13 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
     api<CatalogItem[]>('/catalog-items').then(setCatalog)
     if (isStaff(user)) api<(User & { active: boolean })[]>('/users').then((u) => setPeople(u.filter((p) => p.active)))
   }, [user])
+
+  useEffect(() => {
+    if (companyRef)
+      api<{ id: string; number: string; name: string }>(`/companies/${encodeURIComponent(companyRef)}`)
+        .then(setCompany)
+        .catch(() => {})
+  }, [companyRef])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -72,6 +85,9 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
     setBusy(true)
     setError('')
     try {
+      // Left empty, the API works the customer out from the requester.
+      const { company: number, contactId } = await readCustomer(form)
+      if (number) Object.assign(body, { company: number, contactId })
       const ticket = await api<Ticket>('/tickets', { body })
       navigate(paths.ticket(ticket.number))
     } catch (e) {
@@ -110,6 +126,7 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
             </select>
           </label>
         )}
+        {customers && <CustomerFields key={company?.id} me={user} company={company} hint="Leave it empty to use the requester’s own company, if they have one here." />}
 
         {kind === 'request' && (
           <label>

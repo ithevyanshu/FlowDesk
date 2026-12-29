@@ -2,8 +2,9 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from 'drizzle-orm';
 import { AccessService } from '../access/access.service.js';
+import { CustomersService } from '../crm/customers.service.js';
 import type { Db } from '../database/db.js';
-import { auditLog, categories, groupMembers, groups, organisations, subtasks, tickets, timeEntries, timers, users } from '../database/schema.js';
+import { auditLog, categories, companies, groupMembers, groups, organisations, subtasks, tickets, timeEntries, timers, users } from '../database/schema.js';
 import { SubtasksService } from '../subtasks/subtasks.service.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { TicketsService } from '../tickets/tickets.service.js';
@@ -32,6 +33,7 @@ export class TimeService {
     private readonly access: AccessService,
     private readonly tickets: TicketsService,
     private readonly subtasks: SubtasksService,
+    private readonly customers: CustomersService,
   ) {}
 
   /** A record's entries, newest day first. A ticket's include its subtasks'. */
@@ -147,10 +149,11 @@ export class TimeService {
 
   // ---------------------------------------------------------------- reports
 
-  /** Minutes per group, agent, category or ticket. A subtask's time counts for its own group and its parent ticket. */
+  /** Minutes per group, agent, category, ticket or customer. A subtask's time counts for its own group and its parent ticket. */
   async report(user: User, by: TimeReport, range: Omit<TimeRange, 'by'>, limit = 500) {
+    if (by === 'company' && !this.customers.sees(user).company) throw new ForbiddenException('You can’t see companies');
     const t = await this.visible(user, range);
-    const [id, label] = { group: [t.groupId, t.group], agent: [t.personId, t.personName], category: [t.categoryId, t.category], ticket: [t.ticketId, t.ticket] }[by];
+    const [id, label] = { group: [t.groupId, t.group], agent: [t.personId, t.personName], category: [t.categoryId, t.category], ticket: [t.ticketId, t.ticket], company: [t.companyId, t.company] }[by];
     const minutes = sql<number>`coalesce(sum(${t.minutes}), 0)::int`;
     const billable = sql<number>`coalesce(sum(${t.minutes}) filter (where ${t.billable}), 0)::int`;
     const entries = sql<number>`count(*)::int`;
@@ -185,10 +188,11 @@ export class TimeService {
    * towards. Managers and admins see everyone's; agents their own, and those of people whose
    * group they manage.
    */
-  private async visible(user: User, { from, to }: Omit<TimeRange, 'by'>) {
+  private async visible(user: User, { from, to, company }: Omit<TimeRange, 'by'>) {
     if (!isStaff(user)) throw new ForbiddenException('Only the desk sees time');
     const filters: (SQL | undefined)[] = [inOrg(timeEntries.orgId), (await this.access.ticketReadFilter(user)) ?? sql`false`];
     if (!hasRole(user, 'manager', 'admin')) filters.push(inArray(timeEntries.userId, [user.id, ...(await this.managed(user))]));
+    if (company) filters.push(eq(tickets.companyId, (await this.customers.company(user, company)).id));
     if (from) filters.push(gte(timeEntries.workDate, from));
     if (to) filters.push(lte(timeEntries.workDate, to));
     return this.db
@@ -206,6 +210,8 @@ export class TimeService {
         group: sql<string | null>`${groups.name}`.as('group_name'),
         categoryId: sql<string | null>`${categories.id}`.as('category_id'),
         category: sql<string | null>`${categories.name}`.as('category'),
+        companyId: sql<string | null>`${companies.id}`.as('company_id'),
+        company: sql<string | null>`${companies.name}`.as('company'),
         minutes: timeEntries.minutes,
         billable: timeEntries.billable,
         note: timeEntries.note,
@@ -217,6 +223,7 @@ export class TimeService {
       .innerJoin(tickets, eq(tickets.id, sql`coalesce(${timeEntries.ticketId}, ${subtasks.parentId})`))
       .leftJoin(groups, eq(groups.id, sql`coalesce(${subtasks.assignedGroupId}, ${tickets.assignedGroupId})`))
       .leftJoin(categories, eq(categories.id, tickets.categoryId))
+      .leftJoin(companies, eq(companies.id, tickets.companyId))
       .where(and(...filters))
       .as('t');
   }

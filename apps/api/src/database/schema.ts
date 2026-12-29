@@ -302,13 +302,16 @@ export const slaPolicies = pgTable(
     /** Percentage of the target at which to warn (escalate). */
     warnAtPercent: integer('warn_at_percent').notNull().default(80),
     active: boolean('active').notNull().default(true),
+    /** The customers it's for; empty means every ticket no such definition covers. Companies are never deleted, so no id here goes stale. */
+    companyIds: uuid('company_ids').array().notNull().default([]),
     /** Values of the columns admins added to this table (table_fields), by key. */
     custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
     createdAt: createdAt(),
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
   // One active definition per priority and ticket type; old ones stay for the tickets that used them.
-  (t) => [uniqueIndex('sla_policies_priority_type_uq').on(t.orgId, t.priority, t.ticketType).where(sql`${t.active}`)],
+  // Those for chosen companies may not share a company either: sla/overlap.ts checks that.
+  (t) => [uniqueIndex('sla_policies_priority_type_uq').on(t.orgId, t.priority, t.ticketType).where(sql`${t.active} and ${t.companyIds} = '{}'`)],
 );
 
 export interface CatalogField {
@@ -380,6 +383,9 @@ export const tickets = pgTable(
     assigneeId: uuid('assignee_id').references(() => users.id),
     /** The problem behind this incident, if one is known: many incidents, one problem. */
     problemId: uuid('problem_id').references((): AnyPgColumn => problems.id, { onDelete: 'set null' }),
+    /** The customer it's for, and who there asked. Both empty on the workspace's own tickets. */
+    companyId: uuid('company_id').references((): AnyPgColumn => companies.id),
+    contactId: uuid('contact_id').references((): AnyPgColumn => contacts.id),
     onHoldReason: text('on_hold_reason'),
     resolutionNote: text('resolution_note'),
     rejectionReason: text('rejection_reason'),
@@ -398,6 +404,8 @@ export const tickets = pgTable(
     index().on(t.assignedGroupId, t.status),
     index().on(t.assigneeId, t.status),
     index().on(t.problemId),
+    index().on(t.companyId, t.createdAt),
+    index().on(t.contactId),
     index().on(t.createdAt),
   ],
 );
@@ -574,6 +582,8 @@ export const assets = pgTable(
     ownerId: uuid('owner_id').references(() => users.id),
     /** Who looks after it. */
     supportGroupId: uuid('support_group_id').references(() => groups.id),
+    /** The customer it belongs to or is there for; empty for the workspace's own. */
+    companyId: uuid('company_id').references((): AnyPgColumn => companies.id),
     /** Values of its class's fields, by key. */
     attributes: jsonb('attributes').$type<Record<string, unknown>>().notNull().default({}),
     custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
@@ -583,7 +593,7 @@ export const assets = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex('assets_org_tag_uq').on(t.orgId, sql`lower(${t.tag})`), index().on(t.orgId, t.status), index().on(t.classId), index().on(t.ownerId), index().on(t.supportGroupId)],
+  (t) => [uniqueIndex('assets_org_tag_uq').on(t.orgId, sql`lower(${t.tag})`), index().on(t.orgId, t.status), index().on(t.classId), index().on(t.ownerId), index().on(t.supportGroupId), index().on(t.companyId)],
 );
 
 export const assetRelations = pgTable(

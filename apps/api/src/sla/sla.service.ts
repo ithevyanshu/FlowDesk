@@ -17,6 +17,7 @@ import {
   businessCalendars,
   groups,
   holidays,
+  organisations,
   slaPolicies,
   ticketComments,
   tickets,
@@ -26,7 +27,7 @@ import {
   type TicketType,
 } from '../database/schema.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
-import { inOrg, withOrg } from '../tenancy/tenant.js';
+import { inOrg, orgId, withOrg } from '../tenancy/tenant.js';
 import {
   addBusinessMinutes,
   businessMinutesBetween,
@@ -36,6 +37,13 @@ import {
 /** Anything that runs queries: the database or a transaction. */
 type Executor = Pick<Db, 'select' | 'insert' | 'update'>;
 type SlaRow = typeof ticketSlas.$inferSelect;
+/** What decides which definition a ticket gets. */
+type SlaTicket = {
+  id: string;
+  priority: Priority;
+  type: TicketType;
+  companyId: string | null;
+};
 
 /** Resolved tickets close themselves after this many days without a reply from the requester. */
 export const AUTO_CLOSE_DAYS = 3;
@@ -83,12 +91,8 @@ export class SlaService {
   ) {}
 
   /** Starts both clocks for a ticket entering fulfilment. No matching policy: no clocks. */
-  async start(
-    tx: Executor,
-    ticket: { id: string; priority: Priority; type: TicketType },
-    now: Date,
-  ) {
-    const policy = await this.policyFor(ticket.priority, ticket.type);
+  async start(tx: Executor, ticket: SlaTicket, now: Date) {
+    const policy = await this.policyFor(ticket);
     if (!policy) return;
     const calendar = await this.calendar(policy.calendarId);
     const rows = (['response', 'resolution'] as const).map((kind) => {
@@ -162,16 +166,36 @@ export class SlaService {
   }
 
   /**
-   * A new priority brings a new policy: the time already used counts against
+   * Clocks for a ticket that has none because no definition covered it until now: it was given a
+   * customer who has one. They count from now.
+   */
+  async startMissing(
+    tx: Executor,
+    ticket: SlaTicket & {
+      status: string;
+      firstRespondedAt: Date | null;
+    },
+    now: Date,
+  ) {
+    const [any] = await tx
+      .select({ id: ticketSlas.id })
+      .from(ticketSlas)
+      .where(eq(ticketSlas.ticketId, ticket.id))
+      .limit(1);
+    if (any) return;
+    await this.start(tx, ticket, now);
+    if (ticket.firstRespondedAt) await this.stopResponse(tx, ticket.id, now);
+    if (ticket.status === 'on_hold')
+      await this.pauseResolution(tx, ticket.id, now);
+  }
+
+  /**
+   * A new priority or customer brings a new policy: the time already used counts against
    * the new target. A clock that wasn't breached under the new target is no
    * longer breached; the history keeps the earlier breach.
    */
-  async reprioritise(
-    tx: Executor,
-    ticket: { id: string; priority: Priority; type: TicketType },
-    now: Date,
-  ) {
-    const policy = await this.policyFor(ticket.priority, ticket.type);
+  async reprioritise(tx: Executor, ticket: SlaTicket, now: Date) {
+    const policy = await this.policyFor(ticket);
     if (!policy) return;
     const rows = await tx
       .select()
@@ -419,7 +443,7 @@ export class SlaService {
       );
   }
 
-  private async policyFor(priority: Priority, type: TicketType) {
+  private async policyFor({ priority, type, companyId }: SlaTicket) {
     const rows = await this.db
       .select()
       .from(slaPolicies)
@@ -429,10 +453,19 @@ export class SlaService {
           eq(slaPolicies.priority, priority),
           eq(slaPolicies.active, true),
           or(eq(slaPolicies.ticketType, type), isNull(slaPolicies.ticketType)),
+          // A customer's own only count while the workspace uses the CRM.
+          or(
+            sql`${slaPolicies.companyIds} = '{}'`,
+            companyId
+              ? sql`${companyId} = any(${slaPolicies.companyIds}) and exists (select 1 from ${organisations} o where o.id = ${orgId()} and o.crm_enabled)`
+              : undefined,
+          ),
         ),
       );
-    // A policy for this ticket type wins over one for both.
-    return rows.find((p) => p.ticketType === type) ?? rows[0];
+    // The customer's own policy wins over the one for everyone, then one for this ticket type over one for both.
+    const rank = (p: (typeof rows)[number]) =>
+      (p.companyIds.length ? 2 : 0) + (p.ticketType ? 1 : 0);
+    return rows.sort((a, b) => rank(b) - rank(a))[0];
   }
 
   /** A business calendar with its holidays, cached for a minute. */

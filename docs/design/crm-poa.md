@@ -1,6 +1,6 @@
 # CRM for FlowDesk: plan of action
 
-Status: **phase 1 built**, 29 December 2026 (how it works: *Customers (CRM)* in `docs/guide.md`). Phases 2 to 5 are not started.
+Status: **phases 1 and 2 built**, 29 December 2026 (how it works: *Customers (CRM)* in `docs/guide.md`). Phases 3 to 5 are not started.
 
 ## Answer
 
@@ -84,10 +84,10 @@ With me building, expect roughly an hour of working time per phase, and more for
 - [x] CRM-6: Workspace switch, off by default
 
 **Phase 2**
-- [ ] CRM-7: Company and contact on tickets, forms, lists and filters
-- [ ] CRM-8: Match incoming email to a contact and company
-- [ ] CRM-9: Company page showing tickets, assets and billable time
-- [ ] CRM-10: SLA definitions that apply to chosen companies (today there is one active definition per priority and ticket type)
+- [x] CRM-7: Company and contact on tickets, forms, lists and filters
+- [x] CRM-8: Match incoming email to a contact and company
+- [x] CRM-9: Company page showing tickets, assets and billable time
+- [x] CRM-10: SLA definitions that apply to chosen companies
 
 **Phase 3**
 - [ ] CRM-11: `sales` role with its own menu and home page

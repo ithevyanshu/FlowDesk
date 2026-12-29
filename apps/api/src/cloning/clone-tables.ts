@@ -179,6 +179,9 @@ export const CLONE_TABLES: CloneTable[] = [
   { name: 'ai_agents', table: aiAgents, where: inOrg(aiAgents.orgId) },
   { name: 'topics', table: topics, where: inOrg(topics.orgId) },
   { name: 'kb_articles', table: kbArticles, where: inOrg(kbArticles.orgId) },
+  // Before the tickets and assets that name them.
+  { name: 'companies', table: companies, where: inOrg(companies.orgId) },
+  { name: 'contacts', table: contacts, where: inOrg(contacts.orgId) },
   { name: 'problems', table: problems, where: inOrg(problems.orgId) },
   { name: 'tickets', table: tickets, where: inOrg(tickets.orgId) },
   {
@@ -213,8 +216,6 @@ export const CLONE_TABLES: CloneTable[] = [
     table: assetLinks,
     where: (db, org) => inArray(assetLinks.assetId, ofAssets(db, org)),
   },
-  { name: 'companies', table: companies, where: inOrg(companies.orgId) },
-  { name: 'contacts', table: contacts, where: inOrg(contacts.orgId) },
   {
     name: 'blackout_windows',
     table: blackoutWindows,

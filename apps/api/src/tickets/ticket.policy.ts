@@ -1,7 +1,7 @@
 import { Policy } from '@nestjs/authorization';
 import { AccessService, tableFor, type TicketFacts } from '../access/access.service.js';
 import type { TicketStatus, TicketType } from '../database/schema.js';
-import type { User } from '../users/user.js';
+import { isStaff, type User } from '../users/user.js';
 import { EDITABLE } from './workflow.js';
 
 export { tableFor };
@@ -12,7 +12,7 @@ export interface TicketAccess extends TicketFacts {
 }
 
 /** The fields PATCH /tickets/:ref changes, by the names access rules use. */
-export const TICKET_FIELDS = ['priority', 'category', 'group', 'assignee'] as const;
+export const TICKET_FIELDS = ['priority', 'category', 'group', 'assignee', 'company', 'contact'] as const;
 export type TicketField = (typeof TICKET_FIELDS)[number];
 
 /** Closed and rejected tickets are the record: nothing more is added. */
@@ -44,6 +44,10 @@ export class TicketPolicy {
 
   /** Change a field while the ticket is open. */
   async updateField(user: User, ticket: TicketAccess, field: TicketField) {
+    // The customer is the desk's business: it takes seeing companies, or contacts, as well.
+    if (field === 'company' || field === 'contact') {
+      if (!isStaff(user) || !this.access.can(user, field === 'company' ? 'companies' : 'contacts', 'read')) return false;
+    }
     return (
       EDITABLE.includes(ticket.status) &&
       (await this.access.canTicket(user, 'write', ticket)) &&

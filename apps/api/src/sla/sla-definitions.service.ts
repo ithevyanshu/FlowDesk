@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -20,6 +21,10 @@ import {
   type SQL,
 } from 'drizzle-orm';
 import { AccessService } from '../access/access.service.js';
+import {
+  CustomersService,
+  type CompanyMention,
+} from '../crm/customers.service.js';
 import { FieldsService } from '../fields/fields.service.js';
 import type { Db } from '../database/db.js';
 import {
@@ -37,6 +42,7 @@ import type {
   SlaDefinitionDto,
   UpdateSlaDefinitionDto,
 } from './sla.schemas.js';
+import { checkOverlap } from './overlap.js';
 import { SlaService, slaState, type SlaState } from './sla.service.js';
 import { ConfigRecorder } from '../config-sets/recorder.service.js';
 
@@ -55,9 +61,10 @@ export class SlaDefinitionsService {
     private readonly slaService: SlaService,
     private readonly fields: FieldsService,
     private readonly recorder: ConfigRecorder,
+    private readonly customers: CustomersService,
   ) {}
 
-  async list() {
+  async list(user: User) {
     const rows = await this.db
       .select({
         definition: slaPolicies,
@@ -76,14 +83,18 @@ export class SlaDefinitionsService {
         asc(slaPolicies.ticketType),
         asc(slaPolicies.name),
       );
+    const names = await this.namesFor(
+      user,
+      rows.flatMap((r) => r.definition.companyIds),
+    );
     return rows.map((r) => ({
-      ...r.definition,
+      ...withCompanies(r.definition, names),
       calendarName: r.calendarName,
       running: r.running,
     }));
   }
 
-  async get(id: string) {
+  async get(user: User, id: string) {
     const [row] = await this.db
       .select({ definition: slaPolicies, calendarName: businessCalendars.name })
       .from(slaPolicies)
@@ -93,7 +104,31 @@ export class SlaDefinitionsService {
       )
       .where(and(eq(slaPolicies.id, id), inOrg(slaPolicies.orgId)));
     if (!row) throw new NotFoundException('SLA definition not found');
-    return { ...row.definition, calendarName: row.calendarName };
+    const names = await this.namesFor(user, row.definition.companyIds);
+    return {
+      ...withCompanies(row.definition, names),
+      calendarName: row.calendarName,
+    };
+  }
+
+  /** The companies by id, for people who may see them. */
+  private async namesFor(user: User, ids: string[]) {
+    const found = this.customers.sees(user).company
+      ? await this.customers.named([...new Set(ids)])
+      : [];
+    return new Map(found.map((c) => [c.id, c]));
+  }
+
+  /** The companies chosen for a definition, each once. */
+  private async chosen(user: User, refs: string[]) {
+    if (!this.customers.sees(user).company)
+      throw new ForbiddenException('You can’t choose companies');
+    const found = await Promise.all(
+      refs.map((ref) => this.customers.company(user, ref)),
+    );
+    return [...new Map(found.map((c) => [c.id, c])).values()].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
   }
 
   calendars() {
@@ -107,8 +142,10 @@ export class SlaDefinitionsService {
       .where(inOrg(businessCalendars.orgId));
   }
 
-  async create(actorId: string, input: SlaDefinitionDto) {
+  async create(user: User, { companies = [], ...input }: SlaDefinitionDto) {
+    const actorId = user.id;
     await this.checkCalendar(input.calendarId);
+    const chosen = companies.length ? await this.chosen(user, companies) : [];
     const custom = this.fields.prepare('slas', {
       values: this.fields.valuesOf('slas', input),
       custom: input.custom,
@@ -122,28 +159,38 @@ export class SlaDefinitionsService {
             ...input,
             description: input.description ?? '',
             custom,
+            companyIds: chosen.map((c) => c.id),
             orgId: orgId(),
           })
           .returning();
-        await tx
-          .insert(auditLog)
-          .values({
-            orgId: orgId(),
-            entityType: 'sla_definition',
-            entityId: row.id,
-            actorId,
-            action: 'created',
-            changes: { name: { from: null, to: row.name } },
-          });
+        await checkOverlap(tx, row.id);
+        await tx.insert(auditLog).values({
+          orgId: orgId(),
+          entityType: 'sla_definition',
+          entityId: row.id,
+          actorId,
+          action: 'created',
+          changes: {
+            name: { from: null, to: row.name },
+            ...(chosen.length && {
+              companies: { from: null, to: chosen.map((c) => c.name) },
+            }),
+          },
+        });
         await this.recorder.record(actorId, 'sla_policies', row.id, tx);
         return row.id;
       }),
     );
-    return this.get(id);
+    return this.get(user, id);
   }
 
-  async update(actorId: string, id: string, input: UpdateSlaDefinitionDto) {
-    const before = await this.get(id);
+  async update(
+    user: User,
+    id: string,
+    { companies, ...input }: UpdateSlaDefinitionDto,
+  ) {
+    const actorId = user.id;
+    const before = await this.get(user, id);
     if (input.calendarId !== undefined)
       await this.checkCalendar(input.calendarId);
     const next = { ...before, ...input };
@@ -163,6 +210,19 @@ export class SlaDefinitionsService {
       const from = before[key as keyof typeof before];
       if (from !== value) changes[key] = { from, to: value };
     }
+    let companyIds: string[] | undefined;
+    if (companies && (companies.length || before.forCompanies)) {
+      const chosen = await this.chosen(user, companies);
+      const was = before.companies.map((c) => c.id).sort();
+      const now = chosen.map((c) => c.id).sort();
+      if (was.join() !== now.join()) {
+        companyIds = now;
+        changes.companies = {
+          from: before.companies.map((c) => c.name),
+          to: chosen.map((c) => c.name),
+        };
+      }
+    }
     Object.assign(
       changes,
       this.fields.describeChanges('slas', before.custom, custom),
@@ -175,23 +235,23 @@ export class SlaDefinitionsService {
           .set({
             ...input,
             ...(input.custom && { custom }),
+            ...(companyIds && { companyIds }),
             updatedAt: new Date(),
           })
           .where(and(eq(slaPolicies.id, id), inOrg(slaPolicies.orgId)));
-        await tx
-          .insert(auditLog)
-          .values({
-            orgId: orgId(),
-            entityType: 'sla_definition',
-            entityId: id,
-            actorId,
-            action: 'updated',
-            changes,
-          });
+        await checkOverlap(tx, id);
+        await tx.insert(auditLog).values({
+          orgId: orgId(),
+          entityType: 'sla_definition',
+          entityId: id,
+          actorId,
+          action: 'updated',
+          changes,
+        });
         await this.recorder.record(actorId, 'sla_policies', id, tx);
       }),
     );
-    return this.get(id);
+    return this.get(user, id);
   }
 
   /**
@@ -294,6 +354,20 @@ export class SlaDefinitionsService {
       throw error;
     }
   }
+}
+
+/** How many companies it's for always shows; which ones, only to people who may see companies. */
+function withCompanies(
+  { companyIds, ...definition }: typeof slaPolicies.$inferSelect,
+  names: Map<string, CompanyMention>,
+) {
+  return {
+    ...definition,
+    forCompanies: companyIds.length,
+    companies: companyIds
+      .flatMap((id) => names.get(id) ?? [])
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
 }
 
 function codeOf(error: unknown): string | undefined {

@@ -541,7 +541,22 @@ Access rules cover the `assets` table: staff read, create and change them by def
 - **Duplicates** are warned about, never refused: a company with the same name or a shared domain, a contact with the same email. A new contact's address also suggests the company its domain belongs to.
 - **Erasing.** An admin can erase a contact's personal data for good, from the record and its history. The row stays, nameless. Database backups, files exported earlier, and anything typed about them elsewhere (a ticket, a company's description) aren't touched.
 
-Access rules cover the `companies` and `contacts` tables: staff read, create and change them by default. Both take custom fields, condition filters and global search. Imports match companies by name and contacts by email, or either by Sys ID; a contact's company must exist first, and a company's parent may be in the same file. A test clone masks contacts and clears their history; with the ticket text masked too, companies are renamed as well.
+Access rules cover the `companies` and `contacts` tables: staff read, create and change them by default. Both take custom fields, condition filters and global search. Imports match companies by name and contacts by email, or either by Sys ID; a contact's company must exist first, and a company's parent may be in the same file. A test clone masks contacts and clears their history; with the ticket text masked too, companies are renamed as well, and the history of tickets, assets and SLA definitions names none.
+
+### Customers on tickets, assets, SLAs and time
+
+With the CRM on, a ticket may be for a company and one of its contacts. Tickets without one are internal, and work as they always did.
+
+- **Who sees it.** Company shows to people who may read companies, contact to people who may read contacts. Requesters never see either, in the ticket, its history, lists, filters or exports. Staff who may change the ticket and see the table may set it. A contact brings their company along; moving the ticket to another company drops a contact who works elsewhere.
+- **Worked out from the requester** (`CustomersService.of`, `src/crm/customers.service.ts`), when a ticket's raised without a customer, by email, on the portal or by staff for someone else: first the contact linked to their account or with their email, then the company with their email's domain. Only when exactly one fits; public domains never do. The desk's own accounts are left out, as their tickets are internal. The history says when FlowDesk did the matching.
+- **SLAs.** A definition can be only for chosen companies. For a ticket, one for its company beats one for everyone, then one for its type beats one for both. Companies that are part of a chosen one aren't included: add them too. Two active definitions can't cover the same priority, type and company (409, `src/sla/overlap.ts`). Changing a ticket's company moves its running clocks to that company's targets. While the CRM is off, definitions for companies apply to nobody.
+- **Assets** may belong to a company, in the same way.
+- **Time report** has a *By company* tab, and `company=` narrows any of its views.
+- **A company's page** lists its tickets, assets and time, billable and in all, for this month, last month or all time. Agents see their own time there and that of groups they manage, as in the time report. A contact's page lists their tickets.
+- **Import and export.** Tickets take a *Company* by name and a *Contact* by email, assets a *Company*. An empty cell on a new ticket means "work it out". Merging tickets keeps the customer of the one that goes on.
+- **History** keeps a contact's Sys ID, not their name, so erasing them leaves no name behind.
+
+`GET /api/tickets`, `/api/assets` and `/api/time/report` take `company=` (Sys ID or number), tickets also `contact=` (Sys ID). `POST`/`PATCH /api/tickets` take `company` and `contactId`, assets `company`, SLA definitions `companies`. Migration `0030_customer_tickets`.
 
 `GET`/`POST /api/companies`, `GET /api/companies/similar`, `GET`/`PATCH /api/companies/:ref` (Sys ID or number), `GET …/activity`; the same for `/api/contacts/:id`, plus `POST /api/contacts/:id/erase`. Migration `0029_crm`. What comes next is in `docs/design/crm-poa.md`.
 

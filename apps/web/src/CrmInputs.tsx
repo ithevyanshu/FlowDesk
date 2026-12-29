@@ -26,18 +26,20 @@ function useLookup<T>(key: string, load: () => Promise<T>, none: T): T {
   return key && found ? found.value : none
 }
 
-const companyText = (c: { name: string; number: string }) => `${c.name} (${c.number})`
+export const companyText = (c: { name: string; number: string }) => `${c.name} (${c.number})`
 const PICKED = /\((ACC\d{7,})\)\s*$/i
+/** The number of a company picked from the list, or typed as such. */
+export const COMPANY_NUMBER_IN = /(?:^|\()(ACC\d{7,})\)?\s*$/i
 
 /** Picks a company by name or number: suggestions come as you type. */
-function CompanyPicker({ label, name, value, onChange, exclude, required }: { label: string; name: string; value: string; onChange: (text: string) => void; exclude?: string; required?: boolean }) {
+export function CompanyPicker({ label, name, value, onChange, exclude, required, disabled, hint }: { label: string; name: string; value: string; onChange: (text: string) => void; exclude?: string; required?: boolean; disabled?: boolean; hint?: string }) {
   const list = useId()
   const q = PICKED.test(value) ? '' : value.trim()
   const found = useLookup(q, () => api<Page<CompanyBrief>>(`/companies?pageSize=10&q=${encodeURIComponent(q)}`).then((p) => p.items), [])
   return (
     <label>
       {label}
-      <input name={name} list={list} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Name or number" autoComplete="off" required={required} maxLength={230} />
+      <input name={name} list={list} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Name or number" autoComplete="off" required={required} disabled={disabled} maxLength={230} />
       <datalist id={list}>
         {found
           .filter((c) => c.number !== exclude)
@@ -45,12 +47,13 @@ function CompanyPicker({ label, name, value, onChange, exclude, required }: { la
             <option key={c.id} value={companyText(c)} />
           ))}
       </datalist>
+      {hint && <span className="hint">{hint}</span>}
     </label>
   )
 }
 
 /** The number of the company typed or picked: a name works when only one company has it. */
-async function readCompany(text: string): Promise<string | null> {
+export async function readCompany(text: string): Promise<string | null> {
   const typed = text.trim()
   if (!typed) return null
   const picked = PICKED.exec(typed)?.[1] ?? /^ACC\d{7,}$/i.exec(typed)?.[0]
@@ -158,7 +161,7 @@ export function CompanyFields({ company, show, required, custom }: { company?: C
 
 const textOf = (form: FormData) => (k: string) => (form.has(k) ? String(form.get(k)).trim() : undefined)
 const idOrNone = (form: FormData, k: string) => (form.has(k) ? String(form.get(k)) || null : undefined)
-const companyOf = async (form: FormData, k: string) => (form.has(k) ? readCompany(String(form.get(k))) : undefined)
+export const companyOf = async (form: FormData, k: string) => (form.has(k) ? readCompany(String(form.get(k))) : undefined)
 
 /** What CompanyFields hold, for a request body. */
 export async function readCompanyForm(form: FormData, custom: TableField[]) {

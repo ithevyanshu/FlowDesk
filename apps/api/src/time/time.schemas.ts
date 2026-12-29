@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { companyRefSchema } from '../crm/crm.schemas.js';
 
 export const MAX_MINUTES = 24 * 60;
 const DAY = 86_400_000;
@@ -27,13 +28,15 @@ export const startTimerSchema = z.object({ record: timeRecordSchema }).strict();
 /** Without minutes, what the timer measured. */
 export const stopTimerSchema = z.object(details).partial().strict();
 
-export const TIME_REPORTS = ['group', 'agent', 'category', 'ticket'] as const;
+export const TIME_REPORTS = ['group', 'agent', 'category', 'ticket', 'company'] as const;
 export type TimeReport = (typeof TIME_REPORTS)[number];
 /** Days are included at both ends. */
 export const timeRangeSchema = z
   .object({
     from: day.optional(),
     to: day.optional(),
+    /** Only time on this customer's tickets. */
+    company: companyRefSchema.optional(),
     by: z.enum([...TIME_REPORTS, 'entry']).default('entry'),
   })
   .refine((q) => !q.from || !q.to || q.from <= q.to, { message: '`from` must not be after `to`', path: ['from'] });

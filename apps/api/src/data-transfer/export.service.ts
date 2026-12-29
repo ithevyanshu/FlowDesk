@@ -243,6 +243,13 @@ export class ExportService {
     return rows;
   }
 
+  /** Only for people who may see companies. */
+  private companyColumn(user: User): [string, string][] {
+    return this.access.can(user, 'companies', 'read')
+      ? [['company', 'Company']]
+      : [];
+  }
+
   private mayRead(user: User, table: CustomTable) {
     if (!this.access.can(user, table, 'read'))
       throw new ForbiddenException('You can’t read this table');
@@ -273,6 +280,8 @@ export class ExportService {
         catalog_item: catalogItems.name,
         assignment_group: groups.name,
         assigned_to: assignee.email,
+        company: companies.name,
+        contact: contacts.email,
         on_hold_reason: tickets.onHoldReason,
         resolution_note: tickets.resolutionNote,
         rejection_reason: tickets.rejectionReason,
@@ -290,6 +299,8 @@ export class ExportService {
       .leftJoin(groups, eq(groups.id, tickets.assignedGroupId))
       .leftJoin(categories, eq(categories.id, tickets.categoryId))
       .leftJoin(catalogItems, eq(catalogItems.id, tickets.catalogItemId))
+      .leftJoin(companies, eq(companies.id, tickets.companyId))
+      .leftJoin(contacts, eq(contacts.id, tickets.contactId))
       .where(where)
       .orderBy(desc(tickets.createdAt), desc(tickets.number))
       .limit(MAX_EXPORT_ROWS + 1);
@@ -309,6 +320,10 @@ export class ExportService {
         : []),
       ['assignment_group', 'Assignment group'],
       ['assigned_to', 'Assigned to'],
+      ...this.companyColumn(user),
+      ...(this.access.can(user, 'contacts', 'read')
+        ? ([['contact', 'Contact']] as [string, string][])
+        : []),
       ['on_hold_reason', 'On hold reason'],
       ['resolution_note', 'Resolution note'],
       ...(table === 'requests'
@@ -501,7 +516,7 @@ export class ExportService {
     return { columns, rows: this.capped(rows) };
   }
 
-  /** Every entry, or the time report's totals by group, agent, category or ticket. */
+  /** Every entry, or the time report's totals by group, agent, category, ticket or company. */
   private async time(user: User, { by, ...range }: TimeRange) {
     if (by === 'entry')
       return {
@@ -514,6 +529,7 @@ export class ExportService {
           ['title', 'Title'],
           ['group', 'Assignment group'],
           ['category', 'Category'],
+          ...this.companyColumn(user),
           ['minutes', 'Minutes'],
           ['billable', 'Billable'],
           ['note', 'Note'],
@@ -539,6 +555,7 @@ export class ExportService {
       agent: 'Agent',
       category: 'Category',
       ticket: 'Ticket',
+      company: 'Company',
     }[by];
     return {
       columns: cols(
@@ -578,6 +595,7 @@ export class ExportService {
         serial: assets.serial,
         owner: assignee.email,
         support_group: groups.name,
+        company: companies.name,
         location: assets.location,
         description: assets.description,
         depends_on: related('depends_on'),
@@ -592,6 +610,7 @@ export class ExportService {
       .innerJoin(assetClasses, eq(assetClasses.id, assets.classId))
       .leftJoin(groups, eq(groups.id, assets.supportGroupId))
       .leftJoin(assignee, eq(assignee.id, assets.ownerId))
+      .leftJoin(companies, eq(companies.id, assets.companyId))
       .where(where)
       .orderBy(asc(assets.tag))
       .limit(MAX_EXPORT_ROWS + 1);
@@ -605,6 +624,7 @@ export class ExportService {
       ['serial', 'Serial number'],
       ['owner', 'Owner'],
       ['support_group', 'Support group'],
+      ...this.companyColumn(user),
       ['location', 'Location'],
       ['description', 'Description'],
       ...fields.map((f): [string, string] => [`class_${f.key}`, f.label]),
@@ -949,6 +969,9 @@ export class ExportService {
         calendar: businessCalendars.name,
         warn_at_percent: slaPolicies.warnAtPercent,
         active: slaPolicies.active,
+        companies: sql<
+          string[]
+        >`array(select c.name from ${companies} c where c.id = any(${slaPolicies.companyIds}) order by 1)`,
         custom: slaPolicies.custom,
       })
       .from(slaPolicies)
@@ -970,6 +993,9 @@ export class ExportService {
       ['calendar', 'Calendar'],
       ['warn_at_percent', 'Warn at (%)'],
       ['active', 'Active'],
+      ...(this.access.can(user, 'companies', 'read')
+        ? ([['companies', 'For companies']] as [string, string][])
+        : []),
     );
     return { columns, rows: this.capped(rows) };
   }

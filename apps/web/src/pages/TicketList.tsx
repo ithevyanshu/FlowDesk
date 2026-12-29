@@ -113,6 +113,15 @@ export default function TicketList({ user, type }: { user: User; type?: TicketTy
         </p>
       )}
 
+      {(params.get('company') || params.get('contact')) && (
+        <p className="filter-note">
+          Showing one {params.get('company') ? 'company' : 'contact'}’s tickets.{' '}
+          <button type="button" className="link" onClick={() => update({ company: '', contact: '' })}>
+            Show everyone’s
+          </button>
+        </p>
+      )}
+
       {(params.get('sla') === 'at_risk' || params.get('sla') === 'breached') && (
         <p className="filter-note">
           {params.get('sla') === 'at_risk' ? 'Showing open tickets close to an SLA target.' : 'Showing open tickets past an SLA target.'}{' '}
@@ -241,6 +250,8 @@ function ticketColumns(user: User, added?: TableInfo): Column<TicketListItem>[] 
     { key: 'priority', label: 'Priority', render: (t) => <span className={`prio ${t.priority}`}>{t.priority}</span> },
     { key: 'status', label: 'Status', render: (t) => <span className={`state ${t.status}`}>{STATUS_LABEL[t.status]}</span> },
     ...(staff ? [{ key: 'requester', label: 'Requester', render: (t: TicketListItem) => t.requesterName }] : []),
+    ...(can(user, 'companies', 'read') ? [{ key: 'company', label: 'Company', render: (t: TicketListItem) => t.companyName ?? <span className="muted">None</span> }] : []),
+    ...(can(user, 'contacts', 'read') ? [{ key: 'contact', label: 'Contact', render: (t: TicketListItem) => t.contactName ?? <span className="muted">None</span>, default: false }] : []),
     { key: 'group', label: 'Assignment group', render: (t) => t.groupName ?? <span className="muted">None</span>, default: false },
     { key: 'assignee', label: 'Assigned to', render: (t) => t.assigneeName ?? t.groupName ?? <span className="muted">Unassigned</span> },
     { key: 'opened', label: 'Opened', className: 'when', render: (t) => formatDate(t.createdAt) },

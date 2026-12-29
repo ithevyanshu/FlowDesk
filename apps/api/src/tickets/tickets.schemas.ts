@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SLA_FLAGS } from '../sla/sla-flags.js';
+import { companyRefSchema } from '../crm/crm.schemas.js';
 import { PRIORITIES, TICKET_STATUSES, TICKET_TYPES } from '../database/schema.js';
 
 export const createTicketSchema = z
@@ -14,6 +15,9 @@ export const createTicketSchema = z
     formData: z.record(z.string(), z.unknown()).optional(),
     /** Staff only: raise the ticket for another user. */
     requesterId: z.uuid().optional(),
+    /** Staff only, with the CRM on: the customer it's for. Left out, it's worked out from the requester; null means none. */
+    company: companyRefSchema.nullable().optional(),
+    contactId: z.uuid().nullable().optional(),
     /** Values for the columns admins added, by key. */
     custom: z.record(z.string().max(60), z.unknown()).optional(),
   })
@@ -39,6 +43,9 @@ export const listTicketsSchema = z.object({
   assignee: z.union([z.literal('me'), z.literal('none'), z.uuid()]).optional(),
   /** 'mine' lists tickets of every group the caller belongs to. */
   group: z.union([z.literal('mine'), z.uuid()]).optional(),
+  /** One customer's, or one of their people's. */
+  company: companyRefSchema.optional(),
+  contact: z.uuid().optional(),
   /** Created on or after this instant (ISO date or date-time). */
   from: z.coerce.date().optional(),
   /** Created before this instant. */
@@ -72,6 +79,9 @@ export const updateTicketSchema = z
     assignedGroupId: z.uuid(),
     /** null unassigns the person; the group stays. */
     assigneeId: z.uuid().nullable(),
+    /** The customer it's for; null for none. A new contact brings their company along. */
+    company: companyRefSchema.nullable(),
+    contactId: z.uuid().nullable(),
     custom: z.record(z.string().max(60), z.unknown()),
   })
   .partial()

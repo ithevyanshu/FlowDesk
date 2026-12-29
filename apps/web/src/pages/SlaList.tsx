@@ -23,6 +23,23 @@ export default function SlaList({ me }: { me: User }) {
     { key: 'name', label: 'Name', render: (d) => <Link to={`/slas/${d.id}`}>{d.name}</Link> },
     { key: 'type', label: 'Ticket type', render: (d) => (d.ticketType ? TYPE_LABEL[d.ticketType] : 'Both') },
     { key: 'priority', label: 'Priority', render: (d) => <span className={`prio ${d.priority}`} title={PRIORITY_LABEL[d.priority]}>{d.priority}</span> },
+    ...(can(me, 'companies', 'read') || definitions?.some((d) => d.forCompanies)
+      ? [
+          {
+            key: 'companies',
+            label: 'For',
+            render: (d: SlaDefinition) => {
+              if (!d.forCompanies) return <span className="muted">Everyone</span>
+              const rest = d.forCompanies - Math.min(d.companies.length, 2)
+              if (rest === d.forCompanies) return `${rest} ${rest === 1 ? 'company' : 'companies'}`
+              return `${d.companies
+                .slice(0, 2)
+                .map((c) => c.name)
+                .join(', ')}${rest ? ` and ${rest} more` : ''}`
+            },
+          },
+        ]
+      : []),
     { key: 'response', label: 'First response', render: (d) => formatMinutes(d.responseMinutes), className: 'num' },
     { key: 'resolution', label: 'Resolution', render: (d) => formatMinutes(d.resolutionMinutes), className: 'num' },
     { key: 'schedule', label: 'Counted in', render: definitionSchedule },
@@ -41,7 +58,7 @@ export default function SlaList({ me }: { me: User }) {
     <section>
       <RecordHeader
         title="SLA definitions"
-        meta="The targets a new ticket starts with, by priority and ticket type. A definition for one type wins over one for both. Tickets keep the targets they started with."
+        meta="The targets a new ticket starts with, by priority and ticket type. A definition for one type wins over one for both, and a company’s own over the one for everyone. Tickets keep the targets they started with."
         actions={
           <>
             <ExportButton table="slas" />

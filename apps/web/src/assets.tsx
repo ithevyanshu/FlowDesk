@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { formatDate, type CatalogField, type User } from './api'
+import { can, formatDate, type CatalogField, type User } from './api'
 import { customFilterFields, type FilterField } from './conditions'
 import { customColumns, type TableField, type TableInfo } from './fields'
 import type { Column } from './ListTable'
@@ -34,6 +34,8 @@ export interface AssetListItem extends AssetBrief {
   location: string
   ownerName: string | null
   groupName: string | null
+  /** Only for people who may see companies. */
+  companyName?: string | null
   createdAt: string
   updatedAt: string
   custom: Record<string, unknown>
@@ -69,6 +71,7 @@ export interface Asset {
   class: { id: string; name: string; fields: CatalogField[] }
   owner: { id: string; name: string; email: string } | null
   group: { id: string; name: string } | null
+  company: { id: string; number: string; name: string } | null
   relations: AssetRelated[]
   tickets: (LinkedRecord & { createdAt: string })[]
   changes: (LinkedRecord & { createdAt: string })[]
@@ -101,13 +104,14 @@ export const classFields = (fields: CatalogField[]): TableField[] =>
   }))
 
 /** Every column an asset list can show. */
-export const assetColumns = (info?: TableInfo): Column<AssetListItem>[] => [
+export const assetColumns = (me: User, info?: TableInfo): Column<AssetListItem>[] => [
   { key: 'tag', label: 'Asset tag', className: 'num', render: (a) => <Link to={`/assets/${a.tag}`}>{a.tag}</Link> },
   { key: 'name', label: 'Name', render: (a) => a.name },
   { key: 'class', label: 'Class', render: (a) => a.className },
   { key: 'status', label: 'Status', render: (a) => <AssetState status={a.status} /> },
   { key: 'owner', label: 'Owner', render: (a) => a.ownerName ?? <span className="muted">Nobody</span> },
   { key: 'group', label: 'Support group', render: (a) => a.groupName ?? <span className="muted">None</span> },
+  ...(can(me, 'companies', 'read') ? [{ key: 'company', label: 'Company', render: (a: AssetListItem) => a.companyName ?? <span className="muted">None</span> }] : []),
   { key: 'location', label: 'Location', render: (a) => a.location || <span className="muted">Not set</span> },
   { key: 'serial', label: 'Serial number', render: (a) => a.serial || <span className="muted">Not set</span>, default: false },
   { key: 'opened', label: 'Added', className: 'when', render: (a) => formatDate(a.createdAt), default: false },
@@ -116,7 +120,7 @@ export const assetColumns = (info?: TableInfo): Column<AssetListItem>[] => [
 ]
 
 /** What an asset list filters on: the API's ASSET_FILTERS, plus the columns admins added. */
-export function assetFilterFields(info?: TableInfo): FilterField[] {
+export function assetFilterFields(me: User, info?: TableInfo): FilterField[] {
   const text = (key: string, label: string): FilterField => ({ key, label, kind: 'text' })
   return [
     text('tag', 'Asset tag'),
@@ -125,6 +129,7 @@ export function assetFilterFields(info?: TableInfo): FilterField[] {
     { key: 'status', label: 'Status', kind: 'choice', choices: Object.entries(ASSET_STATUS_LABEL).map(([value, label]) => ({ value, label })) },
     text('owner', 'Owner'),
     text('group', 'Support group'),
+    ...(can(me, 'companies', 'read') ? [text('company', 'Company')] : []),
     text('location', 'Location'),
     text('serial', 'Serial number'),
     text('description', 'Description'),

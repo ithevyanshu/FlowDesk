@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { formFieldsSchema } from '../catalog/catalog.schemas.js';
+import { companyRefSchema } from '../crm/crm.schemas.js';
 import { ASSET_RELATIONS, ASSET_STATUSES } from '../database/schema.js';
 
 /** Tags go in addresses: letters, digits, dots, dashes and underscores. "new" is the form's address. */
@@ -16,6 +17,8 @@ const details = {
   description: z.string().trim().max(20_000),
   ownerId: z.uuid().nullable(),
   supportGroupId: z.uuid().nullable(),
+  /** The customer it belongs to or is there for. */
+  company: companyRefSchema.nullable(),
   /** Its class's fields, by key. An edit gives only the ones that change. */
   attributes: z.record(z.string().max(60), z.unknown()),
   custom: z.record(z.string().max(60), z.unknown()),
@@ -35,6 +38,7 @@ export const listAssetsSchema = z.object({
   class: z.uuid().optional(),
   group: z.union([z.literal('mine'), z.uuid()]).optional(),
   owner: z.union([z.literal('me'), z.literal('none'), z.uuid()]).optional(),
+  company: companyRefSchema.optional(),
   q: z.string().trim().max(200).optional(),
   filter: z.string().max(4000).optional(),
   sort: z
