@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { api, formatDate } from '../../api'
 import { EmployeePicker, readEmployee, TYPE_LABEL, useHrMe, type Department } from '../../hr'
 import { useLoad } from '../../leave'
+import { ListTable, type Column } from '../../ListTable'
 import { STAGE, type Stage } from '../../hiring'
 import { RecordHeader } from '../../Record'
 import { ErrorLine, Loading, useRun } from '../../RecordParts'
@@ -22,26 +23,39 @@ interface Opening {
 }
 const OPENING = { open: 'Open', paused: 'Paused', closed: 'Closed' }
 
+type ListedOpening = Opening & { active: number; hired: number }
+const OPENINGS: Column<ListedOpening>[] = [
+  { key: 'number', label: 'Number', className: 'num', render: (o) => <Link to={`/hr/openings/${o.id}`}>{o.number}</Link>, sortValue: (o) => o.number },
+  { key: 'title', label: 'Title', render: (o) => o.title },
+  { key: 'state', label: 'State', render: (o) => OPENING[o.state] },
+  { key: 'department', label: 'Department', render: (o) => o.department ?? <span className="muted">None</span>, sortValue: (o) => o.department },
+  { key: 'active', label: 'To decide about', className: 'qty', render: (o) => o.active, sortValue: (o) => o.active },
+  { key: 'hired', label: 'Hired', className: 'qty', render: (o) => `${o.hired} of ${o.positions}`, sortValue: (o) => o.hired },
+  { key: 'manager', label: 'Hiring manager', render: (o) => o.hiringManager?.name ?? <span className="muted">None</span>, sortValue: (o) => o.hiringManager?.name, default: false },
+  { key: 'location', label: 'Location', render: (o) => o.location, default: false },
+  { key: 'type', label: 'Type', render: (o) => TYPE_LABEL[o.type], default: false },
+]
+
 /** The openings someone hires for; all of them for HR. */
 export default function Hiring() {
   const me = useHrMe()
   const navigate = useNavigate()
-  const { data, error } = useLoad<(Opening & { active: number; hired: number })[]>('/hr/openings')
+  const { data, error } = useLoad<ListedOpening[]>('/hr/openings')
   const [adding, setAdding] = useState(false)
   return (
     <section className="narrow-wide">
       <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Openings" related={[{ to: '/hr/interviews', label: 'My interviews' }]} />
       <ErrorLine>{error}</ErrorLine>
       {!data && !error && <Loading />}
-      {data?.length === 0 && !adding && <p className="empty">{me?.hr ? 'No openings yet.' : 'You aren’t hiring for anything. HR adds openings and says who hires for each.'}</p>}
-      <ul className="link-list">
-        {data?.map((o) => (
-          <li key={o.id}>
-            <Link to={`/hr/openings/${o.id}`}>{o.title}</Link>
-            <span className="link-title muted">{[o.number, o.state !== 'open' && OPENING[o.state], o.department, `${o.active} to decide about`, `${o.hired} of ${o.positions} hired`].filter(Boolean).join(', ')}</span>
-          </li>
-        ))}
-      </ul>
+      {data && (
+        <ListTable
+          list="openings"
+          columns={OPENINGS}
+          rows={data}
+          rowKey={(o) => o.id}
+          empty={me?.hr ? 'No openings yet' : 'You aren’t hiring for anything. HR adds openings and says who hires for each.'}
+        />
+      )}
       {me?.hr &&
         (adding ? (
           <OpeningForm onDone={(o) => void navigate(`/hr/openings/${o.id}`)} onCancel={() => setAdding(false)} />

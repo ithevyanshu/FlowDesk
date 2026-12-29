@@ -1,9 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import { effective, keyFor, mergeCustom, missingFields, type TableField } from './field-catalog.js';
+import { getTableColumns, type Table } from 'drizzle-orm';
+import * as db from '../database/schema.js';
+import { effective, keyFor, mergeCustom, missingFields, TABLES, type CustomTable, type TableField } from './field-catalog.js';
+import { LIST_FIELDS } from './list-fields.js';
 
-const base = { builtIn: false, core: false, options: [], help: '', onCreate: true, onUpdate: true, active: true, mandatory: false, hidden: false, states: {} };
-const added = (key: string, label: string, more: Partial<TableField> = {}): TableField => ({ ...base, key, label, type: 'text', ...more });
+const base = { kind: 'text' as const, fixed: false, listed: false, builtIn: false, core: false, options: [], help: '', onCreate: true, onUpdate: true, active: true, mandatory: false, hidden: false, states: {} };
+const added = (key: string, label: string, more: Partial<TableField> = {}): TableField => ({ ...base, key, label, type: 'text', ...more, kind: more.type ?? 'text' });
 const builtIn = (key: string, label: string, more: Partial<TableField> = {}): TableField => ({ ...base, key, label, builtIn: true, ...more });
+
+describe('TABLES', () => {
+  const SOURCE: Record<CustomTable, Table> = {
+    incidents: db.tickets, requests: db.tickets, subtasks: db.subtasks, problems: db.problems, changes: db.changes, assets: db.assets, companies: db.companies,
+    contacts: db.contacts, deals: db.deals, users: db.users, groups: db.groups, categories: db.categories, catalog: db.catalogItems, knowledge: db.kbArticles, slas: db.slaPolicies,
+  };
+  /** Never shown: whose workspace it is, where added columns are kept, and passwords. */
+  const INTERNAL = ['orgId', 'custom', 'passwordHash'];
+  /** Columns the two kinds of ticket share, that only one of them uses. */
+  const OTHER: Partial<Record<CustomTable, string[]>> = { incidents: ['catalogItemId', 'formData', 'rejectionReason'], requests: ['problemId'], assets: ['classId'] };
+
+  it.each(Object.keys(TABLES) as CustomTable[])('names every column of %s', (table) => {
+    const { fields, fixed } = TABLES[table];
+    const known = new Set([...fields, ...fixed].map((f) => f.prop));
+    expect(Object.keys(getTableColumns(SOURCE[table])).filter((c) => !known.has(c) && !INTERNAL.includes(c) && !OTHER[table]?.includes(c))).toEqual([]);
+    const keys = [...fields, ...fixed].map((f) => f.key);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it.each(Object.keys(TABLES) as CustomTable[])('has a value on lists for each listed field of %s', (table) => {
+    const listed = [...TABLES[table].fields, ...TABLES[table].fixed].filter((f) => f.listed).map((f) => f.key);
+    const values = Object.keys((LIST_FIELDS as Partial<Record<CustomTable, object>>)[table] ?? {});
+    expect(listed.filter((k) => !values.includes(k))).toEqual([]);
+  });
+});
 
 describe('effective', () => {
   it('keeps core fields shown and mandatory whatever is stored', () => {

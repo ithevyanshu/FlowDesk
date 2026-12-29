@@ -72,9 +72,9 @@ export class UsersRepository {
     return row?.n ?? 0;
   }
 
-  async list(): Promise<(User & { active: boolean; custom: Record<string, unknown> })[]> {
+  async list(): Promise<(User & { active: boolean; custom: Record<string, unknown>; more: Record<string, unknown> })[]> {
     const rows = await this.db.select().from(users).where(inOrg(users.orgId)).orderBy(asc(users.name));
-    return rows.map((row) => ({ ...toUser(row), active: row.active, custom: row.custom }));
+    return rows.map((row) => ({ ...toUser(row), active: row.active, custom: row.custom, more: { availability: row.availability, opened: row.createdAt, updated: row.updatedAt } }));
   }
 
   /** The values of the columns admins added; null when there is no such user. */

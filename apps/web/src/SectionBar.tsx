@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import { ExternalLink } from 'lucide-react'
-import { api, type User } from './api'
+import { api, isCustomer, isStaff, type User } from './api'
 import { brandLabel, HeaderBrand, useBrand } from './brand'
+import { getHomepage } from './dashboards'
 import { useTab } from './nav/addresses'
 import { AccountMenu } from './TopBar'
 import { applyTheme, currentTheme, watchSystemTheme, type Theme } from './theme'
@@ -41,7 +42,8 @@ export function SectionBar({ user, name, home, links, away = [], children, onSig
 
   return (
     <header className="portalbar" ref={bar}>
-      <Link to={home} className="brand" aria-label={`${brandLabel(org)} ${name} home`}>
+      {/* The logo leads to the homepage someone chose, as it does at the desk. Staff are in a portal beside the desk: there, it's the portal's home. */}
+      <Link to={!isStaff(user) && !isCustomer(user) && getHomepage() ? '/' : home} className="brand" aria-label={`${brandLabel(org)} ${name} home`}>
         <HeaderBrand />
         <span className="portal-tag">{name}</span>
       </Link>

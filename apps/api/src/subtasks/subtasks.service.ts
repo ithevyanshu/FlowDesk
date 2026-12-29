@@ -10,6 +10,7 @@ import { nextNumber } from '../tenancy/numbers.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { AccessService } from '../access/access.service.js';
 import { FieldsService } from '../fields/fields.service.js';
+import { LIST_FIELDS, moreOf, sortsOf } from '../fields/list-fields.js';
 import { RoutingService } from '../routing/routing.service.js';
 import { sortOrder, TicketsService } from '../tickets/tickets.service.js';
 import { EDITABLE } from '../tickets/workflow.js';
@@ -155,7 +156,7 @@ export class SubtasksService {
       filters.push(mine.length ? inArray(subtasks.assignedGroupId, mine) : sql`false`);
     } else if (query.group) filters.push(eq(subtasks.assignedGroupId, query.group));
     if (query.q) filters.push(or(ilike(subtasks.number, likeContains(query.q)), ilike(subtasks.title, likeContains(query.q)), ilike(tickets.number, likeContains(query.q)))!);
-    const condition = filterSql(query.filter, { ...SUBTASK_FILTERS, ...customFilterFields(this.fields.fields('subtasks'), subtasks.custom) });
+    const condition = filterSql(query.filter, { ...SUBTASK_FILTERS, ...LIST_FIELDS.subtasks, ...customFilterFields(this.fields.fields('subtasks'), subtasks.custom) });
     if (condition) filters.push(condition);
     return and(...filters)!;
   }
@@ -174,6 +175,7 @@ export class SubtasksService {
           createdAt: subtasks.createdAt,
           updatedAt: subtasks.updatedAt,
           closedAt: subtasks.closedAt,
+          more: moreOf(LIST_FIELDS.subtasks),
           parent: { id: tickets.id, number: tickets.number, title: tickets.title, type: tickets.type },
           parentStatus: tickets.status,
           groupName: groups.name,
@@ -185,7 +187,7 @@ export class SubtasksService {
         .leftJoin(assignee, eq(assignee.id, subtasks.assigneeId))
         .where(where)
         .orderBy(
-          ...[sortOrder(SUBTASK_SORTS, subtasks.custom, query), query.parent ? asc(subtasks.createdAt) : desc(subtasks.createdAt), desc(subtasks.number)].filter((o) => !!o),
+          ...[sortOrder({ ...SUBTASK_SORTS, ...sortsOf(LIST_FIELDS.subtasks) }, subtasks.custom, query), query.parent ? asc(subtasks.createdAt) : desc(subtasks.createdAt), desc(subtasks.number)].filter((o) => !!o),
         )
         .limit(query.pageSize)
         .offset((query.page - 1) * query.pageSize),

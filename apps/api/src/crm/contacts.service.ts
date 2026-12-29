@@ -6,6 +6,7 @@ import { customFilterFields, filterSql, type FilterFields } from '../conditions/
 import type { Db } from '../database/db.js';
 import { activities, auditLog, companies, contacts, users } from '../database/schema.js';
 import { FieldsService } from '../fields/fields.service.js';
+import { LIST_FIELDS, moreOf, sortsOf } from '../fields/list-fields.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { sortOrder } from '../tickets/tickets.service.js';
 import { normalizeEmail } from '../users/normalize-email.js';
@@ -95,12 +96,13 @@ export class ContactsService {
           custom: contacts.custom,
           createdAt: contacts.createdAt,
           updatedAt: contacts.updatedAt,
+          more: moreOf(LIST_FIELDS.contacts),
           company: { id: companies.id, number: companies.number, name: companies.name },
         })
         .from(contacts)
         .leftJoin(companies, eq(companies.id, contacts.companyId))
         .where(where)
-        .orderBy(...[sortOrder(CONTACT_SORTS, contacts.custom, query), asc(contacts.name), asc(contacts.id)].filter((o) => !!o))
+        .orderBy(...[sortOrder({ ...CONTACT_SORTS, ...sortsOf(LIST_FIELDS.contacts) }, contacts.custom, query), asc(contacts.name), asc(contacts.id)].filter((o) => !!o))
         .limit(query.pageSize)
         .offset((query.page - 1) * query.pageSize),
       this.db.select({ total: count() }).from(contacts).where(where),
@@ -126,7 +128,7 @@ export class ContactsService {
         )!,
       );
     }
-    const condition = filterSql(query.filter, { ...CONTACT_FILTERS, ...customFilterFields(this.fields.fields('contacts'), contacts.custom) });
+    const condition = filterSql(query.filter, { ...CONTACT_FILTERS, ...LIST_FIELDS.contacts, ...customFilterFields(this.fields.fields('contacts'), contacts.custom) });
     if (condition) filters.push(condition);
     return and(...filters)!;
   }

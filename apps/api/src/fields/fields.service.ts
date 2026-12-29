@@ -4,11 +4,14 @@ import { and, eq } from 'drizzle-orm';
 import type { Db } from '../database/db.js';
 import { auditLog, tableFields } from '../database/schema.js';
 import { orgId } from '../tenancy/tenant.js';
+import { LIST_FIELDS } from './list-fields.js';
 import { CUSTOM_TABLES, keyFor, mergeCustom, missingFields, TABLES, type CustomTable, type TableField } from './field-catalog.js';
+import type { FilterFields } from '../conditions/conditions.js';
 import type { FieldDto, NewFieldDto } from './fields.schemas.js';
 import { ConfigRecorder } from '../config-sets/recorder.service.js';
 
 type Row = typeof tableFields.$inferSelect;
+const LIST_FIELDS_OF: Partial<Record<CustomTable, FilterFields>> = LIST_FIELDS;
 const ENTITY = '00000000-0000-0000-0000-000000000000';
 
 /**
@@ -39,7 +42,7 @@ export class FieldsService implements OnModuleInit {
     this.rows = await this.db.select().from(tableFields).orderBy(tableFields.sortOrder, tableFields.createdAt);
   }
 
-  /** A table's fields: built-in ones first, in their own order, then added columns. */
+  /** A table's fields: its number and Sys ID, the built-in ones in their own order, the ones FlowDesk keeps, then added columns. */
   fields(table: CustomTable): TableField[] {
     const rows = this.ours().filter((r) => r.table === table);
     const builtIn = TABLES[table].fields.map((f): TableField => {
@@ -50,6 +53,10 @@ export class FieldsService implements OnModuleInit {
         builtIn: true,
         core: !!f.core,
         prop: f.prop,
+        kind: f.kind,
+        ref: f.ref,
+        fixed: false,
+        listed: !!f.listed,
         onCreate: f.onCreate,
         onUpdate: f.onUpdate,
         options: [],
@@ -69,6 +76,9 @@ export class FieldsService implements OnModuleInit {
           builtIn: false,
           core: false,
           type: r.type ?? 'text',
+          kind: r.type ?? 'text',
+          fixed: false,
+          listed: false,
           options: r.options,
           help: r.help,
           onCreate: true,
@@ -79,7 +89,24 @@ export class FieldsService implements OnModuleInit {
           states: r.states,
         }),
       );
-    return [...builtIn, ...added];
+    const fixed = TABLES[table].fixed.map((f): TableField => ({
+      ...f,
+      builtIn: true,
+      core: false,
+      fixed: true,
+      listed: !!f.listed || !!(f.key === 'sys_id' && LIST_FIELDS_OF[table]?.sys_id),
+      choices: LIST_FIELDS_OF[table]?.[f.key]?.choices,
+      onCreate: false,
+      onUpdate: false,
+      options: [],
+      help: '',
+      active: true,
+      mandatory: false,
+      hidden: false,
+      states: {},
+    }));
+    const naming = (f: TableField) => f.key === 'number' || f.key === 'sys_id';
+    return [...fixed.filter(naming), ...builtIn, ...fixed.filter((f) => !naming(f)), ...added];
   }
 
   /** Every table's fields, for the web app's forms and lists. */
@@ -169,6 +196,7 @@ export class FieldsService implements OnModuleInit {
   /** Changes a field's settings; added columns can also change their label, options and help. */
   async update(actorId: string, table: CustomTable, key: string, input: FieldDto) {
     const before = this.get(table, key);
+    if (before.fixed) throw new ConflictException(`${before.label} is kept by FlowDesk: it has no settings.`);
     if (before.core) throw new ConflictException(`${before.label} is always shown and always filled: the record can’t exist without it.`);
     if (before.builtIn && (input.label !== undefined || input.options !== undefined || input.help !== undefined)) {
       throw new BadRequestException('Built-in fields keep their label');

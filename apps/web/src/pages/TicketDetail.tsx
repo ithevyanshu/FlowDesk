@@ -238,11 +238,13 @@ export default function TicketDetail({ user }: { user: User }) {
               )}
             </span>
           </div>
-          {subtasks.length ? (
-            <ListTable list="subtasks-related" columns={subtaskColumns(subtaskFields.info, false)} rows={subtasks} rowKey={(s) => s.id} />
-          ) : (
-            <p className="muted small">None yet. Hand part of the work to another group with a subtask: this ticket can’t be resolved until it’s done.</p>
-          )}
+          <ListTable
+            list="subtasks-related"
+            columns={subtaskColumns(subtaskFields.info, false)}
+            rows={subtasks}
+            rowKey={(s) => s.id}
+            empty="None yet. Hand part of the work to another group with a subtask: this ticket can’t be resolved until it’s done."
+          />
         </section>
       )}
 

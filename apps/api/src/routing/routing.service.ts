@@ -5,6 +5,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../database/db.js';
 import { auditLog, catalogItems, categories, groupMembers, groups, users } from '../database/schema.js';
 import { FieldsService } from '../fields/fields.service.js';
+import { LIST_FIELDS, moreOf } from '../fields/list-fields.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { isStaff } from '../users/user.js';
 import type { CreateCategoryDto, CreateGroupDto, UpdateCategoryDto, UpdateGroupDto } from './routing.schemas.js';
@@ -67,6 +68,7 @@ export class RoutingService {
           description: groups.description,
           email: groups.email,
           custom: groups.custom,
+          more: moreOf(LIST_FIELDS.groups),
           manager: { id: manager.id, name: manager.name },
         })
         .from(groups)
@@ -153,6 +155,7 @@ export class RoutingService {
         defaultGroupId: categories.defaultGroupId,
         active: categories.active,
         custom: categories.custom,
+        more: moreOf(LIST_FIELDS.categories),
       })
       .from(categories)
       .where(and(inOrg(categories.orgId), includeInactive ? undefined : eq(categories.active, true)))

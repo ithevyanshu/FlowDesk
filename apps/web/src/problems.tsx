@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { formatDate, PRIORITY_LABEL, type Priority, type User } from './api'
-import { customFilterFields, type FilterField } from './conditions'
+import { withTableFields, type FilterField } from './conditions'
 import { customColumns, type TableInfo } from './fields'
 import type { Column } from './ListTable'
 import type { LinkedRecord } from './RecordParts'
@@ -103,21 +103,22 @@ export const problemColumns = (info?: TableInfo): Column<ProblemListItem>[] => [
 /** What a problem list filters on: the API's PROBLEM_FILTERS, plus the columns admins added. */
 export function problemFilterFields(info?: TableInfo): FilterField[] {
   const text = (key: string, label: string): FilterField => ({ key, label, kind: 'text' })
-  return [
-    text('number', 'Number'),
-    text('title', 'Title'),
-    text('description', 'Description'),
-    text('rootCause', 'Root cause'),
-    text('workaround', 'Workaround'),
-    { key: 'status', label: 'Status', kind: 'choice', choices: Object.entries(PROBLEM_STATUS_LABEL).map(([value, label]) => ({ value, label })) },
-    { key: 'priority', label: 'Priority', kind: 'choice', choices: Object.keys(PRIORITY_LABEL).map((p) => ({ value: p, label: p })) },
-    text('group', 'Assignment group'),
-    text('assignee', 'Assigned to'),
-    { key: 'opened', label: 'Opened', kind: 'date' },
-    { key: 'updated', label: 'Updated', kind: 'date' },
-    { key: 'resolved', label: 'Resolved', kind: 'date' },
-    ...customFilterFields(info),
-  ]
+  return withTableFields(
+    [
+      text('number', 'Number'),
+      text('title', 'Title'),
+      text('description', 'Description'),
+      text('workaround', 'Workaround'),
+      { key: 'status', label: 'Status', kind: 'choice', choices: Object.entries(PROBLEM_STATUS_LABEL).map(([value, label]) => ({ value, label })) },
+      { key: 'priority', label: 'Priority', kind: 'choice', choices: Object.keys(PRIORITY_LABEL).map((p) => ({ value: p, label: p })) },
+      text('group', 'Assignment group'),
+      text('assignee', 'Assigned to'),
+      { key: 'opened', label: 'Opened', kind: 'date' },
+      { key: 'updated', label: 'Updated', kind: 'date' },
+      { key: 'resolved', label: 'Resolved', kind: 'date' },
+    ],
+    info,
+  )
 }
 
 /** The lists a problem page leads to. */

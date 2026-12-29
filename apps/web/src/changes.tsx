@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { formatDate, type Group, type User } from './api'
-import { customFilterFields, type FilterField } from './conditions'
+import { withTableFields, type FilterField } from './conditions'
 import { customColumns, type TableInfo } from './fields'
 import type { Column } from './ListTable'
 import type { LinkedRecord } from './RecordParts'
@@ -190,24 +190,26 @@ const choices = (labels: Record<string, string>) => Object.entries(labels).map((
 /** What a change list filters on: the API's CHANGE_FILTERS, plus the columns admins added. */
 export function changeFilterFields(info?: TableInfo): FilterField[] {
   const text = (key: string, label: string): FilterField => ({ key, label, kind: 'text' })
-  return [
-    text('number', 'Number'),
-    text('title', 'Title'),
-    text('description', 'Description'),
-    { key: 'type', label: 'Type', kind: 'choice', choices: choices(CHANGE_TYPE_LABEL) },
-    { key: 'status', label: 'Status', kind: 'choice', choices: choices(CHANGE_STATUS_LABEL) },
-    { key: 'risk', label: 'Risk', kind: 'choice', choices: choices(LEVEL_LABEL) },
-    { key: 'impact', label: 'Impact', kind: 'choice', choices: choices(LEVEL_LABEL) },
-    { key: 'outcome', label: 'Outcome', kind: 'choice', choices: choices(OUTCOME_LABEL) },
-    text('services', 'Services'),
-    text('group', 'Assignment group'),
-    text('assignee', 'Assigned to'),
-    { key: 'plannedStart', label: 'Planned start', kind: 'date' },
-    { key: 'plannedEnd', label: 'Planned end', kind: 'date' },
-    { key: 'opened', label: 'Opened', kind: 'date' },
-    { key: 'updated', label: 'Updated', kind: 'date' },
-    ...customFilterFields(info),
-  ]
+  return withTableFields(
+    [
+      text('number', 'Number'),
+      text('title', 'Title'),
+      text('description', 'Description'),
+      { key: 'type', label: 'Type', kind: 'choice', choices: choices(CHANGE_TYPE_LABEL) },
+      { key: 'status', label: 'Status', kind: 'choice', choices: choices(CHANGE_STATUS_LABEL) },
+      { key: 'risk', label: 'Risk', kind: 'choice', choices: choices(LEVEL_LABEL) },
+      { key: 'impact', label: 'Impact', kind: 'choice', choices: choices(LEVEL_LABEL) },
+      { key: 'outcome', label: 'Outcome', kind: 'choice', choices: choices(OUTCOME_LABEL) },
+      text('services', 'Services'),
+      text('group', 'Assignment group'),
+      text('assignee', 'Assigned to'),
+      { key: 'plannedStart', label: 'Planned start', kind: 'date' },
+      { key: 'plannedEnd', label: 'Planned end', kind: 'date' },
+      { key: 'opened', label: 'Opened', kind: 'date' },
+      { key: 'updated', label: 'Updated', kind: 'date' },
+    ],
+    info,
+  )
 }
 
 /** The pages a change page leads to. */

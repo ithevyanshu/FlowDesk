@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, can, formatDate, isStaff, SLA_LABEL, STATUS_LABEL, TYPE_LABEL, type Page, type TicketListItem, type TicketType, type User } from '../api'
 import { ticketFilterFields } from '../filterFields'
@@ -49,8 +49,14 @@ export default function TicketList({ user, type }: { user: User; type?: TicketTy
   const [error, setError] = useState('')
   const status = params.get('status') ?? OPEN
   const page = Number(params.get('page') ?? 1)
-  // Added columns belong to one table: the combined list has none.
-  const added = useFields(type === 'service_request' ? 'requests' : 'incidents').info
+  const { info: incidents } = useFields('incidents')
+  const { info: requests } = useFields('requests')
+  // Both kinds together: what either has, without the columns admins added to one of them.
+  const both = useMemo(() => {
+    const own = [...(incidents?.fields ?? []), ...(requests?.fields ?? [])].filter((f) => f.builtIn)
+    return { label: 'Tickets', states: [], fields: [...new Map(own.map((f) => [f.key, f])).values()] }
+  }, [incidents, requests])
+  const added = type === 'incident' ? incidents : type === 'service_request' ? requests : both
   const openSysId = useOpenSysId()
   const sort = params.get('sort') ? { key: params.get('sort')!, dir: params.get('dir') === 'desc' ? ('desc' as const) : ('asc' as const) } : null
 
@@ -187,14 +193,14 @@ export default function TicketList({ user, type }: { user: User; type?: TicketTy
       {data && (
         <ListTable
           list={type === 'incident' ? 'incidents' : type === 'service_request' ? 'requests' : 'tickets'}
-          columns={ticketColumns(user, type ? added : undefined)}
+          columns={ticketColumns(user, added)}
           rows={data.items}
           rowKey={(t) => t.id}
           sort={sort}
           onSortChange={(next) => update({ sort: next.key, dir: next.dir })}
           filter={params.get('filter')}
           onFilterChange={(filter) => update({ filter })}
-          filterFields={ticketFilterFields(user, type, type ? added : undefined)}
+          filterFields={ticketFilterFields(user, type, added)}
           empty="No tickets in this view"
         />
       )}

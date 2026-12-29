@@ -218,8 +218,7 @@ export default function SlaForm({ me }: { me: User }) {
             {clocks && clocks.total > clocks.items.length && <Link to={`/ticket-slas?definition=${d.id}&state=${SLA_STATES.join(',')}`}>All {clocks.total}</Link>}
           </div>
           {!clocks && <Loading />}
-          {clocks && clocks.items.length === 0 && <p className="empty">No ticket has started on it yet.</p>}
-          {clocks && clocks.items.length > 0 && <ListTable list="sla-definition-clocks" columns={ticketSlaColumns(true)} rows={clocks.items} rowKey={(s) => s.id} />}
+          {clocks && <ListTable list="sla-definition-clocks" columns={ticketSlaColumns(true)} rows={clocks.items} rowKey={(s) => s.id} empty="No ticket has started on it yet" />}
         </section>
       )}
     </section>

@@ -220,9 +220,6 @@ export default function ConfigSetDetail() {
       {local && (
         <>
           <h2>Changes</h2>
-          {set.entries.length === 0 ? (
-            <p className="empty">Nothing recorded yet. Change setup while this set is current and it appears here.</p>
-          ) : (
             <ListTable
               list="config-set-changes"
               columns={[
@@ -235,8 +232,8 @@ export default function ConfigSetDetail() {
               ]}
               rows={set.entries}
               rowKey={(e) => e.id}
+              empty="Nothing recorded yet. Change setup while this set is current and it appears here."
             />
-          )}
         </>
       )}
 

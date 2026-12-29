@@ -65,6 +65,7 @@ import {
 import { ACTIVE_STATUSES, slaFlagged } from '../sla/sla-flags.js';
 import { AccessService } from '../access/access.service.js';
 import { FieldsService } from '../fields/fields.service.js';
+import { LIST_FIELDS, moreOf, sortsOf, without } from '../fields/list-fields.js';
 import { OPEN_SUBTASK } from '../subtasks/subtask-workflow.js';
 import { nextNumber } from '../tenancy/numbers.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
@@ -454,7 +455,7 @@ export class TicketsService {
     const outside = isCustomer(user);
     if (outside) checkCustomerQuery(query);
     const where = await this.listWhere(user, query);
-    const result = await this.page(where, query, this.customers.sees(user));
+    const result = await this.page(where, query, this.customers.sees(user), this.listed(user));
     // The status changes this person may make to each ticket, for the task board's lanes.
     return {
       ...result,
@@ -463,6 +464,12 @@ export class TicketsService {
         moves: availableTransitions(user, { status: item.status, requesterId }),
       })),
     };
+  }
+
+  /** More fields a list shows the desk. Others see their own tickets, with the usual columns. */
+  private listed(user: User): FilterFields {
+    if (!isStaff(user)) return {};
+    return this.access.can(user, 'problems', 'read') ? LIST_FIELDS.incidents : without(LIST_FIELDS.incidents, 'problem');
   }
 
   /**
@@ -539,6 +546,7 @@ export class TicketsService {
     // The condition filter: one table's list also filters on the columns admins added to it.
     const condition = filterSql(query.filter, {
       ...TICKET_FILTERS,
+      ...this.listed(user),
       ...(sees.company && COMPANY_FILTER),
       ...(sees.contact && CONTACT_FILTER),
       ...(query.type
@@ -556,6 +564,7 @@ export class TicketsService {
     where: SQL,
     query: ListTicketsQuery,
     sees: { company: boolean; contact: boolean },
+    listed: FilterFields,
   ) {
     const [items, [{ total }]] = await Promise.all([
       this.db
@@ -576,6 +585,7 @@ export class TicketsService {
           custom: tickets.custom,
           createdAt: tickets.createdAt,
           updatedAt: tickets.updatedAt,
+          more: moreOf(listed),
           resolutionSla: {
             dueAt: ticketSlas.dueAt,
             warnAt: ticketSlas.warnAt,
@@ -604,6 +614,7 @@ export class TicketsService {
             sortOrder(
               {
                 ...TICKET_SORTS,
+                ...sortsOf(listed),
                 ...(sees.company && { company: companies.name }),
                 ...(sees.contact && { contact: contacts.name }),
               },

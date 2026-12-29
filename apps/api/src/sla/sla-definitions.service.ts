@@ -91,6 +91,7 @@ export class SlaDefinitionsService {
       ...withCompanies(r.definition, names),
       calendarName: r.calendarName,
       running: r.running,
+      more: { opened: r.definition.createdAt, updated: r.definition.updatedAt },
     }));
   }
 

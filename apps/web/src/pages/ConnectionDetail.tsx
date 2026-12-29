@@ -110,8 +110,7 @@ function Sets({ connection }: { connection: Connection }) {
       <h2>Complete config sets there</h2>
       <ErrorLine>{failed || error}</ErrorLine>
       {!failed && sets === null && <p className="muted">Asking {connection.url}…</p>}
-      {sets?.length === 0 && <p className="empty">None yet. A set shows here once it’s marked Complete there.</p>}
-      {sets && sets.length > 0 && (
+      {sets && (
         <>
           <p className="muted">Retrieving changes nothing yet: you see what each change would do first.</p>
           <label className="check">
@@ -150,6 +149,7 @@ function Sets({ connection }: { connection: Connection }) {
             ]}
             rows={sets}
             rowKey={(s) => s.id}
+            empty="None yet. A set shows here once it’s marked Complete there."
           />
         </>
       )}

@@ -24,6 +24,7 @@ import {
   type ChangeStatus,
 } from '../database/schema.js';
 import { FieldsService } from '../fields/fields.service.js';
+import { LIST_FIELDS, moreOf, sortsOf } from '../fields/list-fields.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { ProblemsService } from '../problems/problems.service.js';
 import { AssignmentService } from '../routing/assignment.service.js';
@@ -180,6 +181,7 @@ export class ChangesService {
           custom: changes.custom,
           createdAt: changes.createdAt,
           updatedAt: changes.updatedAt,
+          more: moreOf(LIST_FIELDS.changes),
           groupName: groups.name,
           assigneeName: assignee.name,
         })
@@ -187,7 +189,7 @@ export class ChangesService {
         .leftJoin(groups, eq(groups.id, changes.assignedGroupId))
         .leftJoin(assignee, eq(assignee.id, changes.assigneeId))
         .where(where)
-        .orderBy(...[sortOrder(CHANGE_SORTS, changes.custom, query), desc(changes.createdAt), desc(changes.number)].filter((o) => !!o))
+        .orderBy(...[sortOrder({ ...CHANGE_SORTS, ...sortsOf(LIST_FIELDS.changes) }, changes.custom, query), desc(changes.createdAt), desc(changes.number)].filter((o) => !!o))
         .limit(query.pageSize)
         .offset((query.page - 1) * query.pageSize),
       this.db.select({ total: count() }).from(changes).where(where),
@@ -210,7 +212,7 @@ export class ChangesService {
       filters.push(mine.length ? inArray(changes.assignedGroupId, mine) : sql`false`);
     } else if (query.group) filters.push(eq(changes.assignedGroupId, query.group));
     if (query.q) filters.push(or(ilike(changes.number, likeContains(query.q)), ilike(changes.title, likeContains(query.q)))!);
-    const condition = filterSql(query.filter, { ...CHANGE_FILTERS, ...customFilterFields(this.fields.fields('changes'), changes.custom) });
+    const condition = filterSql(query.filter, { ...CHANGE_FILTERS, ...LIST_FIELDS.changes, ...customFilterFields(this.fields.fields('changes'), changes.custom) });
     if (condition) filters.push(condition);
     return and(...filters)!;
   }

@@ -309,8 +309,6 @@ export default function DataImport({ me }: { me: User }) {
       <h2 className="import-history-title">Recent imports</h2>
       {history === null ? (
         <Loading />
-      ) : history.length === 0 ? (
-        <p className="empty">No imports yet</p>
       ) : (
         <ListTable
           list="imports"
@@ -344,6 +342,7 @@ export default function DataImport({ me }: { me: User }) {
           ]}
           rows={history}
           rowKey={(h) => h.id}
+          empty="No imports yet"
         />
       )}
       {tables.length === 0 && (

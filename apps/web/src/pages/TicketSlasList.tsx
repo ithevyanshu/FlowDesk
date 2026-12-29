@@ -83,9 +83,8 @@ export default function TicketSlasList() {
       </div>
       <ErrorLine>{error}</ErrorLine>
       {!data && !error && <Loading />}
-      {data && data.items.length === 0 && <p className="muted">No clocks match.</p>}
-      {data && data.items.length > 0 && (
-        <ListTable list="ticket-slas" columns={ticketSlaColumns(true)} rows={data.items} rowKey={(s) => s.id} />
+      {data && (
+        <ListTable list="ticket-slas" columns={ticketSlaColumns(true)} rows={data.items} rowKey={(s) => s.id} empty="No clocks match" />
       )}
       {data && pages > 1 && (
         <div className="pager">

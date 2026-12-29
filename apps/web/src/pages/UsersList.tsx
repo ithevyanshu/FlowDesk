@@ -127,10 +127,8 @@ export default function UsersList({ me }: { me: User }) {
       <ErrorLine>{error}</ErrorLine>
       {people === null && !error ? (
         <Loading />
-      ) : shown.length === 0 ? (
-        <p className="empty">No users match.</p>
       ) : (
-        <ListTable list="users" columns={columns} rows={shown} rowKey={(p) => p.id} rowClassName={(p) => (p.active ? undefined : 'inactive')} />
+        <ListTable list="users" columns={columns} rows={shown} rowKey={(p) => p.id} empty="No users match" rowClassName={(p) => (p.active ? undefined : 'inactive')} />
       )}
     </section>
   )

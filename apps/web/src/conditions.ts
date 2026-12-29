@@ -2,7 +2,7 @@
 //   priority=P1^ORpriority=P2^status=new
 // ^ joins with AND, ^OR joins with OR (binding to the condition before it). The API reads the
 // same format (apps/api/src/conditions/conditions.ts) and checks every field, operator and value.
-import { formatCustom, type TableInfo } from './fields'
+import { choiceLabel, formatCustom, type TableInfo } from './fields'
 
 export type FilterKind = 'text' | 'choice' | 'number' | 'date' | 'day' | 'boolean'
 
@@ -178,15 +178,20 @@ export function filterRows<T>(rows: T[], conditions: Condition[], valueOf: (row:
   return rows.filter((row) => groups.every((g) => g.some((c) => meets(c, valueOf(row, c.field)))))
 }
 
-/** The columns admins added to a table, as filter fields the API knows by their own keys. */
-export function customFilterFields(info: TableInfo | undefined): FilterField[] {
-  return (info?.fields ?? [])
-    .filter((f) => !f.builtIn && f.active)
+/** A list's own filter fields, then the rest of its table's fields and the ones admins added, by the keys the API knows. */
+export function withTableFields(own: FilterField[], info: TableInfo | undefined): FilterField[] {
+  const taken = new Set(own.map((f) => f.key))
+  const more = (info?.fields ?? [])
+    .filter((f) => (f.listed || !f.builtIn) && f.active && !taken.has(f.key))
     .map((f): FilterField => {
+      if (f.kind === 'datetime') return { key: f.key, label: f.label, kind: 'date' }
+      if (f.builtIn && f.kind === 'choice') return { key: f.key, label: f.label, kind: 'choice', choices: (f.choices ?? []).map((c) => ({ value: c, label: choiceLabel(c) })) }
+      if (f.builtIn && f.kind === 'checkbox') return { key: f.key, label: f.label, kind: 'boolean' }
       if (f.type === 'number') return { key: f.key, label: f.label, kind: 'number' }
       if (f.type === 'date') return { key: f.key, label: f.label, kind: 'day' }
       if (f.type === 'checkbox') return { key: f.key, label: f.label, kind: 'boolean' }
       if (f.type === 'choice') return { key: f.key, label: f.label, kind: 'choice', choices: f.options.map((o) => ({ value: o, label: formatCustom(f, o) || o })) }
       return { key: f.key, label: f.label, kind: 'text' }
     })
+  return [...own, ...more]
 }

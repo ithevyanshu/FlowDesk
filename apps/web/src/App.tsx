@@ -105,6 +105,8 @@ import AgentSessionDetail from './pages/AgentSessionDetail'
 import SupportMailbox from './pages/SupportMailbox'
 import EmailApproval from './pages/EmailApproval'
 import EmailLeave from './pages/EmailLeave'
+import HomepageSettings, { Home } from './pages/Homepage'
+import { getHomepage } from './dashboards'
 import HrHome from './pages/hr/HrHome'
 import LeaveReport from './pages/hr/LeaveReport'
 import LeaveSetup from './pages/hr/LeaveSetup'
@@ -209,7 +211,9 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
   const staff = isStaff(user)
   const sales = isSales(user)
   const desk = staff || sales
-  const hr = !!user.hrEnabled && !isCustomer(user) && HR_PATHS.test(location.pathname)
+  const dashboards = /^\/dashboards(\/|$)/.test(location.pathname)
+  // HR people without the desk have their dashboards in the HR portal.
+  const hr = !!user.hrEnabled && !isCustomer(user) && (HR_PATHS.test(location.pathname) || (!desk && isHr(user) && dashboards))
   const portal = !hr && (!desk || location.pathname.startsWith('/portal'))
   // The CRM is a workspace of its own; sales people have no other.
   const crm = sales || (staff && CRM_PATHS.test(location.pathname))
@@ -233,8 +237,10 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
   )
   const routes = (
     <Routes>
-      {/* Requesters land on the self-service portal, the desk on the dashboard, sales people on their deals. */}
-      <Route path="/" element={staff ? <Dashboard user={user} /> : <Navigate to={sales ? '/crm' : isCustomer(user) ? '/customer' : isHr(user) ? '/hr' : '/portal'} replace />} />
+      {/* The page they chose, or the usual one: the portal for requesters, a dashboard for the desk, their deals for sales people. */}
+      <Route path="/" element={<Home user={user} />} />
+      {!isCustomer(user) && <Route path="/dashboards/:id?" element={<Dashboard user={user} />} />}
+      {!isCustomer(user) && <Route path="/account/homepage" element={<HomepageSettings user={user} />} />}
       {isCustomer(user) && <Route path="/customer/:section?" element={<Customer user={user} />} />}
       {desk && seesCustomers(user) && <Route path="/crm" element={<SalesHome user={user} />} />}
       {desk && seesCustomers(user) && <Route path="/crm/requests" element={<CrmRequests me={user} />} />}
@@ -421,7 +427,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
     const page = (
       <div className="shell portal-shell">
         {account ? <CustomerBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} /> : <PortalBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />}
-        <main className="content portal-content">{routes}</main>
+        <main className={dashboards ? 'content' : 'content portal-content'}>{routes}</main>
         {!isCustomer(user) && <VirtualAgent user={user} />}
       </div>
     )
@@ -477,11 +483,14 @@ function NewTicketRedirect() {
 }
 
 function NotFound() {
+  const { pathname, search } = useLocation()
+  // Their homepage can go, or stop being theirs to see: home would only lead back here.
+  const home = getHomepage() === pathname + search
   return (
     <section className="narrow">
       <h1>Page not found</h1>
       <p className="muted">
-        The page doesn’t exist, or your access doesn’t include it. <Link to="/">Go home</Link>
+        The page doesn’t exist, or your access doesn’t include it. {home ? <Link to="/account/homepage">Choose another homepage</Link> : <Link to="/">Go home</Link>}
       </p>
     </section>
   )

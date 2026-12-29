@@ -1,15 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link } from '../nav/Link'
 import { TrendChart } from '../TrendChart'
 import { WidgetGrid, type Widget } from '../WidgetGrid'
 import { DashboardPicker } from '../DashboardPicker'
-import { getSetting, layoutKey, loadCustomWidgets, loadDashboards, loadUserSettings, saveCustomWidgets, saveDashboards, setSetting, type Dashboards } from '../dashboards'
+import { dashboardAddress, getHomepage, getSetting, layoutKey, loadCustomWidgets, loadDashboards, loadUserSettings, saveCustomWidgets, saveDashboards, setHomepage, setSetting, type Dashboards } from '../dashboards'
 import { BuiltInWidgetEditor } from '../BuiltInWidgetEditor'
 import { CustomWidgetView, WidgetBuilder, type CustomWidgetDef } from '../CustomWidget'
 import { ProblemState, type ProblemListItem } from '../problems'
-import type { CustomerActivity } from '../activities'
-import { FollowUpsPanel, ForecastPanel, PipelinePanel, QuietPanel, WinRatePanel, type SalesFigures } from '../SalesFigures'
-import { Pencil } from 'lucide-react'
+import { homeWidgets, loadHrMe, readyDashboards } from '../homeWidgets'
+import type { HrMe } from '../hr'
+import { House, Pencil } from 'lucide-react'
 import {
   api,
   can,
@@ -95,36 +96,63 @@ interface Data {
   approvals: number | null
   /** The newest open problems, for people who may see problems. */
   problems: Page<ProblemListItem> | null
-  /** Every deal's figures, and the follow-ups nobody got to in time: for people who see deals. */
-  sales: { figures: SalesFigures; overdue: Page<CustomerActivity> } | null
   /** Desk performance: SLA outcomes and the opened/resolved trend. Staff only. */
   report: ReportSummary | null
   /** The created-date filter these figures were counted with; links carry it on. */
   dates: Record<string, string>
 }
 
-/** Home: a read of the desk right now. Every figure links to the tickets behind it. */
+/** The widgets made of the desk's figures, besides its number tiles. */
+const DESK_WIDGETS = ['flow', 'priority', 'group', 'recent', 'problems', 'trend', 'sla']
+/** What the service desk's dashboard starts with, after those. */
+const MAIN_EXTRAS = ['forecast', 'pipeline', 'win-rate', 'quiet', 'follow-ups']
+
 /** Waits for the user's saved dashboards and widgets before showing them. */
 export default function Dashboard({ user }: { user: User }) {
-  const [ready, setReady] = useState<{ userId: string; error: boolean } | null>(null)
+  const [ready, setReady] = useState<{ userId: string; error: boolean; hr: HrMe | null } | null>(null)
   useEffect(() => {
     let cancelled = false
-    loadUserSettings(user.id)
-      .then(() => !cancelled && setReady({ userId: user.id, error: false }))
-      .catch(() => !cancelled && setReady({ userId: user.id, error: true }))
+    Promise.all([loadHrMe(user), loadUserSettings(user.id)])
+      .then(([hr]) => !cancelled && setReady({ userId: user.id, error: false, hr }))
+      .catch(() => !cancelled && setReady({ userId: user.id, error: true, hr: null }))
     return () => {
       cancelled = true
     }
-  }, [user.id])
+  }, [user])
   if (ready?.userId !== user.id) return <Loading />
   if (ready.error) return <ErrorLine>Could not load your dashboards. Reload the page to try again.</ErrorLine>
-  return <DashboardView user={user} />
+  return <DashboardView user={user} hr={ready.hr} />
 }
 
-function DashboardView({ user }: { user: User }) {
+/** The dashboard the address names, or the one last opened. Every figure links to what's behind it. */
+function DashboardView({ user, hr }: { user: User; hr: HrMe | null }) {
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState('')
   const staff = isStaff(user)
+  const { id } = useParams()
+  const { state } = useLocation()
+  const navigate = useNavigate()
+  // Saved dashboards: which widgets each shows. The layout can only change in edit mode.
+  const ready = [...(staff ? [{ id: 'main', name: 'Service desk', widgets: [] as string[] }] : []), ...readyDashboards(user)]
+  const [saved, setBoards] = useState<Dashboards>(() => loadDashboards(ready))
+  const [editing, setEditing] = useState(!!(state as { edit?: boolean } | null)?.edit)
+  const board = saved.list.find((d) => d.id === (id ?? saved.active)) ?? saved.list[0]
+  const boards = { ...saved, active: board.id }
+  const updateBoards = (next: Dashboards) => {
+    setBoards(next)
+    saveDashboards(next)
+    // A deleted dashboard can't stay the homepage.
+    if (!next.list.some((d) => d.id === board.id) && homepage?.split('?')[0] === dashboardAddress(board.id)) makeHomepage(null)
+    if (next.active !== board.id) void navigate(dashboardAddress(next.active))
+  }
+  const [homepage, setHome] = useState(getHomepage)
+  const makeHomepage = (address: string | null) => {
+    setHomepage(address)
+    setHome(address)
+  }
+  // Someone editing may add any of them.
+  const needsDesk = staff && (editing || (board.widgets ? board.widgets.some((w) => w.startsWith('stat:') || DESK_WIDGETS.includes(w)) : board.id === 'main'))
+  const isHome = homepage === dashboardAddress(board.id)
   const [params, setParams] = useSearchParams()
   const range = (params.get('range') as Range | null) ?? 'all'
   const from = params.get('from') ?? ''
@@ -145,50 +173,41 @@ function DashboardView({ user }: { user: User }) {
   }
   const [today] = useState(() => new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()))
 
+  // The desk's figures come together; a dashboard without them doesn't wait for them.
   useEffect(() => {
+    if (!needsDesk) return
     let cancelled = false
     const dated = JSON.parse(datesKey) as Record<string, string>
-    const statFilters: { label: string; filter: Record<string, string>; note?: string }[] = staff
-      ? [
-          { label: 'Open tickets', filter: { status: OPEN } },
-          { label: 'Assigned to you', filter: { status: OPEN, assignee: 'me' } },
-          { label: 'Unassigned in your groups', filter: { status: OPEN, group: 'mine', assignee: 'none' } },
-          { label: 'Critical and high', filter: { status: OPEN, priority: 'P1,P2' }, note: 'P1 and P2, still open' },
-        ]
-      : [
-          { label: 'Your open tickets', filter: { status: OPEN, requester: 'me' } },
-          { label: 'Waiting for you', filter: { status: 'resolved', requester: 'me' }, note: 'Resolved, confirm or reopen' },
-          { label: 'Closed', filter: { status: 'closed,rejected', requester: 'me' } },
-        ]
+    const statFilters: { label: string; filter: Record<string, string>; note?: string }[] = [
+      { label: 'Open tickets', filter: { status: OPEN } },
+      { label: 'Assigned to you', filter: { status: OPEN, assignee: 'me' } },
+      { label: 'Unassigned in your groups', filter: { status: OPEN, group: 'mine', assignee: 'none' } },
+      { label: 'Critical and high', filter: { status: OPEN, priority: 'P1,P2' }, note: 'P1 and P2, still open' },
+    ]
 
     const load = async () => {
-      const groups = staff ? await api<Group[]>('/groups') : null
-      const [stats, byStatus, byPriority, byGroup, recent, approvals, report, problems, sales] = await Promise.all([
+      const groups = await api<Group[]>('/groups')
+      const [stats, byStatus, byPriority, byGroup, recent, approvals, report, problems] = await Promise.all([
         Promise.all(statFilters.map((s) => count({ ...s.filter, ...dated }))),
         Promise.all(OPEN_STATUSES.map((s) => count({ status: s, ...dated }))),
         Promise.all(PRIORITIES.map((p) => count({ status: OPEN, priority: p, ...dated }))),
-        groups ? Promise.all(groups.map((g) => count({ status: OPEN, group: g.id, ...dated }))) : null,
+        Promise.all(groups.map((g) => count({ status: OPEN, group: g.id, ...dated }))),
         api<Page<TicketListItem>>(`/tickets?${new URLSearchParams({ pageSize: '6', ...dated })}`),
         user.roles.includes('approver') ? api<unknown[]>('/approvals').then((a) => a.length) : null,
-        staff ? api<ReportSummary>(`/reports/summary?${new URLSearchParams(dated)}`) : null,
+        api<ReportSummary>(`/reports/summary?${new URLSearchParams(dated)}`),
         // Every open problem, whatever the dates: an old cause still raises new tickets.
         can(user, 'problems', 'read') ? api<Page<ProblemListItem>>('/problems?state=open&sort=incidents&dir=desc&pageSize=6') : null,
-        // Whatever the dates too: a quarter has its own.
-        staff && can(user, 'deals', 'read')
-          ? Promise.all([api<SalesFigures>('/deals/figures'), api<Page<CustomerActivity>>('/activities?overdue=true&pageSize=6')]).then(([figures, overdue]) => ({ figures, overdue }))
-          : null,
       ])
       if (cancelled) return
       setData({
         stats: statFilters.map((s, i) => ({ label: s.label, value: stats[i], to: listLink({ ...s.filter, ...dated }), note: s.note })),
         byStatus: OPEN_STATUSES.map((status, i) => ({ status, value: byStatus[i] })),
         byPriority: PRIORITIES.map((priority, i) => ({ priority, value: byPriority[i] })),
-        byGroup: groups && byGroup ? groups.map((g, i) => ({ id: g.id, name: g.name, value: byGroup[i] })).sort((a, b) => b.value - a.value) : null,
+        byGroup: groups.map((g, i) => ({ id: g.id, name: g.name, value: byGroup[i] })).sort((a, b) => b.value - a.value),
         recent: recent.items,
         approvals,
         report,
         problems,
-        sales,
         dates: dated,
       })
     }
@@ -196,17 +215,8 @@ function DashboardView({ user }: { user: User }) {
     return () => {
       cancelled = true
     }
-  }, [staff, user, datesKey])
+  }, [needsDesk, user, datesKey])
 
-
-  // Saved dashboards: which widgets each shows. The layout can only change in edit mode.
-  const [boards, setBoards] = useState<Dashboards>(() => loadDashboards('Service desk'))
-  const [editing, setEditing] = useState(false)
-  const updateBoards = (next: Dashboards) => {
-    setBoards(next)
-    saveDashboards(next)
-  }
-  const board = boards.list.find((d) => d.id === boards.active) ?? boards.list[0]
   const [customs, setCustoms] = useState<CustomWidgetDef[]>(() => loadCustomWidgets())
   // true for a new widget, or the widget being changed
   const [building, setBuilding] = useState<boolean | CustomWidgetDef>(false)
@@ -215,15 +225,27 @@ function DashboardView({ user }: { user: User }) {
   const [replacing, setReplacing] = useState<string | null>(null)
   const [titles, setTitles] = useState<Record<string, string>>(() => getSetting<Record<string, string>>('widgetTitles') ?? {})
   const T = (id: string, fallback: string) => titles[id] ?? fallback
-  const builtIn = data ? widgets(data, T) : []
-  const originals = data ? widgets(data) : []
-  const custom: Widget[] = data
-    ? customs.map((def) => ({ id: def.id, title: def.title, defaultW: def.kind === 'number' ? 15 : 30, minW: 10, content: <CustomWidgetView def={def} dates={data.dates} /> }))
-    : []
-  const all = [...builtIn, ...custom]
-  // A dashboard that never chose its widgets shows every built-in one; made widgets are added by hand.
-  const shown = board.widgets ? board.widgets.map((id) => all.find((w) => w.id === id)).filter((w): w is Widget => !!w) : builtIn
+  const desk = data ? widgets(data, T) : []
+  const extras = homeWidgets(user, hr, T)
+  const originals = [...(data ? widgets(data) : []), ...homeWidgets(user, hr)]
+  const custom: Widget[] = customs.map((def) => ({ id: def.id, title: def.title, defaultW: def.kind === 'number' ? 15 : 30, minW: 10, content: <CustomWidgetView def={def} dates={dates} /> }))
+  const all = [...desk, ...extras, ...custom]
+  const pick = (ids: string[]) => ids.map((w) => all.find((x) => x.id === w)).filter((w): w is Widget => !!w)
+  // One of FlowDesk's own that's as it came; made widgets are added by hand.
+  const shown = board.widgets ? pick(board.widgets) : board.id === 'main' ? [...desk, ...pick(MAIN_EXTRAS)] : pick(ready.find((d) => d.id === board.id)?.widgets ?? [])
+  const groupOf = (w: Widget) => ('group' in w ? String(w.group) : desk.includes(w) ? 'Service desk' : 'Made by you')
+  const waiting = needsDesk && !data
+  // The dates count for tickets on the desk's widgets and the ones people make.
+  const dated = staff && (needsDesk || shown.some((w) => custom.includes(w)))
   const setBoardWidgets = (ids: string[]) => updateBoards({ ...boards, list: boards.list.map((d) => (d.id === board.id ? { ...d, widgets: ids } : d)) })
+
+  const setTitle = (widget: string, title: string | null) => {
+    const next = { ...titles }
+    if (title) next[widget] = title
+    else delete next[widget]
+    setTitles(next)
+    setSetting('widgetTitles', next)
+  }
 
   return (
     <section className="dashboard">
@@ -234,10 +256,11 @@ function DashboardView({ user }: { user: User }) {
             onChange={updateBoards}
             editing={editing}
             setEditing={setEditing}
-            available={all.filter((w) => !shown.includes(w)).map((w) => ({ id: w.id, title: w.title }))}
+            available={all.filter((w) => !shown.includes(w)).map((w) => ({ id: w.id, title: w.title, group: groupOf(w) }))}
+            deleted={ready.filter((r) => !boards.list.some((d) => d.id === r.id)).map(({ id, name }) => ({ id, name }))}
             onAdd={(id) => setBoardWidgets([...shown.map((w) => w.id), id])}
             customIds={customs.map((c) => c.id)}
-            onCreate={() => setBuilding(true)}
+            onCreate={staff ? () => setBuilding(true) : undefined}
             onDeleteWidget={(id) => {
               const next = customs.filter((c) => c.id !== id)
               setCustoms(next)
@@ -267,19 +290,15 @@ function DashboardView({ user }: { user: User }) {
               }}
             />
           )}
-          {editingBuiltIn && data && (
+          {editingBuiltIn && (
             <BuiltInWidgetEditor
               key={editingBuiltIn}
               original={originals.find((w) => w.id === editingBuiltIn)?.title ?? ''}
-              title={builtIn.find((w) => w.id === editingBuiltIn)?.title ?? ''}
-              starter={starterFor(editingBuiltIn, data)}
+              title={all.find((w) => w.id === editingBuiltIn)?.title ?? ''}
+              starter={data ? starterFor(editingBuiltIn, data) : undefined}
               onClose={() => setEditingBuiltIn(null)}
               onRename={(title) => {
-                const next = { ...titles }
-                if (title) next[editingBuiltIn] = title
-                else delete next[editingBuiltIn]
-                setTitles(next)
-                setSetting('widgetTitles', next)
+                setTitle(editingBuiltIn, title)
                 setEditingBuiltIn(null)
               }}
               onCustomise={(def) => {
@@ -293,21 +312,45 @@ function DashboardView({ user }: { user: User }) {
         </div>
         {!editing && (
           <div className="dash-actions">
+            <button className="secondary" aria-pressed={isHome} title={isHome ? 'FlowDesk opens here. Press to go back to its own choice.' : 'Open FlowDesk here from now on'} onClick={() => makeHomepage(isHome ? null : dashboardAddress(board.id))}>
+              <House size={16} strokeWidth={1.5} />
+              {isHome ? 'Your homepage' : 'Set as homepage'}
+            </button>
             <button className="secondary" onClick={() => setEditing(true)}>
               <Pencil size={16} strokeWidth={1.5} />
               Edit
             </button>
-            <Link className="button secondary" to="/requests/new">
-              New request
-            </Link>
-            <Link className="button" to="/incidents/new">
-              New incident
-            </Link>
+            {board.id === 'crm' ? (
+              can(user, 'deals', 'create') && (
+                <Link className="button" to="/crm/deals/new">
+                  New deal
+                </Link>
+              )
+            ) : board.id === 'hr' ? (
+              hr?.number && (
+                <Link className="button" to="/hr/leave">
+                  Ask for leave
+                </Link>
+              )
+            ) : (
+              <>
+                {can(user, 'requests', 'create') && (
+                  <Link className="button secondary" to="/requests/new">
+                    New request
+                  </Link>
+                )}
+                {can(user, 'incidents', 'create') && (
+                  <Link className="button" to="/incidents/new">
+                    New incident
+                  </Link>
+                )}
+              </>
+            )}
           </div>
         )}
       </div>
 
-      <div className="range-bar">
+      {dated && <div className="range-bar">
         <div className="tabs" role="tablist" aria-label="Date range">
           {RANGES.map((r) => (
             <button key={r.value} role="tab" aria-selected={range === r.value} className={range === r.value ? 'tab active' : 'tab'} onClick={() => setRange({ range: r.value })}>
@@ -328,12 +371,12 @@ function DashboardView({ user }: { user: User }) {
           </div>
         )}
         {rangeNote(range, from, to) && <span className="muted range-note">{rangeNote(range, from, to)}</span>}
-      </div>
+      </div>}
 
       <ErrorLine>{error}</ErrorLine>
-      {!data && !error && <Loading />}
+      {waiting && !error && <Loading />}
 
-      {data && shown.length > 0 && (
+      {!waiting && shown.length > 0 && (
         <WidgetGrid
           key={board.id}
           storageKey={layoutKey(board.id)}
@@ -346,7 +389,7 @@ function DashboardView({ user }: { user: User }) {
           }}
         />
       )}
-      {data && !shown.length && (
+      {!waiting && !shown.length && (
         <div className="panel dash-empty">
           <p>This dashboard has no widgets yet</p>
           {editing ? (
@@ -580,24 +623,6 @@ function widgets(data: Data, T: (id: string, fallback: string) => string = (_, f
           </article>
         ),
       },
-    )
-  }
-  if (data.sales) {
-    const { figures, overdue } = data.sales
-    const title = (id: string, fallback: string) => T(id, fallback)
-    const names = {
-      forecast: title('forecast', 'Sales forecast this quarter'),
-      pipeline: title('pipeline', 'Pipeline by stage'),
-      winRate: title('win-rate', 'Win rate'),
-      quiet: title('quiet', 'Deals gone quiet'),
-      overdue: title('follow-ups', 'Overdue follow-ups'),
-    }
-    panels.push(
-      { id: 'forecast', title: names.forecast, defaultW: 20, minW: 15, content: <ForecastPanel title={names.forecast} figures={figures} /> },
-      { id: 'pipeline', title: names.pipeline, defaultW: 20, minW: 15, content: <PipelinePanel title={names.pipeline} figures={figures} /> },
-      { id: 'win-rate', title: names.winRate, defaultW: 20, minW: 15, content: <WinRatePanel title={names.winRate} figures={figures} /> },
-      { id: 'quiet', title: names.quiet, defaultW: 40, minW: 20, content: <QuietPanel title={names.quiet} figures={figures} /> },
-      { id: 'follow-ups', title: names.overdue, defaultW: 20, minW: 15, content: <FollowUpsPanel title={names.overdue} page={overdue} everyone empty="Nothing is overdue" /> },
     )
   }
   return [...stats, ...panels]

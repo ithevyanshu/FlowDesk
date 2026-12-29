@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { can, formatDate, type CatalogField, type User } from './api'
-import { customFilterFields, type FilterField } from './conditions'
+import { withTableFields, type FilterField } from './conditions'
 import { customColumns, type TableField, type TableInfo } from './fields'
 import type { Column } from './ListTable'
 import type { LinkedRecord } from './RecordParts'
@@ -101,6 +101,9 @@ export const classFields = (fields: CatalogField[]): TableField[] =>
     active: true,
     hidden: false,
     states: {},
+    kind: f.type === 'select' ? 'choice' : f.type,
+    fixed: false,
+    listed: false,
   }))
 
 /** Every column an asset list can show. */
@@ -122,21 +125,23 @@ export const assetColumns = (me: User, info?: TableInfo): Column<AssetListItem>[
 /** What an asset list filters on: the API's ASSET_FILTERS, plus the columns admins added. */
 export function assetFilterFields(me: User, info?: TableInfo): FilterField[] {
   const text = (key: string, label: string): FilterField => ({ key, label, kind: 'text' })
-  return [
-    text('tag', 'Asset tag'),
-    text('name', 'Name'),
-    text('class', 'Class'),
-    { key: 'status', label: 'Status', kind: 'choice', choices: Object.entries(ASSET_STATUS_LABEL).map(([value, label]) => ({ value, label })) },
-    text('owner', 'Owner'),
-    text('group', 'Support group'),
-    ...(can(me, 'companies', 'read') ? [text('company', 'Company')] : []),
-    text('location', 'Location'),
-    text('serial', 'Serial number'),
-    text('description', 'Description'),
-    { key: 'opened', label: 'Added', kind: 'date' },
-    { key: 'updated', label: 'Updated', kind: 'date' },
-    ...customFilterFields(info),
-  ]
+  return withTableFields(
+    [
+      text('tag', 'Asset tag'),
+      text('name', 'Name'),
+      text('class', 'Class'),
+      { key: 'status', label: 'Status', kind: 'choice', choices: Object.entries(ASSET_STATUS_LABEL).map(([value, label]) => ({ value, label })) },
+      text('owner', 'Owner'),
+      text('group', 'Support group'),
+      ...(can(me, 'companies', 'read') ? [text('company', 'Company')] : []),
+      text('location', 'Location'),
+      text('serial', 'Serial number'),
+      text('description', 'Description'),
+      { key: 'opened', label: 'Added', kind: 'date' },
+      { key: 'updated', label: 'Updated', kind: 'date' },
+    ],
+    info,
+  )
 }
 
 /** The pages an asset page leads to. */

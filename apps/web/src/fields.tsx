@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo } from 'react'
-import { KB_STATUS_LABEL, STATUS_LABEL, SUBTASK_STATUS_LABEL } from './api'
+import { formatDate, KB_STATUS_LABEL, STATUS_LABEL, SUBTASK_STATUS_LABEL } from './api'
 import type { Column } from './ListTable'
 
 /** The tables admins can shape (Tables in Administration). */
@@ -14,6 +14,12 @@ export const FIELD_TYPE_LABEL: Record<CustomFieldType, string> = {
   choice: 'Choice',
 }
 
+/** What any field holds, built in or added. */
+export type FieldKind = CustomFieldType | 'datetime' | 'reference' | 'list'
+/** A field's type in words: "Reference to Users". */
+export const kindLabel = (f: TableField) =>
+  f.kind === 'reference' ? `Reference to ${f.ref?.toLowerCase() ?? 'a record'}` : f.kind === 'datetime' ? 'Date and time' : f.kind === 'list' ? 'List' : FIELD_TYPE_LABEL[f.kind]
+
 export interface FieldStateRule {
   mandatory?: boolean
   hidden?: boolean
@@ -26,6 +32,15 @@ export interface TableField {
   /** Always shown and filled: its settings can't change. */
   core: boolean
   type?: CustomFieldType
+  kind: FieldKind
+  /** References: what they lead to. */
+  ref?: string
+  /** Kept by FlowDesk: nothing to set. */
+  fixed: boolean
+  /** Lists carry its value in a row's `more`, so they can show, sort and filter by it. */
+  listed: boolean
+  /** Built-in choices on lists: the values. */
+  choices?: string[]
   options: string[]
   help: string
   onCreate: boolean
@@ -94,16 +109,38 @@ export function formatCustom(f: TableField, value: unknown): string {
   return String(value)
 }
 
-/** List columns for a table's added columns: off by default, a list editor picks them. */
-export function customColumns<T extends { custom?: Record<string, unknown> }>(info: TableInfo | undefined): Column<T>[] {
+const CHOICE_LABEL: Record<string, string> = { with_issues: 'Done, with issues', internal: 'Only people here', customers: 'Customers too' }
+/** A built-in choice as people read it: 'backed_out' -> 'Backed out'. */
+export const choiceLabel = (value: string) => CHOICE_LABEL[value] ?? (value.charAt(0).toUpperCase() + value.slice(1)).replace(/_/g, ' ')
+
+const none = <span className="muted">None</span>
+/** The rest of a table's own fields, for lists whose usual columns leave them out. */
+function listedColumns<T extends { more?: Record<string, unknown> }>(info: TableInfo | undefined): Column<T>[] {
   return (info?.fields ?? [])
+    // Every list has a Sys ID column already.
+    .filter((f) => f.listed && f.active && f.key !== 'sys_id')
+    .map((f): Column<T> => {
+      const base = { key: f.key, label: f.label, default: false }
+      const value = (row: T) => row.more?.[f.key]
+      if (f.kind === 'datetime') return { ...base, className: 'when', render: (r) => (value(r) ? formatDate(String(value(r))) : none), sortValue: (r) => (value(r) as string | null) ?? null }
+      if (f.kind === 'number') return { ...base, className: 'num', render: (r) => (value(r) as number | null) ?? none, sortValue: (r) => (value(r) as number | null) ?? null }
+      if (f.kind === 'checkbox') return { ...base, render: (r) => (value(r) ? 'Yes' : 'No') }
+      if (f.kind === 'choice') return { ...base, render: (r) => (value(r) ? choiceLabel(String(value(r))) : none) }
+      return { ...base, className: f.kind === 'textarea' ? 'clip' : undefined, render: (r) => (value(r) ? <span title={f.kind === 'textarea' ? String(value(r)) : undefined}>{String(value(r))}</span> : none) }
+    })
+}
+
+/** List columns for the rest of a table's fields and the ones admins added: off by default, a list editor picks them. */
+export function customColumns<T extends { custom?: Record<string, unknown>; more?: Record<string, unknown> }>(info: TableInfo | undefined): Column<T>[] {
+  const added = (info?.fields ?? [])
     .filter((f) => !f.builtIn && f.active)
     .map((f) => ({
       key: `custom.${f.key}`,
       label: f.label,
       default: false,
-      render: (row: T) => formatCustom(f, row.custom?.[f.key]) || <span className="muted">None</span>,
+      render: (row: T) => formatCustom(f, row.custom?.[f.key]) || none,
     }))
+  return [...listedColumns<T>(info), ...added]
 }
 
 /** Reads the added columns from a submitted form: blank clears a value. `prefix` as CustomInputs was given it. */

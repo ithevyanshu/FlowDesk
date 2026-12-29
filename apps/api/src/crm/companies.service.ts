@@ -7,6 +7,7 @@ import { customFilterFields, filterSql, type FilterFields } from '../conditions/
 import type { Db } from '../database/db.js';
 import { auditLog, companies, COMPANY_STATUSES, contacts, users } from '../database/schema.js';
 import { FieldsService } from '../fields/fields.service.js';
+import { LIST_FIELDS, moreOf, sortsOf } from '../fields/list-fields.js';
 import { nextNumber } from '../tenancy/numbers.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { sortOrder } from '../tickets/tickets.service.js';
@@ -107,6 +108,7 @@ export class CompaniesService {
           custom: companies.custom,
           createdAt: companies.createdAt,
           updatedAt: companies.updatedAt,
+          more: moreOf(LIST_FIELDS.companies),
           ownerName: owner.name,
           parentName: parent.name,
           contactCount,
@@ -115,7 +117,7 @@ export class CompaniesService {
         .leftJoin(owner, eq(owner.id, companies.ownerId))
         .leftJoin(parent, eq(parent.id, companies.parentId))
         .where(where)
-        .orderBy(...[sortOrder(COMPANY_SORTS, companies.custom, query), asc(companies.name), asc(companies.id)].filter((o) => !!o))
+        .orderBy(...[sortOrder({ ...COMPANY_SORTS, ...sortsOf(LIST_FIELDS.companies) }, companies.custom, query), asc(companies.name), asc(companies.id)].filter((o) => !!o))
         .limit(query.pageSize)
         .offset((query.page - 1) * query.pageSize),
       this.db.select({ total: count() }).from(companies).where(where),
@@ -134,7 +136,7 @@ export class CompaniesService {
       const like = likeContains(query.q);
       filters.push(or(ilike(companies.number, like), ilike(companies.name, like), ilike(companies.website, like), ilike(domainText, like))!);
     }
-    const condition = filterSql(query.filter, { ...COMPANY_FILTERS, ...customFilterFields(this.fields.fields('companies'), companies.custom) });
+    const condition = filterSql(query.filter, { ...COMPANY_FILTERS, ...LIST_FIELDS.companies, ...customFilterFields(this.fields.fields('companies'), companies.custom) });
     if (condition) filters.push(condition);
     return and(...filters)!;
   }

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { api, ApiError } from '../api'
 import { Notice, RecordHeader } from '../Record'
-import { FIELD_TYPE_LABEL, STATE_LABEL, stateName, useTables, type CustomFieldType, type CustomTable, type FieldStateRule, type TableField } from '../fields'
+import { FIELD_TYPE_LABEL, kindLabel, STATE_LABEL, stateName, useTables, type CustomFieldType, type CustomTable, type FieldStateRule, type TableField } from '../fields'
 import { Loading } from '../RecordParts'
 
 type Choice = '' | 'yes' | 'no'
@@ -59,7 +59,7 @@ function Editor({
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
-  const locked = !!field?.core
+  const locked = !!field?.core || !!field?.fixed
   const builtIn = !!field?.builtIn
 
   const setRule = (state: string, which: keyof FieldStateRule, choice: Choice) =>
@@ -109,7 +109,9 @@ function Editor({
         back={{ to: `/tables/${table}`, label: tableLabel }}
         title={isNew ? 'New column' : field.label}
         meta={
-          locked
+          field?.fixed
+            ? `${kindLabel(field)}. FlowDesk keeps this field, so it has no settings. Lists of ${tableLabel.toLowerCase()} can show it as a column.`
+            : locked
             ? 'Always shown and always filled: a record can’t exist without it.'
             : builtIn
               ? `A built-in field of ${tableLabel.toLowerCase()}.`
@@ -148,7 +150,7 @@ function Editor({
           </>
         )}
 
-        <fieldset className="plain" disabled={locked}>
+        {!field?.fixed && <fieldset className="plain" disabled={locked}>
           <legend>Everywhere</legend>
           <label className="check">
             <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Available
@@ -162,7 +164,7 @@ function Editor({
             <input type="checkbox" checked={hidden} disabled={!active} onChange={(e) => setHidden(e.target.checked)} /> Hidden
             <span className="hint">Left off forms. A mandatory field always shows.</span>
           </label>
-        </fieldset>
+        </fieldset>}
 
         {states.length > 0 && !locked && (
           <fieldset className="plain" disabled={!active}>

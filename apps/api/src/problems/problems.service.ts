@@ -8,6 +8,7 @@ import { customFilterFields, filterSql, type FilterFields } from '../conditions/
 import type { Db } from '../database/db.js';
 import { auditLog, groups, kbArticles, PRIORITIES, PROBLEM_STATUSES, problems, tickets, users } from '../database/schema.js';
 import { FieldsService } from '../fields/fields.service.js';
+import { LIST_FIELDS, moreOf, sortsOf, without } from '../fields/list-fields.js';
 import { KbService } from '../kb/kb.service.js';
 import { AssignmentService } from '../routing/assignment.service.js';
 import { RoutingService } from '../routing/routing.service.js';
@@ -134,6 +135,7 @@ export class ProblemsService {
           createdAt: problems.createdAt,
           updatedAt: problems.updatedAt,
           resolvedAt: problems.resolvedAt,
+          more: moreOf(this.listed(user)),
           groupName: groups.name,
           assigneeName: assignee.name,
           incidentCount,
@@ -143,12 +145,17 @@ export class ProblemsService {
         .leftJoin(groups, eq(groups.id, problems.assignedGroupId))
         .leftJoin(assignee, eq(assignee.id, problems.assigneeId))
         .where(where)
-        .orderBy(...[sortOrder(PROBLEM_SORTS, problems.custom, query), desc(problems.createdAt), desc(problems.number)].filter((o) => !!o))
+        .orderBy(...[sortOrder({ ...PROBLEM_SORTS, ...sortsOf(this.listed(user)) }, problems.custom, query), desc(problems.createdAt), desc(problems.number)].filter((o) => !!o))
         .limit(query.pageSize)
         .offset((query.page - 1) * query.pageSize),
       this.db.select({ total: count() }).from(problems).where(where),
     ]);
     return { items, total, page: query.page, pageSize: query.pageSize };
+  }
+
+  /** The article's title is for people who write articles: it may be a draft. */
+  private listed(user: User) {
+    return this.access.can(user, 'knowledge', 'write') ? LIST_FIELDS.problems : without(LIST_FIELDS.problems, 'article');
   }
 
   /** The problems a list shows, as a filter on `problems`. Exports use it too. */
@@ -166,7 +173,7 @@ export class ProblemsService {
       filters.push(mine.length ? inArray(problems.assignedGroupId, mine) : sql`false`);
     } else if (query.group) filters.push(eq(problems.assignedGroupId, query.group));
     if (query.q) filters.push(or(ilike(problems.number, likeContains(query.q)), ilike(problems.title, likeContains(query.q)))!);
-    const condition = filterSql(query.filter, { ...PROBLEM_FILTERS, ...customFilterFields(this.fields.fields('problems'), problems.custom) });
+    const condition = filterSql(query.filter, { ...PROBLEM_FILTERS, ...this.listed(user), ...customFilterFields(this.fields.fields('problems'), problems.custom) });
     if (condition) filters.push(condition);
     return and(...filters)!;
   }

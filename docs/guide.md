@@ -184,7 +184,7 @@ The new ticket form takes `?item=`, `?type=request`, `?category=` and `?title=`,
 
 ## Dashboard (ITSM-13)
 
-The desk's home at `/` shows the work as it stands and how the desk is doing. Every figure links to the tickets behind it. Widgets can be moved and resized, and the layout is kept per user. The date range counts tickets *opened* in it.
+The *Service desk* dashboard at `/dashboards/main` shows the work as it stands and how the desk is doing. Every figure links to the tickets behind it. Widgets can be moved and resized, and the layout is kept per user. The date range counts tickets *opened* in it.
 
 **Workload:**
 - tickets assigned to you, unassigned in your groups, and P1/P2
@@ -196,6 +196,20 @@ The desk's home at `/` shows the work as it stands and how the desk is doing. Ev
 - **Opened and resolved:** per day, per week past two months, or per month past a year. Days start at midnight in `REPORT_TIME_ZONE` (default `Asia/Kolkata`). Below it: how long resolution took, counting all hours.
 - **SLA performance:** for first response and for resolution, how many clocks were met, breached or are still running, and the share met.
 - **Needs attention now:** open tickets whose clock is still running and has passed its warning (at risk) or its target (breached). Two links open them in the ticket list.
+
+**The other ready-made dashboards.** The menu beside a dashboard's name switches between them, and each has its own address, `/dashboards/<id>`:
+- **CRM** (`crm`): open deals and their worth, the pipeline, the forecast, the win rate, what closes next, follow-ups and customers waiting for an answer. For people who see customers.
+- **HR** (`hr`): leave left, time off, payslips and attendance for everyone with an employee record. Managers also see who is away and their openings; HR also sees headcount, newest people, probations ending, corrections and payroll. Shown when the HR portal is on.
+- **My work** (`me`): one person's own tickets, requests, subtasks, problems, changes, approvals, follow-ups, equipment, leave and pay, with their details. For everyone but customers.
+
+A widget only shows what the person may already open. Each of these dashboards can be renamed, rearranged or deleted, and *Add back* in the same menu brings a deleted one back. *Add widget* offers every widget the person may use, on any dashboard.
+
+**Homepage.** Everyone but customers chooses the page FlowDesk opens on:
+- *Set homepage* in the account menu lists FlowDesk's own choice, your dashboards and the pages you can open
+- *Use this page as homepage* in the account menu takes the page you're on, with its filters
+- *Set as homepage* on a dashboard
+
+It's kept per person (the `homepage` setting), and `/` and the logo at the desk lead there. If the page stops being available, the *Page not found* page offers another choice. Code: `dashboards.ts`, `homeWidgets.tsx`, `pages/Homepage.tsx`.
 
 API:
 - `GET /api/reports/summary?from=&to=`, for staff
@@ -249,7 +263,7 @@ Migration `0007_availability_and_access`.
 
 **Ticket SLAs.** *Ticket SLAs* (`/ticket-slas`) lists every clock, filtered by stage, clock and ticket type, and only for tickets the person can read. `GET /api/sla-definitions`, `GET /api/ticket-slas`.
 
-**List columns.** Every list has a *Columns* button for people with the **List editor** role: tick and order the columns, then *Save for everyone*, or go back to the defaults. Each list keeps its own layout (incidents, requests, users and so on). Nobody has the role at first: an admin adds it on the user's page. Being an admin isn't enough. `GET /api/list-layouts`, `PUT`/`DELETE /api/list-layouts/:list`.
+**List columns.** Every list has a *Columns* button for people with the **List editor** role: tick and order the columns, then *Save for everyone*, or go back to the defaults. Each list keeps its own layout (incidents, requests, users and so on). Nobody has the role at first: an admin adds it on the user's page. Being an admin isn't enough. Record lists offer all of their table's fields, such as *Description*, *On hold reason*, *Created by* and *Sys ID*, apart from the class fields of assets and the answers on requests; long text shows its first 300 characters. On tickets the extra ones are only for the desk: requesters and customers don't get them. *Problem*, *Company* and *Contact* need read access to those tables, and a problem's *Knowledge article* is for people who write articles, since it may be a draft. `GET /api/list-layouts`, `PUT`/`DELETE /api/list-layouts/:list`. A list with no records still shows its columns, with a line underneath saying so.
 
 Every table of records works the same way, on every page: click a column's name to sort, right-click it to group by it, and press *Filter* to narrow the rows by any column. That includes the setup and HR tables: config sets and their changes, connections and pull keys, imports, system logs, support emails, the time report, deals by stage, people, attendance, leave balances and the leave report, the payroll file, payroll months and their payslips.
 
@@ -278,6 +292,7 @@ Migrations `0008_acl_rules_sla_definitions_list_layouts` (new tables; the SLA po
 **Subtasks.** An incident or request being worked can be split into subtasks (*New subtask* on the ticket), each handed to any assignment group and, optionally, one of its members. They're numbered `TASK0001001` and onwards, listed under the ticket and in *Service desk, Subtasks* (`/subtasks`: open, closed or all, by queue). A subtask goes Open, In progress, On hold, then Complete (with a note) or Cancelled (with a reason). The parent can't be resolved while any subtask is open: its Resolve button says which ones are left, and the API refuses with 409. Subtask changes are on the subtask's history, and adding, closing or reopening one is on the parent's. Access rules cover the `subtasks` table like the others: staff can read, add and change them by default. `POST /api/tickets/:ref/subtasks`, `GET /api/subtasks`, `GET`/`PATCH /api/subtasks/:ref`, `POST /api/subtasks/:ref/transitions`, `GET /api/subtasks/:ref/activity`.
 
 **Tables and fields.** *Administration, Tables and fields* (`/tables`, admins only) shapes every table: incidents, requests, subtasks, problems, changes, assets, companies, contacts, deals, users, groups, categories, catalog items, knowledge articles and SLA definitions.
+- **Every field is listed**, with its type and whether it's built in or added. Number and Sys ID come first, then the fields you can set, then the ones FlowDesk keeps itself (status, dates, who created it and so on), which have no settings. Left out are the workspace's id, passwords and the `custom` store. `field-catalog.spec.ts` fails when a database column is missing from the page.
 - **Add a column**: text, long text, number, date, yes or no, or a choice from a list, with optional help text. It shows on the table's forms, and as a column a list editor can add to its list. Added columns are stored in each record's `custom` values under `u_<name>`.
 - **Available, mandatory, hidden.** Any field that isn't the record's title-like core (title, priority, name and so on) can be switched off, made mandatory or hidden. Off removes it from forms and lists and never asks for it, keeping values already saved. Mandatory beats hidden.
 - **By state.** For tables with states (tickets, subtasks, articles) each state can say otherwise, for example *Asset tag mandatory when resolved*. A state's rule applies when a record moves into it and while it stays there; the API checks it, so it holds outside the forms too.

@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { FieldsService } from '../fields/fields.service.js';
+import { LIST_FIELDS, moreOf } from '../fields/list-fields.js';
 import type { Db } from '../database/db.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { auditLog, catalogItemApprovers, catalogItems, categories, groups, users } from '../database/schema.js';
@@ -50,7 +51,7 @@ export class CatalogService {
   async listAll() {
     const [items, chains] = await Promise.all([
       this.db
-        .select({ ...publicColumns, fulfilmentGroupId: catalogItems.fulfilmentGroupId, active: catalogItems.active, visibility: catalogItems.visibility, custom: catalogItems.custom })
+        .select({ ...publicColumns, fulfilmentGroupId: catalogItems.fulfilmentGroupId, active: catalogItems.active, visibility: catalogItems.visibility, custom: catalogItems.custom, more: moreOf(LIST_FIELDS.catalog) })
         .from(catalogItems)
         .where(inOrg(catalogItems.orgId))
         .orderBy(asc(catalogItems.name)),

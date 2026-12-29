@@ -53,8 +53,7 @@ export default function AgentSessions() {
       />
       <ErrorLine>{error}</ErrorLine>
       {!sessions && !error && <Loading />}
-      {sessions?.length === 0 && <p className="empty">No agent sessions in the last 90 days.</p>}
-      {sessions && sessions.length > 0 && <ListTable list="agent-sessions" columns={COLUMNS} rows={sessions} rowKey={(s) => s.id} />}
+      {sessions && <ListTable list="agent-sessions" columns={COLUMNS} rows={sessions} rowKey={(s) => s.id} empty="No agent sessions in the last 90 days" />}
     </section>
   )
 }

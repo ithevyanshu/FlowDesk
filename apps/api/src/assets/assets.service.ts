@@ -24,6 +24,7 @@ import {
   type AssetRelation,
 } from '../database/schema.js';
 import { FieldsService } from '../fields/fields.service.js';
+import { LIST_FIELDS, moreOf, sortsOf } from '../fields/list-fields.js';
 import { AssignmentService } from '../routing/assignment.service.js';
 import { RoutingService } from '../routing/routing.service.js';
 import { nextNumber } from '../tenancy/numbers.js';
@@ -141,6 +142,7 @@ export class AssetsService {
           custom: assets.custom,
           createdAt: assets.createdAt,
           updatedAt: assets.updatedAt,
+          more: moreOf(LIST_FIELDS.assets),
           ownerName: owner.name,
           groupName: groups.name,
           ...(sees && { companyName: companies.name }),
@@ -151,7 +153,7 @@ export class AssetsService {
         .leftJoin(groups, eq(groups.id, assets.supportGroupId))
         .leftJoin(companies, eq(companies.id, assets.companyId))
         .where(where)
-        .orderBy(...[sortOrder({ ...ASSET_SORTS, ...(sees && { company: companies.name }) }, assets.custom, query), asc(assets.name), asc(assets.id)].filter((o) => !!o))
+        .orderBy(...[sortOrder({ ...ASSET_SORTS, ...sortsOf(LIST_FIELDS.assets), ...(sees && { company: companies.name }) }, assets.custom, query), asc(assets.name), asc(assets.id)].filter((o) => !!o))
         .limit(query.pageSize)
         .offset((query.page - 1) * query.pageSize),
       this.db.select({ total: count() }).from(assets).where(where),
@@ -173,7 +175,7 @@ export class AssetsService {
       filters.push(mine.length ? inArray(assets.supportGroupId, mine) : sql`false`);
     } else if (query.group) filters.push(eq(assets.supportGroupId, query.group));
     if (query.q) filters.push(or(ilike(assets.tag, likeContains(query.q)), ilike(assets.name, likeContains(query.q)), ilike(assets.serial, likeContains(query.q)))!);
-    const condition = filterSql(query.filter, { ...ASSET_FILTERS, ...(this.customers.sees(user).company && COMPANY_FILTER), ...customFilterFields(this.fields.fields('assets'), assets.custom) });
+    const condition = filterSql(query.filter, { ...ASSET_FILTERS, ...LIST_FIELDS.assets, ...(this.customers.sees(user).company && COMPANY_FILTER), ...customFilterFields(this.fields.fields('assets'), assets.custom) });
     if (condition) filters.push(condition);
     return and(...filters)!;
   }

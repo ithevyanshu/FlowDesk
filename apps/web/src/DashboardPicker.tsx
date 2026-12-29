@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { Menu } from './Menu'
 import { Check, ChevronDown, Plus, SquarePlus, Trash2 } from 'lucide-react'
 import { newId, type Dashboards } from './dashboards'
@@ -18,18 +19,22 @@ export function DashboardPicker({
   customIds,
   onCreate,
   onDeleteWidget,
+  deleted,
 }: {
   dashboards: Dashboards
   onChange: (next: Dashboards) => void
   editing: boolean
   setEditing: (on: boolean) => void
   /** Widgets that are not on this dashboard yet. */
-  available: { id: string; title: string }[]
+  available: { id: string; title: string; group: string }[]
   onAdd: (id: string) => void
   /** Widgets the user made, which can also be deleted from the menu. */
   customIds: string[]
-  onCreate: () => void
+  /** Left out where the user can't make widgets, which count tickets. */
+  onCreate?: () => void
   onDeleteWidget: (id: string) => void
+  /** Ready-made dashboards the user deleted, to add back. */
+  deleted: { id: string; name: string }[]
 }) {
   const board = dashboards.list.find((d) => d.id === dashboards.active) ?? dashboards.list[0]
   const rename = (name: string) => onChange({ ...dashboards, list: dashboards.list.map((d) => (d.id === board.id ? { ...d, name } : d)) })
@@ -49,8 +54,10 @@ export function DashboardPicker({
         >
           {(close) => (
             <>
-              {available.map((w) => (
-                <div key={w.id} className="dash-menu-row">
+              {available.map((w, i) => (
+                <Fragment key={w.id}>
+                {w.group !== available[i - 1]?.group && <p className="dash-menu-group">{w.group}</p>}
+                <div className="dash-menu-row">
                   <button
                     role="menuitem"
                     className="dash-menu-item"
@@ -72,20 +79,25 @@ export function DashboardPicker({
                     </button>
                   )}
                 </div>
+                </Fragment>
               ))}
               {!available.length && <p className="dash-menu-empty">Every widget is on this dashboard</p>}
-              <hr />
-              <button
-                role="menuitem"
-                className="dash-menu-item"
-                onClick={() => {
-                  onCreate()
-                  close()
-                }}
-              >
-                <SquarePlus {...ICON} />
-                Create widget
-              </button>
+              {onCreate && (
+                <>
+                  <hr />
+                  <button
+                    role="menuitem"
+                    className="dash-menu-item"
+                    onClick={() => {
+                      onCreate()
+                      close()
+                    }}
+                  >
+                    <SquarePlus {...ICON} />
+                    Create widget
+                  </button>
+                </>
+              )}
             </>
           )}
         </Menu>
@@ -95,7 +107,7 @@ export function DashboardPicker({
             onClick={() => {
               if (!confirm(`Delete the dashboard "${board.name}"? Its widgets and layout are removed.`)) return
               const list = dashboards.list.filter((d) => d.id !== board.id)
-              onChange({ active: list[0].id, list })
+              onChange({ ...dashboards, active: list[0].id, list, removed: [...(dashboards.removed ?? []), board.id] })
               setEditing(false)
             }}
           >
@@ -157,6 +169,22 @@ export function DashboardPicker({
             </span>
             New dashboard
           </button>
+          {deleted.map((d) => (
+            <button
+              key={d.id}
+              role="menuitem"
+              className="dash-menu-item"
+              onClick={() => {
+                onChange({ active: d.id, list: [...dashboards.list, { ...d, widgets: null }], removed: dashboards.removed?.filter((id) => id !== d.id) })
+                close()
+              }}
+            >
+              <span className="dash-check">
+                <Plus {...ICON} />
+              </span>
+              Add back {d.name}
+            </button>
+          ))}
         </>
       )}
     </Menu>

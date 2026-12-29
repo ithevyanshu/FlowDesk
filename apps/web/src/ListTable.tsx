@@ -101,7 +101,7 @@ export function ListTable<T>({
   filter?: string | null
   onFilterChange?: (filter: string) => void
   filterFields?: FilterField[]
-  /** Shown in place of the table when there are no rows and no filter. */
+  /** Shown under the columns when there are no rows and no filter. */
   empty?: ReactNode
   /** A last row under the columns named here. It adds up every row, so it hides while a filter is on. */
   totals?: Record<string, ReactNode>
@@ -124,7 +124,7 @@ export function ListTable<T>({
   }
   const [copied, setCopied] = useState('')
   // Every record has a Sys ID: a column of its own, hidden until someone shows it.
-  const withSysId = rows.some((r) => sysIdOf(r))
+  const withSysId = rows.length ? rows.some((r) => sysIdOf(r)) : !!chosen?.includes('sys_id')
   const allColumns = useMemo<Column<T>[]>(
     () =>
       withSysId && !columns.some((c) => c.key === 'sys_id')
@@ -288,9 +288,6 @@ export function ListTable<T>({
           </button>
         </p>
       )}
-      {ordered.length === 0 ? (
-        <p className="empty">{conditions.length ? 'No records match this filter' : (empty ?? 'Nothing here yet')}</p>
-      ) : (
       <div className="table-scroll">
         <table className={shown.length > 4 ? 'tickets wide' : 'tickets'}>
           {caption && <caption className="sr-only">{caption}</caption>}
@@ -345,8 +342,15 @@ export function ListTable<T>({
                   )
                 })
               : ordered.map(renderRow)}
+            {ordered.length === 0 && (
+              <tr className="empty-row">
+                <td colSpan={shown.length}>
+                  <div>{conditions.length ? 'No records match this filter' : (empty ?? 'No records yet')}</div>
+                </td>
+              </tr>
+            )}
           </tbody>
-          {totals && !conditions.length && (
+          {totals && !conditions.length && ordered.length > 0 && (
             <tfoot>
               <tr>
                 {shown.map((c) => (
@@ -359,7 +363,6 @@ export function ListTable<T>({
           )}
         </table>
       </div>
-      )}
       {menu && (
         <div className="row-menu dash-menu" role="menu" style={{ top: menu.y, left: menu.x }} aria-label={menu.column ? `Column ${menu.column.label}` : 'Row'}>
           {menu.sysId && (

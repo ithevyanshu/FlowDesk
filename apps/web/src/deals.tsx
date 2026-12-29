@@ -1,6 +1,6 @@
 import { Link } from './nav/Link'
 import { formatDate } from './api'
-import { customFilterFields, type FilterField } from './conditions'
+import { withTableFields, type FilterField } from './conditions'
 import { customColumns, type TableInfo } from './fields'
 import type { Column } from './ListTable'
 import { dayKey } from './time'
@@ -96,19 +96,22 @@ export const dealColumns = (info?: TableInfo): Column<Deal>[] => [
 
 const text = (key: string, label: string): FilterField => ({ key, label, kind: 'text' })
 /** What a deal list filters on: the API's DEAL_FILTERS, plus the columns admins added. */
-export const dealFilterFields = (info?: TableInfo): FilterField[] => [
-  text('number', 'Number'),
-  text('title', 'Title'),
-  text('company', 'Company'),
-  text('contact', 'Contact'),
-  text('stage', 'Stage'),
-  { key: 'outcome', label: 'Outcome', kind: 'choice', choices: Object.entries(STAGE_KIND_LABEL).map(([value, label]) => ({ value, label })) },
-  { key: 'value', label: 'Value', kind: 'number' },
-  text('owner', 'Owner'),
-  text('lost_reason', 'Lost reason'),
-  text('description', 'Description'),
-  { key: 'closed', label: 'Closed', kind: 'date' },
-  { key: 'opened', label: 'Added', kind: 'date' },
-  { key: 'updated', label: 'Updated', kind: 'date' },
-  ...customFilterFields(info),
-]
+export const dealFilterFields = (info?: TableInfo): FilterField[] =>
+  withTableFields(
+    [
+      text('number', 'Number'),
+      text('title', 'Title'),
+      text('company', 'Company'),
+      text('contact', 'Contact'),
+      text('stage', 'Stage'),
+      { key: 'outcome', label: 'Outcome', kind: 'choice', choices: Object.entries(STAGE_KIND_LABEL).map(([value, label]) => ({ value, label })) },
+      { key: 'value', label: 'Value', kind: 'number' },
+      text('owner', 'Owner'),
+      text('lost_reason', 'Lost reason'),
+      text('description', 'Description'),
+      { key: 'closed', label: 'Closed', kind: 'date' },
+      { key: 'opened', label: 'Added', kind: 'date' },
+      { key: 'updated', label: 'Updated', kind: 'date' },
+    ],
+    info,
+  )

@@ -48,9 +48,8 @@ export default function Approvals() {
       <RecordHeader title="Approvals" meta="Requests and changes waiting for your decision." />
       <ErrorLine>{error}</ErrorLine>
       {!items && !error && <Loading />}
-      {items && items.length === 0 && <p className="empty">Nothing is waiting for you</p>}
-      {items && items.length > 0 && (
-        <ListTable list="approvals" columns={columns(paths)} rows={items} rowKey={(a) => a.id} />
+      {items && (
+        <ListTable list="approvals" columns={columns(paths)} rows={items} rowKey={(a) => a.id} empty="Nothing is waiting for you" />
       )}
     </section>
   )

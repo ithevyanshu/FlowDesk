@@ -166,7 +166,7 @@ export function modulesFor(user: User): ModuleGroup[] {
     if (can(user, 'knowledge', 'read')) add('Knowledge', [{ path: '/kb', label: 'Knowledge base', icon: BookOpen }])
   } else {
     add('Service desk', [
-      { path: '/', label: 'Dashboard', icon: Home },
+      { path: '/dashboards', label: 'Dashboards', icon: Home },
       incidents && { path: '/incidents', label: 'Incidents', icon: AlertTriangle },
       requests && { path: '/requests', label: 'Service requests', icon: ShoppingBag },
       can(user, 'subtasks', 'read') && { path: '/subtasks', label: 'Subtasks', icon: ListTree },

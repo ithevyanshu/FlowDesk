@@ -22,6 +22,6 @@ export function HrBar({ user, onSignedOut, onChanged }: { user: User; onSignedOu
     ...(leads ? [{ to: '/hr/openings', label: 'Hiring' }] : []),
     ...(hr ? [{ to: '/hr/payroll', label: 'Payroll' }] : []),
   ]
-  const away = isStaff(user) ? { to: '/', label: 'Service desk' } : isSales(user) ? { to: '/crm', label: 'CRM' } : { to: '/portal', label: 'Self-service portal' }
+  const away = isStaff(user) ? { to: '/dashboards', label: 'Service desk' } : isSales(user) ? { to: '/crm', label: 'CRM' } : { to: '/portal', label: 'Self-service portal' }
   return <SectionBar user={user} name="HR" home="/hr" links={links} away={[away]} onSignedOut={onSignedOut} onChanged={onChanged} />
 }

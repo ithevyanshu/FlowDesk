@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { formatDate, isHr, type User } from '../../api'
-import { monthText } from '../../attendance'
-import { formatDay, useHrMe, type HrMe } from '../../hr'
-import { daysText, LeaveState, spanText, todayText, useLoad, type LeaveRequest, type MyLeave } from '../../leave'
+import { useHrMe, type HrMe } from '../../hr'
+import { useLoad, type LeaveRequest } from '../../leave'
 import type { ChecklistTask } from '../../moves'
 import { HR_WORK } from '../../nav/modules'
 import { RecordHeader } from '../../Record'
-import { ErrorLine } from '../../RecordParts'
+import { LeaveLeft, PayslipsPanel, TimeOff } from './MyPanels'
 
 /** The HR portal's home: what waits for an answer, someone's own leave and payslips, and HR's work. */
 export default function HrHome({ user }: { user: User }) {
@@ -99,72 +98,10 @@ function Waiting({ me }: { me: HrMe }) {
   )
 }
 
-function Mine() {
-  const leave = useLoad<MyLeave>('/hr/leave/mine')
-  const slips = useLoad<{ id: string; month: string }[]>('/hr/payslips/mine')
-  const today = todayText()
-  const coming = leave.data?.requests.filter((r) => r.toDay >= today && (r.state === 'approved' || r.state === 'pending')).sort((a, b) => a.fromDay.localeCompare(b.fromDay))
-  const counted = leave.data?.balances.filter((b) => b.balance !== null)
-  return (
-    <div className="sales-panels">
-      <div className="panel">
-        <div className="panel-head">
-          <h2>Leave left</h2>
-          <Link to="/hr/leave">My leave</Link>
-        </div>
-        <ErrorLine>{leave.error}</ErrorLine>
-        {counted &&
-          (counted.length ? (
-            <dl className="hr-facts">
-              {counted.map((b) => (
-                <div key={b.typeId}>
-                  <dt>{b.name}</dt>
-                  <dd>{daysText(b.balance!)}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <p className="muted">HR hasn’t set up leave you save up.</p>
-          ))}
-        {leave.data && <p className="muted small">For the leave year to {formatDay(leave.data.year.to)}</p>}
-      </div>
-      <div className="panel">
-        <h2>Your time off</h2>
-        {coming &&
-          (coming.length ? (
-            <ul className="customer-list">
-              {coming.slice(0, 4).map((r) => (
-                <li key={r.id}>
-                  <strong>{spanText(r)}</strong>
-                  <span>
-                    <span className="muted">{r.type}</span> <LeaveState state={r.state} />
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">None planned.</p>
-          ))}
-      </div>
-      <div className="panel">
-        <div className="panel-head">
-          <h2>Payslips</h2>
-          <Link to="/hr/payslips">All payslips</Link>
-        </div>
-        <ErrorLine>{slips.error}</ErrorLine>
-        {slips.data &&
-          (slips.data.length ? (
-            <ul className="customer-list">
-              {slips.data.slice(0, 3).map((s) => (
-                <li key={s.id}>
-                  <Link to={`/hr/payslips/${s.id}`}>{monthText(s.month)}</Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">None yet.</p>
-          ))}
-      </div>
-    </div>
-  )
-}
+const Mine = () => (
+  <div className="sales-panels">
+    <LeaveLeft />
+    <TimeOff />
+    <PayslipsPanel />
+  </div>
+)

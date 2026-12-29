@@ -39,12 +39,19 @@ export default function Topics() {
       />
       <ErrorLine>{error}</ErrorLine>
       {!topics && !error && <Loading />}
-      {topics?.length === 0 && (
-        <p className="empty">
-          No topics yet. <Link to="/topics/new">Design the first one</Link>: drag blocks onto the canvas and join them with arrows.
-        </p>
+      {topics && (
+        <ListTable
+          list="topics"
+          columns={COLUMNS}
+          rows={topics}
+          rowKey={(t) => t.id}
+          empty={
+            <>
+              No topics yet. <Link to="/topics/new">Design the first one</Link>: drag blocks onto the canvas and join them with arrows.
+            </>
+          }
+        />
       )}
-      {topics && topics.length > 0 && <ListTable list="topics" columns={COLUMNS} rows={topics} rowKey={(t) => t.id} />}
     </section>
   )
 }

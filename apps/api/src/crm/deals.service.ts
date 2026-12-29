@@ -8,6 +8,7 @@ import { customFilterFields, filterSql, type FilterFields } from '../conditions/
 import type { Db } from '../database/db.js';
 import { activities, auditLog, companies, contacts, deals, dealStages, DEAL_STAGE_KINDS, users } from '../database/schema.js';
 import { FieldsService } from '../fields/fields.service.js';
+import { LIST_FIELDS, moreOf, sortsOf } from '../fields/list-fields.js';
 import { nextNumber } from '../tenancy/numbers.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { sortOrder } from '../tickets/tickets.service.js';
@@ -69,6 +70,7 @@ const WIN_RATE_DAYS = 90;
 
 const COLUMNS = {
   deal: deals,
+  more: moreOf(LIST_FIELDS.deals),
   stage: { id: dealStages.id, name: dealStages.name, position: dealStages.position, probability: dealStages.probability, kind: dealStages.kind },
   company: { id: companies.id, number: companies.number, name: companies.name },
   contact: { id: contacts.id, name: contacts.name },
@@ -117,7 +119,7 @@ export class DealsService {
   async findAll(user: User, query: ListDealsQuery) {
     const where = await this.listWhere(user, query);
     const sees = this.customers.sees(user);
-    const sorts = { ...DEAL_SORTS, ...(sees.company && { company: companies.name }), ...(sees.contact && { contact: contacts.name }) };
+    const sorts = { ...DEAL_SORTS, ...sortsOf(LIST_FIELDS.deals), ...(sees.company && { company: companies.name }), ...(sees.contact && { contact: contacts.name }) };
     const [rows, [{ total }], currency] = await Promise.all([
       this.joined()
         .where(where)
@@ -127,7 +129,7 @@ export class DealsService {
       this.db.select({ total: count() }).from(deals).where(where),
       this.stages.currency(),
     ]);
-    return { items: rows.map((r) => this.shape(user, r, currency)), total, page: query.page, pageSize: query.pageSize };
+    return { items: rows.map((r) => ({ ...this.shape(user, r, currency), more: r.more })), total, page: query.page, pageSize: query.pageSize };
   }
 
   /** How many deals the filters find in each stage, and what they add up to: the pipeline's lanes and the sales home page. */
@@ -248,6 +250,7 @@ export class DealsService {
     }
     const condition = filterSql(query.filter, {
       ...DEAL_FILTERS,
+      ...LIST_FIELDS.deals,
       ...(sees.company && { company: { kind: 'text' as const, expr: COMPANY_NAME } }),
       ...(sees.contact && { contact: { kind: 'text' as const, expr: CONTACT_NAME } }),
       ...customFilterFields(this.fields.fields('deals'), deals.custom),

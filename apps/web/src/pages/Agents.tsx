@@ -43,12 +43,19 @@ export default function Agents() {
       />
       <ErrorLine>{error}</ErrorLine>
       {!agents && !error && <Loading />}
-      {agents?.length === 0 && (
-        <p className="empty">
-          No agents yet. <button className="link-button" onClick={() => navigate('/agents/new')}>Add the first one</button>.
-        </p>
+      {agents && (
+        <ListTable
+          list="agents"
+          columns={COLUMNS}
+          rows={agents}
+          rowKey={(a) => a.id}
+          empty={
+            <>
+              No agents yet. <button className="link-button" onClick={() => navigate('/agents/new')}>Add the first one</button>.
+            </>
+          }
+        />
       )}
-      {agents && agents.length > 0 && <ListTable list="agents" columns={COLUMNS} rows={agents} rowKey={(a) => a.id} />}
     </section>
   )
 }

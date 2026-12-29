@@ -97,10 +97,8 @@ export default function GroupsList({ me }: { me: User }) {
       <ErrorLine>{error}</ErrorLine>
       {groups === null && !error ? (
         <Loading />
-      ) : shown.length === 0 ? (
-        <p className="empty">No groups match.</p>
       ) : (
-        <ListTable list="groups" columns={columns} rows={shown} rowKey={(g) => g.id} />
+        <ListTable list="groups" columns={columns} rows={shown} rowKey={(g) => g.id} empty="No groups match" />
       )}
     </section>
   )

@@ -5,12 +5,14 @@ import type { CustomWidgetDef } from './CustomWidget'
 export interface Dashboard {
   id: string
   name: string
-  /** The widget ids on it, or null for every built-in widget (widgets the user made are added by hand). */
+  /** The widget ids on it, or null for the ones FlowDesk's own dashboard starts with (widgets the user made are added by hand). */
   widgets: string[] | null
 }
 export interface Dashboards {
   active: string
   list: Dashboard[]
+  /** FlowDesk's own dashboards that the user deleted. */
+  removed?: string[]
 }
 
 /*
@@ -89,12 +91,29 @@ function flush(keepalive = false) {
 // Send what is waiting when the page is closed or hidden.
 addEventListener('pagehide', () => flush(true))
 
-/** The first dashboard keeps the id 'main', so its layout keeps the name it has always had. */
-export function loadDashboards(mainName: string): Dashboards {
+/** FlowDesk's own dashboards. The service desk's keeps the id 'main', so its layout keeps the name it has always had. */
+const READY_IDS = ['main', 'crm', 'hr', 'me']
+
+/** The user's dashboards, with the ready-made ones they have a use for and haven't deleted. */
+export function loadDashboards(ready: { id: string; name: string }[]): Dashboards {
   const saved = getSetting<Dashboards>('dashboards')
-  return saved?.list?.length ? saved : { active: 'main', list: [{ id: 'main', name: mainName, widgets: null }] }
+  const removed = saved?.removed ?? []
+  const own = (saved?.list ?? []).filter((d) => !READY_IDS.includes(d.id) || ready.some((r) => r.id === d.id))
+  const list = [...own, ...ready.filter((r) => !own.some((d) => d.id === r.id) && !removed.includes(r.id)).map((r) => ({ id: r.id, name: r.name, widgets: null }))]
+  // Whatever was deleted, there's always one to open.
+  if (!list.length) list.push({ id: ready[0].id, name: ready[0].name, widgets: null })
+  return { active: list.some((d) => d.id === saved?.active) ? saved!.active : list[0].id, list, removed }
 }
 export const saveDashboards = (d: Dashboards) => setSetting('dashboards', d)
+
+/** The page the user chose to start on, as an address in FlowDesk; null for FlowDesk's own choice. */
+export function getHomepage(): string | null {
+  const saved = getSetting<unknown>('homepage')
+  // Only a page here, and not `/` itself, which leads to the homepage.
+  return typeof saved === 'string' && /^\/[^/\\?#]/.test(saved) ? saved : null
+}
+export const setHomepage = (address: string | null) => setSetting('homepage', address)
+export const dashboardAddress = (id: string) => `/dashboards/${id}`
 
 /** The setting that holds a dashboard's layout (the grid reads and writes it). */
 export const layoutKey = (dashboardId: string) => `layout.${dashboardId}`

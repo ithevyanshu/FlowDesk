@@ -17,7 +17,7 @@ export function PortalBar({ user, onSignedOut, onChanged }: { user: User; onSign
     ...(user.hrEnabled ? [{ to: '/hr', label: 'HR' }] : []),
     ...(user.roles.includes('approver') ? [{ to: '/portal/approvals', label: 'Approvals' }] : []),
   ]
-  const away = isCustomer(user) ? [{ to: '/customer', label: 'Your account' }] : isStaff(user) ? [{ to: '/', label: 'Back to the desk' }] : isSales(user) ? [{ to: '/crm', label: 'CRM' }] : []
+  const away = isCustomer(user) ? [{ to: '/customer', label: 'Your account' }] : isStaff(user) ? [{ to: '/dashboards', label: 'Back to the desk' }] : isSales(user) ? [{ to: '/crm', label: 'CRM' }] : []
   return <SectionBar user={user} name={isCustomer(user) ? 'Support' : 'Portal'} home="/portal" links={links} away={away} onSignedOut={onSignedOut} onChanged={onChanged} />
 }
 

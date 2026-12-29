@@ -15,6 +15,7 @@ export default function TablesList() {
 
   const columns: Column<Row>[] = [
     { key: 'name', label: 'Table', render: (t) => <Link to={`/tables/${t.table}`}>{t.label}</Link> },
+    { key: 'fields', label: 'Fields', render: (t) => t.fields.length, sortValue: (t) => t.fields.length, className: 'num' },
     { key: 'columns', label: 'Added columns', render: (t) => t.fields.filter((f) => !f.builtIn && f.active).length || <span className="muted">None</span>, className: 'num' },
     {
       key: 'mandatory',

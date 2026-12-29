@@ -122,9 +122,8 @@ export default function AclList() {
       </div>
       <Notice error={error} notice={notice} />
       {!data && !error && <Loading />}
-      {data && rows.length === 0 && <p className="empty">No rules for this table, so nobody can use it. Add one with New rule.</p>}
-      {data && rows.length > 0 && (
-        <ListTable list="acl-rules" columns={columns} rows={rows} rowKey={(r) => r.id} rowClassName={(r) => (r.active ? undefined : 'inactive')} />
+      {data && (
+        <ListTable list="acl-rules" columns={columns} rows={rows} rowKey={(r) => r.id} rowClassName={(r) => (r.active ? undefined : 'inactive')} empty="No rules for this table, so nobody can use it. Add one with New rule." />
       )}
     </section>
   )

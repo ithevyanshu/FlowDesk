@@ -13,7 +13,7 @@ import { ConfigRecorder } from '../config-sets/recorder.service.js';
 /** Layouts have no id of their own; the audit entry's changes name the list. */
 const LIST_ENTITY = '00000000-0000-0000-0000-000000000000';
 const listKey = z.string().regex(/^[a-z][a-z0-9-]{1,40}$/);
-const layoutSchema = z.object({ columns: z.array(z.string().regex(/^[a-zA-Z][a-zA-Z0-9_.]{0,40}$/)).min(1).max(30) }).strict();
+const layoutSchema = z.object({ columns: z.array(z.string().regex(/^[a-zA-Z][a-zA-Z0-9_.]{0,40}$/)).min(1).max(100) }).strict();
 
 /**
  * Which columns each list shows, for everyone. The web app owns the column names, so the

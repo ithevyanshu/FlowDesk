@@ -1,6 +1,6 @@
 import { Link } from './nav/Link'
 import { formatDate } from './api'
-import { customFilterFields, type FilterField } from './conditions'
+import { withTableFields, type FilterField } from './conditions'
 import { customColumns, type TableInfo } from './fields'
 import type { Column } from './ListTable'
 
@@ -96,22 +96,25 @@ export const companyColumns = (info?: TableInfo): Column<CompanyListItem>[] => [
 
 const text = (key: string, label: string): FilterField => ({ key, label, kind: 'text' })
 /** What a company list filters on: the API's COMPANY_FILTERS, plus the columns admins added. */
-export const companyFilterFields = (info?: TableInfo): FilterField[] => [
-  text('number', 'Number'),
-  text('name', 'Name'),
-  { key: 'status', label: 'Status', kind: 'choice', choices: Object.entries(COMPANY_STATUS_LABEL).map(([value, label]) => ({ value, label })) },
-  text('industry', 'Industry'),
-  text('owner', 'Owner'),
-  text('domains', 'Email domains'),
-  text('website', 'Website'),
-  text('parent', 'Part of'),
-  text('address', 'Address'),
-  text('description', 'Description'),
-  { key: 'contacts', label: 'Contacts', kind: 'number' },
-  { key: 'opened', label: 'Added', kind: 'date' },
-  { key: 'updated', label: 'Updated', kind: 'date' },
-  ...customFilterFields(info),
-]
+export const companyFilterFields = (info?: TableInfo): FilterField[] =>
+  withTableFields(
+    [
+      text('number', 'Number'),
+      text('name', 'Name'),
+      { key: 'status', label: 'Status', kind: 'choice', choices: Object.entries(COMPANY_STATUS_LABEL).map(([value, label]) => ({ value, label })) },
+      text('industry', 'Industry'),
+      text('owner', 'Owner'),
+      text('domains', 'Email domains'),
+      text('website', 'Website'),
+      text('parent', 'Part of'),
+      text('address', 'Address'),
+      text('description', 'Description'),
+      { key: 'contacts', label: 'Contacts', kind: 'number' },
+      { key: 'opened', label: 'Added', kind: 'date' },
+      { key: 'updated', label: 'Updated', kind: 'date' },
+    ],
+    info,
+  )
 
 /** Every column a contact list can show. */
 export const contactColumns = (info?: TableInfo): Column<ContactListItem>[] => [
@@ -134,16 +137,19 @@ export const contactColumns = (info?: TableInfo): Column<ContactListItem>[] => [
 ]
 
 /** What a contact list filters on: the API's CONTACT_FILTERS, plus the columns admins added. */
-export const contactFilterFields = (info?: TableInfo): FilterField[] => [
-  text('name', 'Name'),
-  text('email', 'Email'),
-  text('phone', 'Phone'),
-  text('job_title', 'Job title'),
-  text('company', 'Company'),
-  { key: 'no_email', label: 'Don’t email', kind: 'boolean' },
-  { key: 'no_phone', label: 'Don’t call', kind: 'boolean' },
-  text('notes', 'Notes'),
-  { key: 'opened', label: 'Added', kind: 'date' },
-  { key: 'updated', label: 'Updated', kind: 'date' },
-  ...customFilterFields(info),
-]
+export const contactFilterFields = (info?: TableInfo): FilterField[] =>
+  withTableFields(
+    [
+      text('name', 'Name'),
+      text('email', 'Email'),
+      text('phone', 'Phone'),
+      text('job_title', 'Job title'),
+      text('company', 'Company'),
+      { key: 'no_email', label: 'Don’t email', kind: 'boolean' },
+      { key: 'no_phone', label: 'Don’t call', kind: 'boolean' },
+      text('notes', 'Notes'),
+      { key: 'opened', label: 'Added', kind: 'date' },
+      { key: 'updated', label: 'Updated', kind: 'date' },
+    ],
+    info,
+  )

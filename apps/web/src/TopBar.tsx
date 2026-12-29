@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { AgentPanelToggle } from './DeskAgentPanel'
 import { GlobalSearch } from './GlobalSearch'
 import { Link, useLocation } from 'react-router'
-import { Check, ChevronDown, IdCard, KeyRound, LogOut, Menu, Moon, Plug, Sun, X } from 'lucide-react'
+import { Check, ChevronDown, House, IdCard, LayoutDashboard, KeyRound, LogOut, Menu, Moon, Plug, Sun, X } from 'lucide-react'
 import { api, AVAILABILITY_LABEL, AVAILABILITY_NOTE, isCustomer, isStaff, type Availability, type User } from './api'
 import { brandLabel, HeaderBrand, useBrand } from './brand'
 import { ModuleSearch } from './nav/ModuleSearch'
 import { NavMenus, NavPanel } from './nav/Navigator'
+import { getHomepage, loadUserSettings, setHomepage } from './dashboards'
 import { CurrentConfigSet } from './CurrentConfigSet'
 import { useRecordVisits } from './nav/modules'
 import { initNav } from './nav/navStore'
@@ -111,11 +112,24 @@ export function AccountMenu({
   onSignOut: () => void
   onChanged: (user: User) => void
 }) {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const availability = user.availability ?? 'available'
   const [error, setError] = useState('')
   // Whether someone is free to take work, and AI assistants, are for people here.
   const outside = isCustomer(user)
+  // The page they start on, known once their settings are loaded.
+  const [home, setHome] = useState<string | null | undefined>(undefined)
+  useEffect(() => {
+    if (!open || outside) return
+    let current = true
+    loadUserSettings(user.id)
+      .then(() => current && setHome(getHomepage()))
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [open, outside, user.id])
+  const here = pathname + search
 
   async function setAvailability(next: Availability) {
     setError('')
@@ -179,6 +193,33 @@ export function AccountMenu({
               <IdCard {...ICON} />
               My details
             </Link>
+          )}
+          {!outside && (
+            <>
+              <Link role="menuitem" className="menu-item" to="/dashboards">
+                <LayoutDashboard {...ICON} />
+                My dashboards
+              </Link>
+              <Link role="menuitem" className="menu-item" to="/account/homepage">
+                <House {...ICON} />
+                Set homepage
+              </Link>
+              {home !== undefined && !pathname.startsWith('/account/') && (
+                <button
+                  role="menuitem"
+                  className="menu-item"
+                  disabled={home === here}
+                  onClick={() => {
+                    setHomepage(here)
+                    setHome(here)
+                  }}
+                >
+                  <Check {...ICON} style={home === here ? undefined : { visibility: 'hidden' }} />
+                  {home === here ? 'This page is your homepage' : 'Use this page as homepage'}
+                </button>
+              )}
+              <div className="menu-sep" />
+            </>
           )}
           <Link role="menuitem" className="menu-item" to="/account/password">
             <KeyRound {...ICON} />
