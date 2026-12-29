@@ -12,7 +12,7 @@ interface Result {
   newDepartments: string[]
 }
 
-const COLUMNS = ['name', 'work_email', 'work_phone', 'job_title', 'department', 'location', 'manager', 'type', 'joined_on', 'probation_ends_on', 'date_of_birth', 'home_address', 'emergency_name', 'emergency_relation', 'emergency_phone', 'bank_holder', 'bank_name', 'bank_account', 'bank_ifsc', 'pan', 'uan']
+const COLUMNS = ['name', 'work_email', 'work_phone', 'job_title', 'department', 'location', 'manager', 'type', 'joined_on', 'probation_ends_on', 'date_of_birth', 'home_address', 'emergency_name', 'emergency_relation', 'emergency_phone', 'bank_holder', 'bank_name', 'bank_account', 'bank_ifsc', 'pan', 'uan', 'esi_number']
 /** What one request may hold; a bigger file is brought in as two. */
 const MAX_BYTES = 90_000
 

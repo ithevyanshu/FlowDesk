@@ -6,6 +6,7 @@ import { leaveActions } from './leave/leave-links.js';
 import { AttendanceService } from './attendance/attendance.service.js';
 import { LeaveService } from './leave/leave.service.js';
 import { DocumentsService } from './documents/documents.service.js';
+import { monthText } from './pay/pay-inputs.service.js';
 import { ChecklistsService } from './people-moves/checklists.service.js';
 
 const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -58,6 +59,10 @@ export class HrMails implements OnModuleInit {
     document_expiring: async (event) => {
       const document = await this.documents.forMail(event.hrId);
       return document?.expiresOn ? { subject: `A document of ${document.name} runs out on ${dayText(document.expiresOn)}`, lines: [`One of the documents on ${document.name}’s record runs out on ${dayText(document.expiresOn)}. Ask for a new one, and change the date or add the new file.`], path: `/people/${document.number}`, button: 'Open their record' } : null;
+    },
+    payslip_ready: async (event) => {
+      const document = await this.documents.forMail(event.hrId);
+      return document?.period ? { subject: `Your payslip for ${monthText(document.period)}`, lines: [`Your payslip for ${monthText(document.period)} is on your record.`], path: `/people/${document.number}`, button: 'Open my record' } : null;
     },
     attendance_asked: async (event) => {
       const c = await this.attendance.byId(event.hrId);

@@ -1,6 +1,6 @@
 # HRMS for FlowDesk: plan of action
 
-Status: **phases 1 to 4 built**, 29 December 2026. How it works is in [guide.md](../guide.md#employee-records-hr).
+Status: **phases 1 to 5 built**, 29 December 2026. How it works is in [guide.md](../guide.md#employee-records-hr).
 
 ## Answer
 
@@ -153,7 +153,11 @@ These points come from a web search on 29 December 2026, mostly law-firm and pay
 - [x] HR-21: Late, short and absent days, by the person's own calendar and leave
 - [x] HR-22: Monthly summary for managers and HR, also as CSV
 
-Phases 5 to 8 get their backlog when you choose to start them.
+**Phase 5**
+- [x] HR-23: A month's joiners, leavers, unpaid leave, absences and changes, as a file
+- [x] HR-24: Payslips from the provider, added together and seen by each person alone
+
+Phases 6 to 8 get their backlog when you choose to start them.
 
 ## Risks
 

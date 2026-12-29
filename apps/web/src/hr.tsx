@@ -80,6 +80,7 @@ export const PRIVATE_FIELDS = [
   { key: 'bankIfsc', label: 'IFSC' },
   { key: 'pan', label: 'PAN' },
   { key: 'uan', label: 'UAN' },
+  { key: 'esiNumber', label: 'ESI number' },
 ] as const satisfies readonly { key: string; label: string; type?: string; long?: boolean }[]
 
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
@@ -150,7 +151,7 @@ const FIELD_LABEL: Record<string, string> = {
   probationEndsOn: 'end of probation',
   lastWorkingDay: 'last working day',
   calendarId: 'calendar',
-  ...Object.fromEntries(PRIVATE_FIELDS.map((f) => [f.key, f.key === 'pan' || f.key === 'uan' || f.key === 'bankIfsc' ? f.label : f.label.toLowerCase()])),
+  ...Object.fromEntries(PRIVATE_FIELDS.map((f) => [f.key, f.key === 'pan' || f.key === 'uan' || f.key === 'esiNumber' || f.key === 'bankIfsc' ? f.label : f.label.toLowerCase()])),
 }
 
 /** An entry of the HR log in words, after the name of who did it. */
@@ -207,6 +208,8 @@ export function describeHr({ action, changes }: HrLogEntry): string {
       return one?.to ? `set the attendance of ${formatDay(Object.keys(changes)[0])} to ${String(one.to)}` : `cleared the attendance of ${formatDay(Object.keys(changes)[0])}`
     case 'attendance_imported':
       return `brought in ${String(one?.to)} days of attendance`
+    case 'payroll_exported':
+      return `took the payroll file for ${String(one?.to)}`
     case 'checklist_added':
     case 'checklist_changed':
       return `${action === 'checklist_added' ? 'added' : 'changed'} the checklist ${String(one?.to)}`

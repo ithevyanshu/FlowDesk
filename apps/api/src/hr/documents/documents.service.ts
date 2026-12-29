@@ -72,7 +72,7 @@ export class DocumentsService {
   }
 
   /** Used for payslips too. The type comes from the bytes, never from the name or what the browser says. */
-  async store(user: User, employeeId: string, input: Omit<DocumentDto, 'expiresOn'> & { expiresOn?: string | null }, file: UploadedFile | undefined) {
+  async store(user: User, employeeId: string, input: Omit<DocumentDto, 'expiresOn'> & { expiresOn?: string | null; period?: string }, file: UploadedFile | undefined) {
     if (!file?.buffer.length) throw new BadRequestException('Choose a file');
     // Multer reads names as Latin-1.
     const fileName = Buffer.from(file.originalname, 'latin1').toString('utf8').slice(0, 200);
@@ -84,10 +84,10 @@ export class DocumentsService {
       return await this.db.transaction(async (tx) => {
         const [row] = await tx
           .insert(hrDocuments)
-          .values({ orgId: orgId(), employeeId, kind: input.kind, name: input.name, shared: input.shared, expiresOn: input.expiresOn ?? null, fileName, mimeType: type, size: file.buffer.length, storageKey: key, uploadedById: user.id, uploadedByName: user.name })
+          .values({ orgId: orgId(), employeeId, kind: input.kind, name: input.name, shared: input.shared, expiresOn: input.expiresOn ?? null, period: input.period ?? null, fileName, mimeType: type, size: file.buffer.length, storageKey: key, uploadedById: user.id, uploadedByName: user.name })
           .returning({ id: hrDocuments.id });
         await logHr(tx, user, 'document_added', employeeId, { name: { from: null, to: input.name } });
-        return row.id;
+        return { id: row.id, key };
       });
     } catch (e) {
       await this.discard([key]);
@@ -150,7 +150,7 @@ export class DocumentsService {
   }
 
   async forMail(id: string) {
-    const [row] = await this.db.select({ name: employees.name, number: employees.number, expiresOn: hrDocuments.expiresOn }).from(hrDocuments).innerJoin(employees, eq(employees.id, hrDocuments.employeeId)).where(and(eq(hrDocuments.id, id), inOrg(hrDocuments.orgId)));
+    const [row] = await this.db.select({ name: employees.name, number: employees.number, expiresOn: hrDocuments.expiresOn, period: hrDocuments.period }).from(hrDocuments).innerJoin(employees, eq(employees.id, hrDocuments.employeeId)).where(and(eq(hrDocuments.id, id), inOrg(hrDocuments.orgId)));
     return row;
   }
 

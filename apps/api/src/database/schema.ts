@@ -1895,6 +1895,8 @@ export const hrSettings = pgTable('hr_settings', {
   graceMinutes: integer('grace_minutes').notNull().default(15),
   /** Less than this is a short day. */
   fullDayMinutes: integer('full_day_minutes').notNull().default(480),
+  /** Whether a day someone was absent without leave isn't paid. */
+  absencesUnpaid: boolean('absences_unpaid').notNull().default(false),
   updatedAt: updatedAt(),
 });
 
@@ -2088,12 +2090,14 @@ export const hrDocuments = pgTable(
     /** Whether the employee sees it as well as HR. */
     shared: boolean('shared').notNull().default(false),
     expiresOn: date('expires_on'),
+    /** A payslip's month, as 2026-12. */
+    period: text('period'),
     remindedAt: at('reminded_at'),
     uploadedById: uuid('uploaded_by_id').references(() => users.id, { onDelete: 'set null' }),
     uploadedByName: text('uploaded_by_name').notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index().on(t.employeeId, t.createdAt), index().on(t.orgId, t.expiresOn)],
+  (t) => [index().on(t.employeeId, t.createdAt), index().on(t.orgId, t.expiresOn), index().on(t.orgId, t.period)],
 );
 
 // ---- Attendance

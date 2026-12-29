@@ -491,6 +491,22 @@ export class LeaveService {
     return { from, to, rows: rows.map(({ counted, ...r }) => ({ ...r, balance: counted ? r.balance : null })) };
   }
 
+  /** Days of unpaid leave each person took between two days, by their own calendar. */
+  async unpaidDays(from: string, to: string) {
+    const [rows, { of }] = await Promise.all([
+      this.db
+        .select({ employeeId: leaveRequests.employeeId, calendarId: employees.calendarId, fromDay: leaveRequests.fromDay, toDay: leaveRequests.toDay, halfStart: leaveRequests.halfStart, halfEnd: leaveRequests.halfEnd })
+        .from(leaveRequests)
+        .innerJoin(leaveTypes, eq(leaveTypes.id, leaveRequests.typeId))
+        .innerJoin(employees, eq(employees.id, leaveRequests.employeeId))
+        .where(and(inOrg(leaveRequests.orgId), eq(leaveRequests.state, 'approved'), eq(leaveTypes.paid, false), lte(leaveRequests.fromDay, to), gte(leaveRequests.toDay, from))),
+      this.settings.calendars(),
+    ]);
+    const by = new Map<string, number>();
+    for (const r of rows) for (const d of leaveDays(r, of(r.calendarId))) if (d.day >= from && d.day <= to) by.set(r.employeeId, round2((by.get(r.employeeId) ?? 0) + d.days));
+    return by;
+  }
+
   /** What people had before FlowDesk: `employee, leave_type, days`. All or none, and once for each. */
   async importOpening(user: User, csv: string, dryRun: boolean) {
     const [header = [], ...lines] = parseCsv(csv);

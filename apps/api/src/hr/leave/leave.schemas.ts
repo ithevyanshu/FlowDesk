@@ -38,7 +38,7 @@ export const standInSchema = z.object({ employee: employeeRefSchema.nullable() }
 export const leaveReportSchema = z.object({ year: z.coerce.number().int().min(2000).max(2100).optional(), format: z.enum(['json', 'csv']).default('json') });
 export const importLeaveSchema = z.object({ csv: z.string().max(200_000), dryRun: z.boolean().default(false) }).strict();
 
-export const hrSettingsSchema = z.object({ leaveYearStart: z.number().int().min(1).max(12), calendarId: z.uuid().nullable(), switchOffLeavers: z.boolean(), retentionMonths: z.number().int().min(1).max(600).nullable(), attendanceSince: day.nullable(), selfCheckIn: z.boolean(), graceMinutes: z.number().int().min(0).max(240), fullDayMinutes: z.number().int().min(30).max(960) }).partial().strict();
+export const hrSettingsSchema = z.object({ leaveYearStart: z.number().int().min(1).max(12), calendarId: z.uuid().nullable(), switchOffLeavers: z.boolean(), retentionMonths: z.number().int().min(1).max(600).nullable(), attendanceSince: day.nullable(), selfCheckIn: z.boolean(), graceMinutes: z.number().int().min(0).max(240), fullDayMinutes: z.number().int().min(30).max(960), absencesUnpaid: z.boolean() }).partial().strict();
 export const calendarSchema = z.object({ name: z.string().trim().min(2).max(80), days: z.array(z.number().int().min(0).max(6)).min(1).max(7) }).strict();
 export const holidaySchema = z.object({ name: z.string().trim().min(2).max(120) }).strict();
 export const daySchema = day;

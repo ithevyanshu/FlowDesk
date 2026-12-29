@@ -26,6 +26,7 @@ export const privateSchema = z
     bankIfsc: code(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC should look like ABCD0123456'),
     pan: code(/^[A-Z]{5}\d{4}[A-Z]$/, 'PAN should look like ABCDE1234F'),
     uan: code(/^\d{12}$/, 'UAN should be 12 digits'),
+    esiNumber: code(/^\d{10,17}$/, 'ESI number should be 10 to 17 digits'),
   })
   .partial()
   .strict();

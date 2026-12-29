@@ -19,6 +19,7 @@ import {
   Palette,
   CheckSquare,
   FilePlus,
+  FileSpreadsheet,
   FolderKanban,
   Home,
   Inbox,
@@ -160,6 +161,7 @@ export function modulesFor(user: User): ModuleGroup[] {
     hr && { path: '/people/corrections', label: 'Corrections', icon: ClipboardPen },
     hr && { path: '/people/leave/setup', label: 'Leave setup', icon: CalendarRange },
     hr && { path: '/people/attendance/setup', label: 'Attendance setup', icon: CalendarCog },
+    hr && { path: '/people/payroll/inputs', label: 'Payroll file', icon: FileSpreadsheet },
     hr && { path: '/people/checklists', label: 'Checklists', icon: ListChecks },
     hr && { path: '/people/setup', label: 'HR setup', icon: SlidersHorizontal },
   ])

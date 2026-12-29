@@ -734,6 +734,15 @@ Off until HR chooses the day it's kept from, under *Attendance setup*. **Tell pe
 - **Corrections.** People ask for a day to be corrected, with a reason; whoever decides their leave decides this, and HR can too. Nobody decides their own. HR can also set a day directly, for anyone but themselves. The history says so.
 - **The month.** *Team attendance* adds up each person's days, hours, late and short days, leave and absences, also as CSV: a manager gets their team, HR everyone.
 
+### Payroll file and payslips
+
+For whoever runs payroll now, an accountant or a provider. HR only, under *Payroll file*.
+
+- **Days to pay** are all the days of the month someone was employed, weekends too, less unpaid leave. Absences without leave come off as well if you tick that box; check attendance first.
+- **What changed** names what's different this month (bank account, job title, last working day), never the old or new value.
+- **The file** is a CSV. Tick the box to add bank account, PAN and UAN: each person's history then says who took theirs.
+- **Payslips.** Add the PDFs that come back, each named with the employee number. If one doesn't fit, none are added. People get an email, without an amount, and find theirs on *My details*. Files are encrypted like other documents.
+
 ### If nobody in HR can sign in
 
 The last active person in HR can't be removed or switched off, but they can lose their password, and admins can't reset it. Someone with access to the server gives another person the role:
@@ -759,6 +768,8 @@ Leave is in `src/hr/leave/`: `leave-days.ts` holds the counting rules without a 
 Joining and leaving is in `src/hr/people-moves/`, and files in `src/hr/documents/`, under `hr/` in the storage folder. They're encrypted with `SECRETS_KEY`, so a backup needs that key as well as the folder. Migration `0037_hr_joining_leaving`.
 
 Attendance is in `src/hr/attendance/`; `attendance-days.ts` holds the rules without a database. Migration `0038_hr_attendance`.
+
+Payroll is in `src/hr/pay/`. Migration `0039_hr_payslips`.
 
 ## Merging duplicate tickets
 

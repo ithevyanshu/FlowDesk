@@ -57,6 +57,10 @@ const FOR_HR = [
   'DELETE /api/hr/employees/:ref',
   'POST /api/hr/attendance/import',
   'PUT /api/hr/employees/:ref/attendance/:day',
+  'GET /api/hr/payroll/inputs',
+  'GET /api/hr/payroll/inputs/file',
+  'GET /api/hr/payslips',
+  'POST /api/hr/payslips',
 ];
 /** Open to everyone inside; OWN_ONLY are refused on someone else's record. */
 const FOR_ALL = ['GET /api/hr/me', 'GET /api/hr/employees', 'GET /api/hr/employees/:ref', 'GET /api/hr/chart', 'GET /api/hr/departments', 'GET /api/hr/me/corrections', 'POST /api/hr/me/corrections',

@@ -20,6 +20,7 @@ const PRIVATE_COLUMNS = {
   bank_ifsc: 'bankIfsc',
   pan: 'pan',
   uan: 'uan',
+  esi_number: 'esiNumber',
 } as const satisfies Record<string, keyof PrivateDetails>;
 const COLUMNS = ['name', 'work_email', 'work_phone', 'job_title', 'department', 'location', 'manager', 'type', 'joined_on', 'probation_ends_on', ...Object.keys(PRIVATE_COLUMNS)];
 

@@ -104,6 +104,7 @@ import LeaveSetup from './pages/hr/LeaveSetup'
 import AttendanceSetup from './pages/hr/AttendanceSetup'
 import Checklists from './pages/hr/Checklists'
 import MyAttendance from './pages/hr/MyAttendance'
+import PayrollInputs from './pages/hr/PayrollInputs'
 import TeamAttendance from './pages/hr/TeamAttendance'
 import MyLeave from './pages/hr/MyLeave'
 import MyTasks from './pages/hr/MyTasks'
@@ -221,6 +222,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
           <Route path="/people/import" element={<ImportEmployees />} />
           <Route path="/people/corrections" element={<CorrectionsList />} />
           <Route path="/people/setup" element={<HrSetup me={user} />} />
+          <Route path="/people/payroll/inputs" element={<PayrollInputs />} />
           <Route path="/people/attendance/setup" element={<AttendanceSetup />} />
           <Route path="/people/checklists" element={<Checklists />} />
           <Route path="/people/leave/setup" element={<LeaveSetup />} />
