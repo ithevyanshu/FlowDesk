@@ -27,6 +27,7 @@ import {
   type ListEmployeesQuery,
   type UpdateEmployeeDto,
 } from './hr.schemas.js';
+import { LeaversService } from './people-moves/leavers.service.js';
 import { privateSchema, type PrivateDetails } from './private-details.js';
 
 /**
@@ -39,6 +40,7 @@ export class HrController {
     private readonly employees: EmployeesService,
     private readonly importer: EmployeeImportService,
     private readonly people: HrPeopleService,
+    private readonly leavers: LeaversService,
   ) {}
 
   @Get('me')
@@ -76,7 +78,7 @@ export class HrController {
   @Patch('employees/:ref')
   @Can(HrPolicy, 'manage')
   update(@CurrentUser() user: User, @Param('ref', { schema: employeeRefSchema }) ref: string, @Body({ schema: updateEmployeeSchema }) body: UpdateEmployeeDto) {
-    return this.employees.update(user, ref, body);
+    return this.leavers.update(user, ref, body);
   }
 
   @Get('employees/:ref/private')

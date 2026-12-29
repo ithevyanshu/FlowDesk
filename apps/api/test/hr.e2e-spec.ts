@@ -43,14 +43,29 @@ const FOR_HR = [
   'GET /api/hr/leave/report',
   'POST /api/hr/leave/opening',
   'POST /api/hr/employees/:ref/leave',
+  'GET /api/hr/checklists',
+  'POST /api/hr/checklists',
+  'POST /api/hr/checklists/starter',
+  'PUT /api/hr/checklists/:id',
+  'DELETE /api/hr/checklists/:id',
+  'GET /api/hr/groups',
+  'POST /api/hr/employees/:ref/checklists',
+  'POST /api/hr/employees/:ref/reports',
+  'PATCH /api/hr/documents/:id',
+  'DELETE /api/hr/documents/:id',
+  'GET /api/hr/retention',
+  'DELETE /api/hr/employees/:ref',
 ];
 /** Open to everyone inside; OWN_ONLY are refused on someone else's record. */
 const FOR_ALL = ['GET /api/hr/me', 'GET /api/hr/employees', 'GET /api/hr/employees/:ref', 'GET /api/hr/chart', 'GET /api/hr/departments', 'GET /api/hr/me/corrections', 'POST /api/hr/me/corrections',
   // Leave: whose they get is tried in hr-leave.e2e-spec.ts.
   'GET /api/hr/leave', 'POST /api/hr/leave', 'GET /api/hr/leave/mine', 'POST /api/hr/leave/preview', 'GET /api/hr/leave/calendar', 'PUT /api/hr/leave/stand-in', 'GET /api/hr/leave/types',
   'POST /api/hr/leave/:id/decide', 'POST /api/hr/leave/:id/cancel',
+  // Tasks and files: hr-moves.e2e-spec.ts.
+  'GET /api/hr/tasks', 'PATCH /api/hr/tasks/:id', 'GET /api/hr/documents/:id/file',
 ];
-const OWN_ONLY = ['GET /api/hr/employees/:ref/private', 'GET /api/hr/employees/:ref/log', 'GET /api/hr/employees/:ref/leave'];
+const OWN_ONLY = ['GET /api/hr/employees/:ref/private', 'GET /api/hr/employees/:ref/log', 'GET /api/hr/employees/:ref/leave',
+  'GET /api/hr/employees/:ref/checklists', 'GET /api/hr/employees/:ref/handover', 'GET /api/hr/employees/:ref/documents', 'POST /api/hr/employees/:ref/documents'];
 
 const PRIVATE = { dateOfBirth: '1994-02-11', homeAddress: '7 Test Lane', emergencyName: 'Kin', bankAccount: '123456789012', bankIfsc: 'TEST0123456', pan: 'ABCDE1234F', uan: '100200300400' };
 const EMPLOYMENT = ['type', 'status', 'joinedOn', 'probationEndsOn', 'lastWorkingDay'];
@@ -224,10 +239,12 @@ describe('Employee records (e2e)', () => {
     const chart = (await get('/hr/chart', admin).expect(200)).body as { number: string; managerId: string | null }[];
     expect(chart.map((e) => e.number)).toEqual(expect.arrayContaining([numbers.boss, numbers.worker]));
     expect(chart.some((e) => [gone.number, soon.number].includes(e.number))).toBe(false);
-    // A manager who has left stops seeing their team.
+    // A manager who has left stops seeing their team, even in a workspace that leaves accounts on.
+    await send('patch', '/hr/settings', { switchOffLeavers: false }, hr.cookie).expect(200);
     await send('patch', `/hr/employees/${numbers.boss}`, { status: 'left', lastWorkingDay: '2026-12-01' }, hr.cookie).expect(200);
     expect((await get(`/hr/employees/${numbers.worker}`, boss.cookie)).body).not.toHaveProperty('joinedOn');
     await send('patch', `/hr/employees/${numbers.boss}`, { status: 'active', lastWorkingDay: null }, hr.cookie).expect(200);
+    await send('patch', '/hr/settings', { switchOffLeavers: true }, hr.cookie).expect(200);
   });
 
   it('takes corrections from employees to HR and back', async () => {

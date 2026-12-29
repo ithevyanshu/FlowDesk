@@ -6,7 +6,9 @@ import { RecordHeader } from '../../Record'
 import { ErrorLine, useRun } from '../../RecordParts'
 import { Fact } from '../TicketDetail'
 import { EmployeeFields, readEmployeeForm } from './EmployeeFields'
+import { DocumentsPanel } from './DocumentsPanel'
 import { LeavePanel } from './LeavePanel'
+import { ChecklistPanel, DeleteRecord, HandoverPanel } from './MovesPanel'
 
 /** The person signed in's own record. */
 export function MyDetails() {
@@ -114,8 +116,11 @@ function Record({ number, mine }: { number: string; mine?: boolean }) {
               </ul>
             </>
           )}
+          {known && <ChecklistPanel employee={employee} />}
+          {known && !employee.self && employee.status !== 'active' && <HandoverPanel employee={employee} onSaved={reload} />}
           {employee.canEdit && <LeavePanel number={employee.number} own={employee.self} />}
           {employee.seesPrivate && <Private employee={employee} onSaved={reload} />}
+          {employee.seesPrivate && <DocumentsPanel employee={employee} />}
           {employee.self && <Corrections />}
           {log && (
             <>
@@ -136,6 +141,7 @@ function Record({ number, mine }: { number: string; mine?: boolean }) {
               )}
             </>
           )}
+          {employee.canEdit && !employee.self && employee.status === 'left' && <DeleteRecord employee={employee} />}
         </article>
         {employee.canEdit && (
           <aside>

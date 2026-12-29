@@ -1,6 +1,6 @@
 # HRMS for FlowDesk: plan of action
 
-Status: **phases 1 and 2 built**, 29 December 2026. How it works is in [guide.md](../guide.md#employee-records-hr).
+Status: **phases 1 to 3 built**, 29 December 2026. How it works is in [guide.md](../guide.md#employee-records-hr).
 
 ## Answer
 
@@ -141,11 +141,11 @@ These points come from a web search on 29 December 2026, mostly law-firm and pay
 - [x] HR-13: Opening balances by import
 
 **Phase 3**
-- [ ] HR-14: Checklist templates for joining and leaving
-- [ ] HR-15: IT request with subtasks, raised from a checklist
-- [ ] HR-16: Documents with expiry reminders
-- [ ] HR-17: Leaving: assets to return, tickets and reports to hand over, account switched off on the last day
-- [ ] HR-18: Retention periods and deletion
+- [x] HR-14: Checklist templates for joining and leaving
+- [x] HR-15: IT request with subtasks, raised from a checklist
+- [x] HR-16: Documents with expiry reminders
+- [x] HR-17: Leaving: assets to return, tickets and reports to hand over, account switched off on the last day
+- [x] HR-18: Retention periods and deletion
 
 Phases 4 to 8 get their backlog when you choose to start them.
 

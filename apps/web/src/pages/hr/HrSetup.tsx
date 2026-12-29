@@ -3,6 +3,7 @@ import { api, formatDate, type User } from '../../api'
 import { describeHr, type Department, type HrLogEntry } from '../../hr'
 import { RecordHeader } from '../../Record'
 import { ErrorLine, useRun } from '../../RecordParts'
+import { LeaverSettings } from './LeaverSettings'
 
 interface Holder {
   id: string
@@ -115,6 +116,8 @@ export default function HrSetup({ me }: { me: User }) {
         </form>
         <ErrorLine>{unit.error}</ErrorLine>
       </section>
+
+      <LeaverSettings />
 
       {log.length > 0 && (
         <section className="form hr-setup" aria-labelledby="hr-log">

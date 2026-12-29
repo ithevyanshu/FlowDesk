@@ -7,7 +7,10 @@ import { dayIn } from '../crm/days.js';
 import type { Db } from '../database/db.js';
 import { organisations } from '../database/schema.js';
 import { withOrg } from '../tenancy/tenant.js';
+import { DocumentsService } from './documents/documents.service.js';
 import { LeaveService } from './leave/leave.service.js';
+import { ChecklistsService } from './people-moves/checklists.service.js';
+import { LeaversService } from './people-moves/leavers.service.js';
 
 export const HR_QUEUE = 'hr';
 const EVERY = 60 * 60_000;
@@ -20,6 +23,9 @@ export class HrDaily {
   constructor(
     @InjectDrizzle() private readonly db: Db,
     private readonly leave: LeaveService,
+    private readonly checklists: ChecklistsService,
+    private readonly documents: DocumentsService,
+    private readonly leavers: LeaversService,
   ) {}
 
   async run(day = dayIn(new Date())) {
@@ -30,8 +36,11 @@ export class HrDaily {
   /** One step or workspace that fails doesn't hold up the others: it's tried again in an hour. */
   async forWorkspace(day: string) {
     const steps: Record<string, () => Promise<number>> = {
+      'people left': () => this.leavers.close(day),
       'leave credited': () => this.leave.credit(day),
       'leave reminders': () => this.leave.remind(day),
+      'task reminders': () => this.checklists.remind(day),
+      'document reminders': () => this.documents.remind(day),
     };
     for (const [name, step] of Object.entries(steps)) {
       try {

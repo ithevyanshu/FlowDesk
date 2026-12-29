@@ -7,7 +7,8 @@ import { inOrg, orgId } from '../tenancy/tenant.js';
 import { hasRole, isCustomer, type Role, type User } from '../users/user.js';
 
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
-export type HrActor = Pick<User, 'id' | 'name'>;
+/** Whoever did it; no id for what FlowDesk does by itself. */
+export type HrActor = { id: string | null; name: string };
 type Changes = Record<string, { from: unknown; to: unknown }>;
 
 export const logHr = (tx: Pick<Db, 'insert'>, actor: HrActor, action: string, employeeId: string | null, changes: Changes = {}) =>
@@ -122,6 +123,12 @@ export class HrPeopleService {
   private lock(tx: Tx) {
     return lockHr(tx);
   }
+}
+
+/** Active people in HR, besides one: who hears about what has no one else to go to. */
+export async function hrPeople(db: Pick<Db, 'select'>, besides: string | null = null) {
+  const rows = await db.select({ id: users.id }).from(users).where(and(inOrg(users.orgId), eq(users.active, true), sql`'hr' = any(${users.roles})`));
+  return rows.map((r) => r.id).filter((id) => id !== besides);
 }
 
 export const lockHr = (tx: Tx) => tx.select({ id: organisations.id }).from(organisations).where(eq(organisations.id, orgId())).for('update');

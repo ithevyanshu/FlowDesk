@@ -203,6 +203,27 @@ export function describeHr({ action, changes }: HrLogEntry): string {
       return `changed the leave type ${String(one?.from)}`
     case 'leave_opening_imported':
       return `brought in ${String(one?.to)} opening leave balances`
+    case 'checklist_added':
+    case 'checklist_changed':
+      return `${action === 'checklist_added' ? 'added' : 'changed'} the checklist ${String(one?.to)}`
+    case 'checklist_removed':
+      return `removed the checklist ${String(one?.from)}`
+    case 'checklist_started':
+      return `started the checklist ${String(one?.to)}`
+    case 'document_added':
+      return `added the document ${String(one?.to)}`
+    case 'document_opened':
+      return `opened the document ${String(one?.to)}`
+    case 'document_changed':
+      return `changed the document ${String(one?.to)}`
+    case 'document_removed':
+      return `deleted the document ${String(one?.from)}`
+    case 'account_off':
+      return 'switched their account off, as they have left'
+    case 'account_kept':
+      return `left their account on: they’re the only ${one?.to === 'hr' ? 'person in HR' : 'admin'} who can sign in`
+    case 'record_deleted':
+      return `deleted the record ${String(one?.from)}`
     case 'settings_changed':
       return 'changed the HR settings'
     case 'calendar_added':

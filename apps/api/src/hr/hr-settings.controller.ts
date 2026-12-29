@@ -6,7 +6,7 @@ import type { User } from '../users/user.js';
 import { HrPolicy } from './hr.policy.js';
 import { idSchema } from './hr.schemas.js';
 import { HrSettingsService } from './hr-settings.service.js';
-import { calendarSchema, daySchema, holidaySchema, leaveSettingsSchema } from './leave/leave.schemas.js';
+import { calendarSchema, daySchema, holidaySchema, hrSettingsSchema } from './leave/leave.schemas.js';
 
 @Controller('hr')
 export class HrSettingsController {
@@ -20,7 +20,7 @@ export class HrSettingsController {
 
   @Patch('settings')
   @Can(HrPolicy, 'manage')
-  update(@CurrentUser() user: User, @Body({ schema: leaveSettingsSchema }) body: z.infer<typeof leaveSettingsSchema>) {
+  update(@CurrentUser() user: User, @Body({ schema: hrSettingsSchema }) body: z.infer<typeof hrSettingsSchema>) {
     return this.settings.update(user, body);
   }
 

@@ -74,6 +74,7 @@ export default function People() {
               ]
             : []),
           { to: '/people/leave/team', label: me?.hr || me?.team ? 'Leave requests' : 'Leave calendar' },
+          { to: '/people/tasks', label: 'Tasks' },
           ...(me?.hr
             ? [
                 { to: '/people/corrections', label: me.openCorrections ? `Corrections to make (${me.openCorrections})` : 'Corrections' },

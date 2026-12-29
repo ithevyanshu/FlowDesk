@@ -10,7 +10,7 @@ import { inOrg, orgId } from '../../tenancy/tenant.js';
 import type { User } from '../../users/user.js';
 import { parseCsv } from '../../users/user-import.js';
 import { EmployeesService, type Employee } from '../employees.service.js';
-import { logHr, type HrActor, type Tx } from '../hr-people.service.js';
+import { hrPeople, logHr, type HrActor, type Tx } from '../hr-people.service.js';
 import { HrSettingsService } from '../hr-settings.service.js';
 import { seal, unseal } from '../private-details.js';
 import { byLeaveYear, credits, leaveDays, leaveYear, plusDays, round2, type Span } from './leave-days.js';
@@ -240,7 +240,7 @@ export class LeaveService {
         await logHr(tx, user, 'leave_entered', employee.id, { [type.name]: { from: null, to: `${row.number}, ${daysText(days)}` } });
       } else {
         const approver = await this.approver(employee);
-        await this.notifications.notify(tx, { type: 'hr', kind: 'leave_requested', hrId: row.id, userIds: approver ? [approver.userId] : await this.hrPeople(user.id) });
+        await this.notifications.notify(tx, { type: 'hr', kind: 'leave_requested', hrId: row.id, userIds: approver ? [approver.userId] : await hrPeople(this.db, user.id) });
       }
       return row.id;
     });
@@ -541,7 +541,7 @@ export class LeaveService {
       .where(and(inOrg(leaveRequests.orgId), eq(leaveRequests.state, 'pending'), isNull(leaveRequests.remindedAt), sql`(${leaveRequests.createdAt} < ${`${plusDays(day, -2)}T00:00:00Z`}::timestamptz or (${leaveRequests.fromDay} <= ${plusDays(day, 1)} and ${leaveRequests.createdAt} < ${`${day}T00:00:00Z`}::timestamptz))`));
     for (const r of rows) {
       const approver = await this.approver({ id: r.employeeId, managerId: r.managerId });
-      const userIds = approver ? [approver.userId] : await this.hrPeople(r.userId);
+      const userIds = approver ? [approver.userId] : await hrPeople(this.db, r.userId);
       await this.db.transaction(async (tx) => {
         const [mine] = await tx.update(leaveRequests).set({ remindedAt: new Date() }).where(and(eq(leaveRequests.id, r.id), isNull(leaveRequests.remindedAt))).returning({ id: leaveRequests.id });
         if (mine) await this.notifications.notify(tx, { type: 'hr', kind: 'leave_reminder', hrId: r.id, userIds });
@@ -582,12 +582,6 @@ export class LeaveService {
   private async lock(tx: Tx, id: string) {
     const [row] = await tx.select().from(leaveRequests).where(eq(leaveRequests.id, id)).for('update');
     return row;
-  }
-
-  /** Active HR people with accounts, besides one. */
-  async hrPeople(besides: string | null) {
-    const rows = await this.db.select({ id: users.id }).from(users).where(and(inOrg(users.orgId), eq(users.active, true), sql`'hr' = any(${users.roles})`));
-    return rows.map((r) => r.id).filter((id) => id !== besides);
   }
 
   private async requests(where: SQL | undefined, full: boolean) {

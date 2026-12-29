@@ -101,7 +101,9 @@ import EmailApproval from './pages/EmailApproval'
 import EmailLeave from './pages/EmailLeave'
 import LeaveReport from './pages/hr/LeaveReport'
 import LeaveSetup from './pages/hr/LeaveSetup'
+import Checklists from './pages/hr/Checklists'
 import MyLeave from './pages/hr/MyLeave'
+import MyTasks from './pages/hr/MyTasks'
 import TeamLeave from './pages/hr/TeamLeave'
 import { isPublicDoc } from './site/paths'
 
@@ -204,6 +206,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
           <Route path="/people/chart" element={<OrgChart />} />
           <Route path="/people/leave" element={<MyLeave />} />
           <Route path="/people/leave/team" element={<TeamLeave />} />
+          <Route path="/people/tasks" element={<MyTasks />} />
           <Route path="/people/:ref" element={<EmployeeDetail />} />
         </>
       )}
@@ -213,6 +216,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
           <Route path="/people/import" element={<ImportEmployees />} />
           <Route path="/people/corrections" element={<CorrectionsList />} />
           <Route path="/people/setup" element={<HrSetup me={user} />} />
+          <Route path="/people/checklists" element={<Checklists />} />
           <Route path="/people/leave/setup" element={<LeaveSetup />} />
           <Route path="/people/leave/report" element={<LeaveReport />} />
         </>

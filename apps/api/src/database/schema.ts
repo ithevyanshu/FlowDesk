@@ -1883,6 +1883,10 @@ export const hrSettings = pgTable('hr_settings', {
   leaveYearStart: integer('leave_year_start').notNull().default(1),
   calendarId: uuid('calendar_id').references(() => businessCalendars.id, { onDelete: 'set null' }),
   leaveCounter: integer('leave_counter').notNull().default(1000),
+  /** A leaver's account goes off after their last day. */
+  switchOffLeavers: boolean('switch_off_leavers').notNull().default(true),
+  /** How long records are kept after someone leaves; empty until HR decides. */
+  retentionMonths: integer('retention_months'),
   updatedAt: updatedAt(),
 });
 
@@ -1983,4 +1987,103 @@ export const leaveEntries = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('leave_entries_key_uq').on(t.employeeId, t.typeId, t.key), index().on(t.employeeId, t.day), index().on(t.requestId)],
+);
+
+// ---- Joining and leaving
+
+export const CHECKLIST_KINDS = ['joining', 'leaving'] as const;
+export const checklistKindEnum = pgEnum('checklist_kind', CHECKLIST_KINDS);
+export const TASK_OWNERS = ['hr', 'manager', 'employee', 'it'] as const;
+export const taskOwnerEnum = pgEnum('task_owner', TASK_OWNERS);
+export interface ChecklistStep {
+  title: string;
+  owner: (typeof TASK_OWNERS)[number];
+  /** Days from the first or last day. */
+  days: number;
+  /** For IT's: the group that gets the subtask. */
+  groupId: string | null;
+}
+
+export const checklistTemplates = pgTable(
+  'checklist_templates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    kind: checklistKindEnum('kind').notNull(),
+    name: text('name').notNull(),
+    steps: jsonb('steps').$type<ChecklistStep[]>().notNull(),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.orgId)],
+);
+
+export const checklists = pgTable(
+  'checklists',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id, { onDelete: 'cascade' }),
+    kind: checklistKindEnum('kind').notNull(),
+    name: text('name').notNull(),
+    /** Their first or last day, which the tasks' dates come from. */
+    day: date('day').notNull(),
+    /** The request IT's tasks are subtasks of. */
+    ticketId: uuid('ticket_id').references(() => tickets.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('checklists_employee_kind_day_uq').on(t.employeeId, t.kind, t.day), index().on(t.orgId)],
+);
+
+export const checklistTasks = pgTable(
+  'checklist_tasks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    checklistId: uuid('checklist_id')
+      .notNull()
+      .references(() => checklists.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    owner: taskOwnerEnum('owner').notNull(),
+    dueOn: date('due_on').notNull(),
+    subtaskId: uuid('subtask_id').references(() => subtasks.id, { onDelete: 'set null' }),
+    doneAt: at('done_at'),
+    doneByName: text('done_by_name'),
+    remindedAt: at('reminded_at'),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (t) => [index().on(t.checklistId), index().on(t.orgId, t.dueOn)],
+);
+
+export const HR_DOCUMENT_KINDS = ['contract', 'offer', 'identity', 'certificate', 'medical', 'payslip', 'other'] as const;
+export type HrDocumentKind = (typeof HR_DOCUMENT_KINDS)[number];
+export const hrDocumentKindEnum = pgEnum('hr_document_kind', HR_DOCUMENT_KINDS);
+
+/** Files about an employee, encrypted in the storage folder under hr/. */
+export const hrDocuments = pgTable(
+  'hr_documents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id, { onDelete: 'cascade' }),
+    kind: hrDocumentKindEnum('kind').notNull(),
+    name: text('name').notNull(),
+    fileName: text('file_name').notNull(),
+    mimeType: text('mime_type').notNull(),
+    size: integer('size').notNull(),
+    storageKey: text('storage_key').notNull(),
+    /** Whether the employee sees it as well as HR. */
+    shared: boolean('shared').notNull().default(false),
+    expiresOn: date('expires_on'),
+    remindedAt: at('reminded_at'),
+    uploadedById: uuid('uploaded_by_id').references(() => users.id, { onDelete: 'set null' }),
+    uploadedByName: text('uploaded_by_name').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.employeeId, t.createdAt), index().on(t.orgId, t.expiresOn)],
 );

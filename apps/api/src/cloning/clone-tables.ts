@@ -351,4 +351,8 @@ export const NOT_CLONED = [
   'leave_types',
   'leave_requests',
   'leave_entries',
+  'checklist_templates',
+  'checklists',
+  'checklist_tasks',
+  'hr_documents',
 ];

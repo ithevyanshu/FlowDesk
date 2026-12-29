@@ -4,6 +4,8 @@ import { HrMailSource, type HrMailContent } from '../notifications/hr.mail.js';
 import type { HrEvent } from '../notifications/notification-events.js';
 import { leaveActions } from './leave/leave-links.js';
 import { LeaveService } from './leave/leave.service.js';
+import { DocumentsService } from './documents/documents.service.js';
+import { ChecklistsService } from './people-moves/checklists.service.js';
 
 const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 export const dayText = (day: string) => DAY.format(new Date(`${day}T00:00:00Z`));
@@ -20,6 +22,8 @@ export class HrMails implements OnModuleInit {
   constructor(
     private readonly source: HrMailSource,
     private readonly leave: LeaveService,
+    private readonly checklists: ChecklistsService,
+    private readonly documents: DocumentsService,
   ) {}
 
   onModuleInit() {
@@ -38,6 +42,20 @@ export class HrMails implements OnModuleInit {
         path: '/people/leave',
         button: 'Open my leave',
       };
+    },
+    checklist_started: async (event) => {
+      const list = await this.checklists.forMail('list', event.hrId);
+      if (!list) return null;
+      const what = list.kind === 'joining' ? 'first day' : 'last working day';
+      return { subject: `Things to do: ${list.name}’s ${what}`, lines: [`${list.name}’s ${what} is ${dayText(list.day)}. Some of what has to happen is yours to do.`], path: '/people/tasks', button: 'See my tasks' };
+    },
+    task_due: async (event) => {
+      const task = await this.checklists.forMail('task', event.hrId);
+      return task ? { subject: `To do: ${task.title}`, lines: [`“${task.title}”, for ${task.name}, was due by ${dayText(task.dueOn)}.`], path: '/people/tasks', button: 'See my tasks' } : null;
+    },
+    document_expiring: async (event) => {
+      const document = await this.documents.forMail(event.hrId);
+      return document?.expiresOn ? { subject: `A document of ${document.name} runs out on ${dayText(document.expiresOn)}`, lines: [`One of the documents on ${document.name}’s record runs out on ${dayText(document.expiresOn)}. Ask for a new one, and change the date or add the new file.`], path: `/people/${document.number}`, button: 'Open their record' } : null;
     },
   };
 

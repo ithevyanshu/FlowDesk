@@ -1482,3 +1482,13 @@ span.filter-join { padding-left: 4px; }
 .leave-day.pending { background: transparent; border-style: dashed; }
 .leave-day.half { width: 8px; }
 .leave-key { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+
+/* joining and leaving */
+.hr-tasks .done { color: var(--muted); text-decoration: line-through; }
+.late { color: var(--error); }
+.step-rows { margin: 0; padding-left: 24px; display: grid; gap: 8px; }
+.step-rows li > * { vertical-align: middle; margin-right: 8px; }
+.step-rows input:not([type='number']) { width: min(320px, 100%); }
+.step-rows select { width: auto; max-width: 200px; }
+.step-rows .step-days { width: 80px; }
+.leave-card > .link-form { margin-top: 12px; }

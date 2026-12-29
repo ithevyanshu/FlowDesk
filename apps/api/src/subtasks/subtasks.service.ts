@@ -84,8 +84,22 @@ export class SubtasksService {
     const person = input.assigneeId ? await this.assignable(input.assigneeId, group) : null;
     const values = { title: input.title, description: input.description, priority: input.priority ?? parent.priority, group: group.id, assignee: person?.id ?? null };
     const custom = this.fields.prepare('subtasks', { values, custom: input.custom, state: 'open', scope: 'create' });
+    return this.findOne(user, await this.insert(user, parent, { ...values, group, person, custom }));
+  }
 
-    const id = await this.db.transaction(async (tx) => {
+  /**
+   * One raised by FlowDesk for someone who doesn't work the desk, such as HR's for a new joiner: it's
+   * the caller that decides they may. Returns its id.
+   */
+  async raise(user: User, parentId: string, input: { title: string; assignedGroupId: string }) {
+    const parent = await this.tickets.row(parentId);
+    const group = await this.group(input.assignedGroupId);
+    return this.insert(user, parent, { title: input.title, description: '', priority: parent.priority, group, person: null, custom: {} });
+  }
+
+  private insert(user: User, parent: { id: string; number: string }, v: { title: string; description: string; priority: Row['priority']; group: { id: string; name: string }; person: { id: string; name: string } | null; custom: Record<string, unknown> }) {
+    const { group, person } = v;
+    return this.db.transaction(async (tx) => {
       const n = await nextNumber(tx, 'subtask');
       const [row] = await tx
         .insert(subtasks)
@@ -93,13 +107,13 @@ export class SubtasksService {
           orgId: orgId(),
           number: formatSubtaskNumber(n),
           parentId: parent.id,
-          title: input.title,
-          description: input.description,
-          priority: values.priority,
+          title: v.title,
+          description: v.description,
+          priority: v.priority,
           assignedGroupId: group.id,
           assigneeId: person?.id ?? null,
           createdById: user.id,
-          custom,
+          custom: v.custom,
         })
         .returning();
       await this.audit(tx, 'subtask', row.id, user.id, 'created', {
@@ -110,7 +124,6 @@ export class SubtasksService {
       await this.audit(tx, 'ticket', parent.id, user.id, 'subtask_added', { subtask: { from: null, to: row.number }, group: { from: null, to: group.name } });
       return row.id;
     });
-    return this.findOne(user, id);
   }
 
   async findAll(user: User, query: ListSubtasksQuery) {

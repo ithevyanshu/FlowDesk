@@ -686,7 +686,7 @@ Employee records are kept out of clones, pulls, config sets, exports, global sea
 
 **Setting it up.** HR opens *Leave setup*. Do this in order:
 
-1. Set the month the leave year starts in. It's April until you change it, and can't move once leave has been credited.
+1. Set the month the leave year starts in. It's January until you change it, and can't move once leave has been credited.
 2. Add holidays to the calendar. Leave uses the same business calendars as SLAs, so a holiday also stops SLA clocks. A site with other days off gets a calendar of its own, chosen on each employee's record.
 3. Add leave types. *Add the usual four* makes casual (12 days a year), sick (12), earned (15, keeping up to 30) and unpaid leave. **Those numbers are only a start: set your own policy's.**
 4. Bring in what people had left, from a CSV file with `employee`, `leave_type` and `days`. Each balance can be brought in once.
@@ -706,6 +706,23 @@ Employee records are kept out of clones, pulls, config sets, exports, global sea
 - **The calendar** shows a month: your own leave, your team's, or everyone's for HR. The *Leave report* gives each person's year, also as CSV.
 
 Not there yet: encashing leave, and leave counted in hours.
+
+### Joining, leaving and documents
+
+**Checklists** (HR, under *Checklists*) say what has to happen when someone joins or leaves, who does it and when, counted from the first or last day. Start with one of each and change them. HR starts one from the employee's page:
+
+- HR, the manager and the employee each find theirs under *Joining and leaving tasks*, and get one email when a task is due. A manager's tasks go to HR when there's no manager who can sign in.
+- IT's become subtasks of one request on the service desk, in HR's name. It gives the name, job, department, location, manager, day and, for a leaver, the assets to collect. It says nothing private, and not why someone leaves. The checklist ticks each off when the desk completes it.
+
+**When someone leaves**, HR sets their last working day and *On notice*. Their page then shows HR and their managers what they still hold: assets, open tickets, subtasks and deals, groups, and the people who report to them. HR moves those people to someone else in one step; if one of them takes over, the others report to that person. The day after the last working day:
+
+- The record changes to *Has left*, and their account is switched off and signed out everywhere. HR can turn this off under *HR setup*. Marking someone as left by hand does the same at once.
+- The only admin or the only person in HR who can sign in keeps their account, and their history says so. Give someone else the role, then switch it off.
+- If they come back, HR sets them to *Working here*, and an admin switches the account on.
+
+**Documents** can be a PDF, image, text or Office file up to 10 MB. HR sees them all, the employee those HR shares, and managers and admins none. Employees can add identity papers, certificates and medical notes, which HR sees. Files are encrypted before they're stored. When HR opens one, the employee's history says so. HR gets one email a month before a document runs out.
+
+**Deleting.** Set how long to keep records under *HR setup*, after asking whoever advises you on employment law. Until you do, nothing is listed. People who left longer ago are then listed there. FlowDesk never deletes one by itself: HR opens the record and types its number. The details, leave, documents and history go for good; HR's own log keeps the number, who deleted it and when. Backups made before still hold them, so delete those in time too.
 
 ### If nobody in HR can sign in
 
@@ -728,6 +745,8 @@ It's written in *HR setup, Changes here* as done on the server. Two people in HR
 Everything is in `src/hr/`, under `/api/hr`. `EmployeesService.open()` decides how much of a record someone gets, and `HrPolicy.use` and `HrPolicy.manage` guard the routes. `hr-tables.spec.ts` fails if a table about employees is added without deciding whether it's cloned, or if code outside `src/hr` reads one; `test/hr.e2e-spec.ts` tries every route as an admin, a manager, a colleague, an agent and signed out. Migration `0035_hr_people` adds the tables and the role. Back up before applying it to the pilot.
 
 Leave is in `src/hr/leave/`: `leave-days.ts` holds the counting rules without a database, and `LeaveService` the rest. HR's hourly round (`hr.jobs.ts`, `HR_JOBS=off` to stop it) credits leave and sends reminders; every step can run twice without harm. HR's emails are written in `hr-mails.ts`, so the notifications module never reads an HR table. Migration `0036_hr_leave`.
+
+Joining and leaving is in `src/hr/people-moves/`, and files in `src/hr/documents/`, under `hr/` in the storage folder. They're encrypted with `SECRETS_KEY`, so a backup needs that key as well as the folder. Migration `0037_hr_joining_leaving`.
 
 ## Merging duplicate tickets
 
