@@ -61,6 +61,10 @@ const FOR_HR = [
   'GET /api/hr/payroll/inputs/file',
   'GET /api/hr/payslips',
   'POST /api/hr/payslips',
+  'GET /api/hr/reviews/cycles',
+  'POST /api/hr/reviews/cycles',
+  'GET /api/hr/reviews/cycles/:id',
+  'POST /api/hr/reviews/cycles/:id/close',
   'GET /api/hr/payroll/components',
   'POST /api/hr/payroll/components',
   'PUT /api/hr/payroll/components/:id',
@@ -87,11 +91,13 @@ const FOR_ALL = ['GET /api/hr/me', 'GET /api/hr/employees', 'GET /api/hr/employe
   'GET /api/hr/tasks', 'PATCH /api/hr/tasks/:id', 'GET /api/hr/documents/:id/file',
   // hr-attendance.e2e-spec.ts
   'GET /api/hr/attendance/mine', 'POST /api/hr/attendance/check', 'GET /api/hr/attendance/corrections', 'POST /api/hr/attendance/corrections', 'POST /api/hr/attendance/corrections/:id/decide', 'GET /api/hr/attendance/summary',
+  // hr-reviews.e2e-spec.ts
+  'POST /api/hr/employees/:ref/goals', 'PATCH /api/hr/goals/:id', 'DELETE /api/hr/goals/:id', 'GET /api/hr/reviews/mine', 'GET /api/hr/reviews/:id', 'PUT /api/hr/reviews/:id/self', 'PUT /api/hr/reviews/:id/manager', 'POST /api/hr/reviews/:id/read',
   // hr-payroll.e2e-spec.ts
   'GET /api/hr/payslips/mine', 'GET /api/hr/payslips/:id',
 ];
 const OWN_ONLY = ['GET /api/hr/employees/:ref/private', 'GET /api/hr/employees/:ref/log', 'GET /api/hr/employees/:ref/leave',
-  'GET /api/hr/employees/:ref/checklists', 'GET /api/hr/employees/:ref/handover', 'GET /api/hr/employees/:ref/documents', 'POST /api/hr/employees/:ref/documents', 'GET /api/hr/employees/:ref/attendance', 'GET /api/hr/employees/:ref/salary'];
+  'GET /api/hr/employees/:ref/checklists', 'GET /api/hr/employees/:ref/handover', 'GET /api/hr/employees/:ref/documents', 'POST /api/hr/employees/:ref/documents', 'GET /api/hr/employees/:ref/attendance', 'GET /api/hr/employees/:ref/salary', 'GET /api/hr/employees/:ref/goals', 'GET /api/hr/employees/:ref/reviews'];
 
 const PRIVATE = { dateOfBirth: '1994-02-11', homeAddress: '7 Test Lane', emergencyName: 'Kin', bankAccount: '123456789012', bankIfsc: 'TEST0123456', pan: 'ABCDE1234F', uan: '100200300400' };
 const EMPLOYMENT = ['type', 'status', 'joinedOn', 'probationEndsOn', 'lastWorkingDay'];

@@ -230,7 +230,7 @@ export class EmployeesService {
     const rows = await this.db
       .select({ id: hrLog.id, actor: hrLog.actorName, action: hrLog.action, changes: hrLog.changes, createdAt: hrLog.createdAt })
       .from(hrLog)
-      .where(and(eq(hrLog.employeeId, employee.id), this.access.isHr(user) ? undefined : inArray(hrLog.action, ['private_opened', 'private_changed', 'password_reset'])))
+      .where(and(eq(hrLog.employeeId, employee.id), this.access.isHr(user) ? undefined : inArray(hrLog.action, ['private_opened', 'private_changed', 'password_reset', 'pay_opened', 'pay_changed', 'review_read', 'review_finished'])))
       .orderBy(desc(hrLog.createdAt), desc(hrLog.id))
       .limit(200);
     return rows;

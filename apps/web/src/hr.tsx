@@ -236,6 +236,14 @@ export function describeHr({ action, changes }: HrLogEntry): string {
       return `discarded the unfinished pay for ${String(one?.from)}`
     case 'pay_report_taken':
       return `took a pay file (${Object.keys(changes)[0]}) for ${String(one?.to)}`
+    case 'cycle_opened':
+      return `started the review round ${String(one?.to)}`
+    case 'cycle_closed':
+      return `closed the review round ${String(one?.to)}`
+    case 'review_finished':
+      return `finished their review, ${String(one?.to)}`
+    case 'review_read':
+      return `opened their review, ${String(one?.to)}`
     case 'checklist_added':
     case 'checklist_changed':
       return `${action === 'checklist_added' ? 'added' : 'changed'} the checklist ${String(one?.to)}`

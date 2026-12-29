@@ -363,4 +363,7 @@ export const NOT_CLONED = [
   'pay_runs',
   'pay_extras',
   'pay_slips',
+  'goals',
+  'review_cycles',
+  'reviews',
 ];

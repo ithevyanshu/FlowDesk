@@ -42,6 +42,10 @@ describe('Payroll (e2e)', () => {
     expect((await get(`/hr/employees/${worker.number}/salary`, worker.cookie).expect(200)).body.history).toMatchObject([{ startsOn: '2026-10-01', amounts: { [basic]: 30000 } }]);
     for (const cookie of [boss.cookie, lead.cookie, colleague.cookie, admin]) await get(`/hr/employees/${worker.number}/salary`, cookie).expect(403);
 
+    // They see that HR opened it.
+    await get(`/hr/employees/${worker.number}/salary`, hr.cookie).expect(200);
+    const theirs = (await get(`/hr/employees/${worker.number}/log`, worker.cookie).expect(200)).body as { action: string }[];
+    expect(theirs.map((l) => l.action)).toEqual(expect.arrayContaining(['pay_changed', 'pay_opened']));
     const [kept] = await db.select().from(salaries).where(eq(salaries.employeeId, worker.employeeId));
     expect(kept.data).not.toContain('30000');
     const log = await db.select().from(hrLog).where(eq(hrLog.employeeId, worker.employeeId));

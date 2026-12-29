@@ -2262,3 +2262,75 @@ export const paySlips = pgTable(
   },
   (t) => [uniqueIndex('pay_slips_run_uq').on(t.runId, t.employeeId), index().on(t.employeeId)],
 );
+
+// ---- Goals and reviews
+
+export const GOAL_STATES = ['open', 'done', 'dropped'] as const;
+export const goalStateEnum = pgEnum('goal_state', GOAL_STATES);
+export const goals = pgTable(
+  'goals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    detail: text('detail').notNull().default(''),
+    dueOn: date('due_on'),
+    progress: integer('progress').notNull().default(0),
+    state: goalStateEnum('state').notNull().default('open'),
+    addedByName: text('added_by_name').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.employeeId, t.state)],
+);
+
+/** A round of reviews, such as a half-year. Its questions and scale stay as they were when it opened. */
+export const reviewCycles = pgTable(
+  'review_cycles',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    name: text('name').notNull(),
+    fromDay: date('from_day').notNull(),
+    toDay: date('to_day').notNull(),
+    selfDue: date('self_due').notNull(),
+    managerDue: date('manager_due').notNull(),
+    selfQuestions: jsonb('self_questions').$type<string[]>().notNull(),
+    managerQuestions: jsonb('manager_questions').$type<string[]>().notNull(),
+    /** Lowest first; empty for reviews without a rating. */
+    ratings: jsonb('ratings').$type<string[]>().notNull(),
+    closedAt: at('closed_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('review_cycles_name_uq').on(t.orgId, sql`lower(${t.name})`)],
+);
+
+/** One person's review in a cycle. What's written is encrypted. */
+export const reviews = pgTable(
+  'reviews',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    cycleId: uuid('cycle_id')
+      .notNull()
+      .references(() => reviewCycles.id, { onDelete: 'cascade' }),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id, { onDelete: 'cascade' }),
+    self: text('self'),
+    selfDoneAt: at('self_done_at'),
+    manager: text('manager'),
+    /** From then on the employee sees it. */
+    managerDoneAt: at('manager_done_at'),
+    managerName: text('manager_name'),
+    reply: text('reply'),
+    readAt: at('read_at'),
+    selfRemindedAt: at('self_reminded_at'),
+    managerRemindedAt: at('manager_reminded_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('reviews_cycle_uq').on(t.cycleId, t.employeeId), index().on(t.employeeId)],
+);

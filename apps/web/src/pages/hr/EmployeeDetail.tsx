@@ -8,6 +8,7 @@ import { Fact } from '../TicketDetail'
 import { EmployeeFields, readEmployeeForm } from './EmployeeFields'
 import { AttendancePanel } from './AttendancePanel'
 import { SalaryPanel } from './SalaryPanel'
+import { GoalsPanel } from './GoalsPanel'
 import { DocumentsPanel } from './DocumentsPanel'
 import { LeavePanel } from './LeavePanel'
 import { ChecklistPanel, DeleteRecord, HandoverPanel } from './MovesPanel'
@@ -122,13 +123,14 @@ function Record({ number, mine }: { number: string; mine?: boolean }) {
           {known && !employee.self && employee.status !== 'active' && <HandoverPanel employee={employee} onSaved={reload} />}
           {employee.canEdit && <LeavePanel number={employee.number} own={employee.self} />}
           {known && !employee.self && <AttendancePanel employee={employee} />}
+          {known && <GoalsPanel employee={employee} />}
           {employee.seesPrivate && <SalaryPanel employee={employee} />}
           {employee.seesPrivate && <Private employee={employee} onSaved={reload} />}
           {employee.seesPrivate && <DocumentsPanel employee={employee} />}
           {employee.self && <Corrections />}
           {log && (
             <>
-              <h2>{employee.canEdit ? 'History' : 'Who opened or changed my private details'}</h2>
+              <h2>{employee.canEdit ? 'History' : 'Who opened or changed my private details, pay and reviews'}</h2>
               {log.length ? (
                 <ol className="feed">
                   {log.map((e) => (

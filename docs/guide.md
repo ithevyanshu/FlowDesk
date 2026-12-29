@@ -759,6 +759,18 @@ Optional. FlowDesk works out what each person is paid and what's taken off. **It
 
 **Who sees pay:** the person, and everyone with the HR role. Managers and admins never. Amounts are stored encrypted, and the history says who opened or changed someone's pay, without the amount.
 
+### Goals and reviews
+
+Seen by the person, everyone above them and HR; never colleagues.
+
+- **Goals** are on each person's page. They, those above them and HR add and change them.
+- **A round of reviews.** HR starts one under *Review rounds*: a name, the time it's about, two due dates, the questions and the ratings. Everyone who works here gets a review and an email. Check each person's manager first.
+- **Two parts.** The person writes theirs, then their manager. Drafts are seen only by whoever writes them. Neither part can be changed once it's finished.
+- **The employee reads the manager's part once it's finished**, and can answer. That says they've read it, not that they agree. Talk it over with them first.
+- **No manager?** HR writes it, never for themselves. If a manager can't, change who the person reports to.
+- Each side is reminded once, on the day their part is due. Closing a round stops all writing in it.
+- What's written is stored encrypted. When HR opens a review, the person sees that in their history.
+
 ### If nobody in HR can sign in
 
 The last active person in HR can't be removed or switched off, but they can lose their password, and admins can't reset it. Someone with access to the server gives another person the role:
@@ -786,6 +798,8 @@ Joining and leaving is in `src/hr/people-moves/`, and files in `src/hr/documents
 Attendance is in `src/hr/attendance/`; `attendance-days.ts` holds the rules without a database. Migration `0038_hr_attendance`.
 
 Payroll is in `src/hr/pay/`. Migrations `0039_hr_payslips` and `0040_hr_payroll`. The sums are in `pay-math.ts`, without a database; its tests use made-up rates.
+
+Goals and reviews are in `src/hr/reviews/`. Migration `0041_hr_reviews`.
 
 ## Merging duplicate tickets
 

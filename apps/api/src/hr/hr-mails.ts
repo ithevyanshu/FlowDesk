@@ -8,6 +8,7 @@ import { LeaveService } from './leave/leave.service.js';
 import { DocumentsService } from './documents/documents.service.js';
 import { monthText } from './pay/pay-inputs.service.js';
 import { PayrollService } from './pay/payroll.service.js';
+import { ReviewsService } from './reviews/reviews.service.js';
 import { ChecklistsService } from './people-moves/checklists.service.js';
 
 const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -29,6 +30,7 @@ export class HrMails implements OnModuleInit {
     private readonly documents: DocumentsService,
     private readonly attendance: AttendanceService,
     private readonly payroll: PayrollService,
+    private readonly reviews: ReviewsService,
   ) {}
 
   onModuleInit() {
@@ -61,6 +63,26 @@ export class HrMails implements OnModuleInit {
     document_expiring: async (event) => {
       const document = await this.documents.forMail(event.hrId);
       return document?.expiresOn ? { subject: `A document of ${document.name} runs out on ${dayText(document.expiresOn)}`, lines: [`One of the documents on ${document.name}’s record runs out on ${dayText(document.expiresOn)}. Ask for a new one, and change the date or add the new file.`], path: `/people/${document.number}`, button: 'Open their record' } : null;
+    },
+    review_opened: async (event) => {
+      const r = await this.reviews.forMail(event.hrId);
+      return r && !r.closedAt && !r.selfDoneAt ? { subject: `Your review: ${r.cycle}`, lines: [`It’s time to write your part of ${r.cycle}. Finish it by ${dayText(r.selfDue)}.`], path: `/people/reviews/${event.hrId}`, button: 'Write my part' } : null;
+    },
+    review_self_due: async (event) => {
+      const r = await this.reviews.forMail(event.hrId);
+      return r && !r.closedAt && !r.selfDoneAt && !r.managerDoneAt ? { subject: `Your part of ${r.cycle} is due`, lines: [`Your part of ${r.cycle} was due by ${dayText(r.selfDue)}, and isn’t finished.`], path: `/people/reviews/${event.hrId}`, button: 'Write my part' } : null;
+    },
+    review_to_write: async (event) => {
+      const r = await this.reviews.forMail(event.hrId);
+      return r && !r.closedAt && !r.managerDoneAt ? { subject: `${r.name} finished their part of ${r.cycle}`, lines: [`${r.name} finished their part of ${r.cycle}. Yours is due by ${dayText(r.managerDue)}.`], path: `/people/reviews/${event.hrId}`, button: 'Read it and write mine' } : null;
+    },
+    review_manager_due: async (event) => {
+      const r = await this.reviews.forMail(event.hrId);
+      return r && !r.closedAt && !r.managerDoneAt ? { subject: `The review of ${r.name} is due`, lines: [`Your part of ${r.cycle} for ${r.name} was due by ${dayText(r.managerDue)}, and isn’t finished.`], path: `/people/reviews/${event.hrId}`, button: 'Write my part' } : null;
+    },
+    review_ready: async (event) => {
+      const r = await this.reviews.forMail(event.hrId);
+      return r?.managerDoneAt ? { subject: `Your review is ready: ${r.cycle}`, lines: [`Your review for ${r.cycle} is ready to read.`], path: `/people/reviews/${event.hrId}`, button: 'Read my review' } : null;
     },
     pay_ready: async (event) => {
       const month = await this.payroll.slipMonth(event.hrId);
