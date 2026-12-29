@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
+import { AccessService } from '../access/access.service.js';
 import type { CustomTable } from './field-catalog.js';
 import { FieldsPolicy } from './fields.policy.js';
 import { fieldKeySchema, fieldSchema, newFieldSchema, tableSchema, type FieldDto, type NewFieldDto } from './fields.schemas.js';
@@ -12,12 +13,16 @@ import { FieldsService } from './fields.service.js';
  */
 @Controller('tables')
 export class FieldsController {
-  constructor(private readonly fields: FieldsService) {}
+  constructor(
+    private readonly fields: FieldsService,
+    private readonly access: AccessService,
+  ) {}
 
+  /** Every table the workspace uses. */
   @Get()
   @Can.Anyone()
   all() {
-    return this.fields.all();
+    return Object.fromEntries(Object.entries(this.fields.all()).filter(([table]) => this.access.inUse(table as CustomTable)));
   }
 
   @Get(':table/fields/:key')

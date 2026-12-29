@@ -23,6 +23,9 @@ import { AccessService } from '../access/access.service.js';
 import { KbService } from '../kb/kb.service.js';
 import { ASSET_TAG } from '../assets/assets.schemas.js';
 import { AssetsService } from '../assets/assets.service.js';
+import { CompaniesService } from '../crm/companies.service.js';
+import { ContactsService } from '../crm/contacts.service.js';
+import { COMPANY_NUMBER } from '../crm/crm.schemas.js';
 import { ChangesService } from '../changes/changes.service.js';
 import { ProblemsService } from '../problems/problems.service.js';
 import { SubtasksService } from '../subtasks/subtasks.service.js';
@@ -43,7 +46,7 @@ export interface SearchHit {
 }
 
 export interface SearchGroup {
-  type: 'tickets' | 'subtasks' | 'problems' | 'changes' | 'assets' | 'articles' | 'people';
+  type: 'tickets' | 'subtasks' | 'problems' | 'changes' | 'assets' | 'companies' | 'contacts' | 'articles' | 'people';
   label: string;
   items: SearchHit[];
   /** How many there are in all, where the list can tell. */
@@ -58,6 +61,8 @@ const SUBTASK_NUMBER = /^TASK\d{7,}$/i;
 const PROBLEM_NUMBER = /^PRB\d{7,}$/i;
 const CHANGE_NUMBER = /^CHG\d{7,}$/i;
 const assetHit = (a: { id: string; tag: string; name: string }) => ({ table: 'assets', id: a.id, number: a.tag, title: a.name, url: `/assets/${a.tag}` });
+const companyHit = (c: { id: string; number: string; name: string }) => ({ table: 'companies', id: c.id, number: c.number, title: c.name, url: `/companies/${c.number}` });
+const contactHit = (c: { id: string; name: string; company: { name: string } | null }) => ({ table: 'contacts', id: c.id, title: c.name, detail: c.company?.name, url: `/contacts/${c.id}` });
 const likeContains = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 export const isSysId = (text: string) => UUID.test(text.trim());
@@ -86,6 +91,8 @@ export class SearchService {
     private readonly problems: ProblemsService,
     private readonly changes: ChangesService,
     private readonly assets: AssetsService,
+    private readonly companies: CompaniesService,
+    private readonly contacts: ContactsService,
     private readonly kb: KbService,
   ) {}
 
@@ -133,6 +140,8 @@ export class SearchService {
         return { table: 'changes', id, number: c.number, title: c.title, url: `/changes/${c.number}` };
       },
       async (id) => assetHit(await this.assets.findOne(user, id)),
+      async (id) => companyHit(await this.companies.findOne(user, id)),
+      async (id) => contactHit(await this.contacts.findOne(user, id)),
       async (id) => {
         const [row] = await this.db
           .select({ slug: kbArticles.slug })
@@ -205,14 +214,16 @@ export class SearchService {
                   const c = await this.changes.findOne(user, q);
                   return { table: 'changes', id: c.id, number: c.number, title: c.title, url: `/changes/${c.number}` };
                 })
-              : // An asset's tag can look like any word, so only one that exists counts.
-                ASSET_TAG.test(q)
-                ? await quietly(async () => assetHit(await this.assets.findOne(user, q)))
-                : null;
+              : COMPANY_NUMBER.test(q) && this.access.can(user, 'companies', 'read')
+                ? await quietly(async () => companyHit(await this.companies.findOne(user, q)))
+                : // An asset's tag can look like any word, so only one that exists counts.
+                  ASSET_TAG.test(q)
+                  ? await quietly(async () => assetHit(await this.assets.findOne(user, q)))
+                  : null;
     // A Sys ID names one record: the groups would only repeat it.
     if (isSysId(q)) return { query: q, exact, groups: [] };
 
-    const groups = await Promise.all([this.ticketHits(user, q, limit), this.subtaskHits(user, q, limit), this.problemHits(user, q, limit), this.changeHits(user, q, limit), this.assetHits(user, q, limit), this.articleHits(user, q, limit), this.peopleHits(user, q, limit)]);
+    const groups = await Promise.all([this.ticketHits(user, q, limit), this.subtaskHits(user, q, limit), this.problemHits(user, q, limit), this.changeHits(user, q, limit), this.assetHits(user, q, limit), this.companyHits(user, q, limit), this.contactHits(user, q, limit), this.articleHits(user, q, limit), this.peopleHits(user, q, limit)]);
     return { query: q, exact, groups: groups.filter((g): g is SearchGroup => !!g && g.items.length > 0) };
   }
 
@@ -269,6 +280,18 @@ export class SearchService {
     const page = await quietly(() => this.assets.findAll(user, { q, page: 1, pageSize: limit }));
     if (!page) return null;
     return { type: 'assets', label: 'Assets', total: page.total, more: `/assets?status=&q=${encodeURIComponent(q)}`, items: page.items.map(assetHit) };
+  }
+
+  private async companyHits(user: User, q: string, limit: number): Promise<SearchGroup | null> {
+    const page = await quietly(() => this.companies.findAll(user, { q, page: 1, pageSize: limit }));
+    if (!page) return null;
+    return { type: 'companies', label: 'Companies', total: page.total, more: `/companies?status=&q=${encodeURIComponent(q)}`, items: page.items.map(companyHit) };
+  }
+
+  private async contactHits(user: User, q: string, limit: number): Promise<SearchGroup | null> {
+    const page = await quietly(() => this.contacts.findAll(user, { q, page: 1, pageSize: limit }));
+    if (!page) return null;
+    return { type: 'contacts', label: 'Contacts', total: page.total, more: `/contacts?active=&q=${encodeURIComponent(q)}`, items: page.items.map(contactHit) };
   }
 
   private async articleHits(user: User, q: string, limit: number): Promise<SearchGroup | null> {

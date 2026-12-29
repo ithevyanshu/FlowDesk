@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { api, ApiError, can, formatDate, type User } from '../api'
 import { RecordHeader } from '../Record'
 
-type Table = 'incidents' | 'requests' | 'problems' | 'changes' | 'assets' | 'groups' | 'categories' | 'knowledge'
+type Table = 'incidents' | 'requests' | 'problems' | 'changes' | 'assets' | 'companies' | 'contacts' | 'groups' | 'categories' | 'knowledge'
 type Match = 'key' | 'sys_id' | 'none'
 type Action = 'create' | 'update' | 'unchanged' | 'error'
 
@@ -51,11 +51,12 @@ const TABLES: { table: Table; label: string; key: string }[] = [
   { table: 'problems', label: 'Problems', key: 'number' },
   { table: 'changes', label: 'Changes', key: 'number' },
   { table: 'assets', label: 'Assets', key: 'asset tag' },
+  { table: 'companies', label: 'Companies', key: 'name' },
+  { table: 'contacts', label: 'Contacts', key: 'email' },
   { table: 'groups', label: 'Groups', key: 'name' },
   { table: 'categories', label: 'Categories', key: 'name' },
   { table: 'knowledge', label: 'Knowledge articles', key: 'slug' },
 ]
-const KEY_LABEL: Record<string, string> = { number: 'number', name: 'name', slug: 'slug' }
 const ACTION_LABEL: Record<Action, string> = { create: 'Create', update: 'Update', unchanged: 'No change', error: 'Error' }
 
 const countsText = (c: Counts) =>
@@ -150,7 +151,7 @@ export default function DataImport({ me }: { me: User }) {
   const counts = preview?.counts
   const writes = counts ? counts.created + counts.updated : 0
   const blocked = !!counts && counts.failed > 0 && !skipErrors
-  const keyName = KEY_LABEL[TABLES.find((t) => t.table === table)?.key ?? 'name']
+  const keyName = TABLES.find((t) => t.table === table)?.key ?? 'name'
 
   return (
     <section className="data-import">

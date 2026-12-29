@@ -46,6 +46,8 @@ export type AccessTable =
   | 'problems'
   | 'changes'
   | 'assets'
+  | 'companies'
+  | 'contacts'
   | 'users'
   | 'groups'
   | 'categories'
@@ -55,7 +57,7 @@ export type AccessTable =
   | 'slas'
   | 'services'
   | 'status_notices'
-export const ACCESS_TABLES: AccessTable[] = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas', 'services', 'status_notices']
+export const ACCESS_TABLES: AccessTable[] = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'companies', 'contacts', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas', 'services', 'status_notices']
 export const ACCESS_TABLE_LABEL: Record<AccessTable, string> = {
   incidents: 'Incidents',
   requests: 'Service requests',
@@ -63,6 +65,8 @@ export const ACCESS_TABLE_LABEL: Record<AccessTable, string> = {
   problems: 'Problems',
   changes: 'Changes',
   assets: 'Assets',
+  companies: 'Companies',
+  contacts: 'Contacts',
   users: 'Users',
   groups: 'Groups',
   categories: 'Categories',
@@ -113,6 +117,8 @@ export interface AclRuleList {
   rules: AclRule[]
   fields: Partial<Record<AccessTable, AclFieldInfo[]>>
   ticketTables: AccessTable[]
+  /** The tables this workspace uses. */
+  tables: AccessTable[]
 }
 
 export class ApiError extends Error {
@@ -535,7 +541,7 @@ export const formatDate = (iso: string) => dateTime.format(new Date(iso))
 
 /** Staff who may add to or change a table that imports from files (/import). */
 export const canImport = (user: User) =>
-  isStaff(user) && (['incidents', 'requests', 'problems', 'changes', 'assets', 'groups', 'categories', 'knowledge'] as const).some((t) => can(user, t, 'create') || can(user, t, 'write'))
+  isStaff(user) && (['incidents', 'requests', 'problems', 'changes', 'assets', 'companies', 'contacts', 'groups', 'categories', 'knowledge'] as const).some((t) => can(user, t, 'create') || can(user, t, 'write'))
 
 export const isStaffRoles = (roles: Role[]) => roles.some((r) => r === 'agent' || r === 'manager' || r === 'admin')
 

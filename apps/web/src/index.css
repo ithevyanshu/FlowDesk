@@ -892,7 +892,7 @@ table.state-rules { table-layout: fixed; }
 .form fieldset legend { padding: 0 4px; font-size: 14px; }
 .check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 16px; }
 .check-grid label.check { align-items: flex-start; }
-.check-grid label.check > span { display: grid; gap: 2px; }
+.check-grid label.check > span, label.check > span:has(> .hint) { display: grid; gap: 2px; }
 .target-input { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 
 /* A related list under a record: the ticket's SLAs, a definition's clocks. */
@@ -1279,6 +1279,7 @@ span.filter-join { padding-left: 4px; }
 }
 
 /* ---- assets ---- */
+.erase { margin-top: 20px; }
 .asset-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; }
 .asset-columns h3 { font-size: 13px; font-weight: 500; color: var(--text-2); margin: 8px 0 0; }
 .asset-graph { height: 360px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); }

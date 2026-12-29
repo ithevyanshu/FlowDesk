@@ -112,7 +112,7 @@ export default function AclList({ me }: { me: User }) {
           Table
           <select value={table} onChange={(e) => setParams(e.target.value ? { table: e.target.value } : {})}>
             <option value="">All tables</option>
-            {ACCESS_TABLES.map((t) => (
+            {(data?.tables ?? ACCESS_TABLES).map((t) => (
               <option key={t} value={t}>
                 {ACCESS_TABLE_LABEL[t]}
               </option>

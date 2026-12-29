@@ -71,6 +71,13 @@ export const DEFAULT_RULES: RuleSpec[] = [
   { table: 'assets', operation: 'create', roles: STAFF, description: 'The desk adds assets.' },
   { table: 'assets', operation: 'write', roles: STAFF, description: 'The desk keeps assets and their relationships up to date.' },
 
+  { table: 'companies', operation: 'read', roles: STAFF, description: 'The desk sees every company, once the CRM is on.' },
+  { table: 'companies', operation: 'create', roles: STAFF, description: 'The desk adds companies.' },
+  { table: 'companies', operation: 'write', roles: STAFF, description: 'The desk keeps companies up to date.' },
+  { table: 'contacts', operation: 'read', roles: STAFF, description: 'The desk sees every contact, once the CRM is on.' },
+  { table: 'contacts', operation: 'create', roles: STAFF, description: 'The desk adds contacts.' },
+  { table: 'contacts', operation: 'write', roles: STAFF, description: 'The desk keeps contacts up to date. Only admins erase one.' },
+
   { table: 'users', operation: 'read', roles: ['admin'], description: 'Admins see everyone.', locked: true },
   { table: 'users', operation: 'create', roles: ['admin'], description: 'Admins add people.', locked: true },
   { table: 'users', operation: 'write', roles: ['admin'], description: 'Admins change people, reset passwords and deactivate accounts.', locked: true },

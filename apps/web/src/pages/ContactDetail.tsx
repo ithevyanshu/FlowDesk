@@ -1,0 +1,161 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Link, useParams } from 'react-router'
+import { api, ApiError, can, formatDate, type Activity, type User } from '../api'
+import { ContactState, type Contact } from '../crm'
+import { ContactFields, readContactForm } from '../CrmInputs'
+import { CustomFacts } from '../FieldInputs'
+import { useFields } from '../fields'
+import { recordVisit } from '../nav/navStore'
+import { describeEdit, ErrorLine, History, useRun } from '../RecordParts'
+import { Fact } from './TicketDetail'
+
+/** One person at a company. */
+export default function ContactDetail({ me }: { me: User }) {
+  const { id = '' } = useParams()
+  const [contact, setContact] = useState<Contact | null>(null)
+  const [activity, setActivity] = useState<Activity[]>([])
+  const [error, setError] = useState('')
+  const [version, setVersion] = useState(0)
+  const reload = useCallback(() => setVersion((v) => v + 1), [])
+  const rules = useFields('contacts')
+  const erasing = useRun(reload, 'Could not erase the contact. Try again.')
+
+  useEffect(() => {
+    let current = true
+    const path = `/contacts/${encodeURIComponent(id)}`
+    Promise.all([api<Contact>(path), api<Activity[]>(`${path}/activity`)])
+      .then(([c, log]) => {
+        if (!current) return
+        setError('')
+        setContact(c)
+        setActivity(log)
+      })
+      .catch((e) => current && setError(e instanceof ApiError && e.status !== 500 ? 'Contact not found' : 'Could not load the contact'))
+    return () => {
+      current = false
+    }
+  }, [id, version])
+  useEffect(() => {
+    if (contact) recordVisit({ path: `/contacts/${contact.id}`, label: contact.name, meta: 'Contact' })
+  }, [contact])
+
+  if (error)
+    return (
+      <section>
+        <p className="error">{error}</p>
+        <Link to="/contacts">Back to contacts</Link>
+      </section>
+    )
+  if (!contact || contact.id !== id) return <p className="muted">Loading…</p>
+
+  const erase = () => {
+    if (!window.confirm(`Erase ${contact.name}? Their name, email, phone, notes and history details are removed for good. This can’t be undone.`)) return
+    void erasing.run(() => api(`/contacts/${contact.id}/erase`, { method: 'POST' }))
+  }
+  return (
+    <section className="detail">
+      <Link className="back" to="/contacts">
+        Back to contacts
+      </Link>
+      <div className="detail-head">
+        <h1>{contact.name}</h1>
+        <div className="badges">
+          <ContactState contact={contact} />
+          {(contact.jobTitle || contact.company) && (
+            <span className="muted">
+              {contact.jobTitle}
+              {contact.jobTitle && contact.company && ' at '}
+              {contact.company && (can(me, 'companies', 'read') ? <Link to={`/companies/${contact.company.number}`}>{contact.company.name}</Link> : contact.company.name)}
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="detail-grid">
+        <article>
+          {contact.erasedAt ? (
+            <p className="notice">Their personal data was erased on {formatDate(contact.erasedAt)}.</p>
+          ) : (
+            <dl className="facts plan-facts">
+              {rules.show('email') && (
+                <div>
+                  <dt>Email</dt>
+                  <dd>
+                    {contact.email ? contact.noEmail ? contact.email : <a href={`mailto:${contact.email}`}>{contact.email}</a> : 'Not set'}
+                    {contact.noEmail && <span className="error small"> Don’t email</span>}
+                  </dd>
+                </div>
+              )}
+              {rules.show('phone') && (
+                <div>
+                  <dt>Phone</dt>
+                  <dd>
+                    {contact.phone || 'Not set'}
+                    {contact.noPhone && <span className="error small"> Don’t call</span>}
+                  </dd>
+                </div>
+              )}
+              {contact.account && <Fact label="Account" value={contact.account.email} />}
+            </dl>
+          )}
+          {rules.show('notes') && contact.notes && <p className="prewrap">{contact.notes}</p>}
+          {!contact.canEdit && !contact.erasedAt && <CustomFacts fields={rules.custom} values={contact.custom} />}
+          <History activity={activity} describe={describe} />
+        </article>
+        <aside>
+          {contact.canEdit && <EditPanel key={contact.updatedAt} contact={contact} onSaved={reload} />}
+          <dl className="facts">
+            <Fact label="Added" value={formatDate(contact.createdAt)} />
+            <Fact label="Updated" value={formatDate(contact.updatedAt)} />
+          </dl>
+          {contact.canErase && (
+            <div className="erase">
+              <button type="button" className="secondary danger" disabled={erasing.busy} onClick={erase}>
+                {erasing.busy ? 'Erasing…' : 'Erase personal data'}
+              </button>
+              <p className="hint">For someone who asks to be forgotten. If they only changed jobs, tick “Has left the company”.</p>
+              <ErrorLine>{erasing.error}</ErrorLine>
+            </div>
+          )}
+        </aside>
+      </div>
+    </section>
+  )
+}
+
+function EditPanel({ contact, onSaved }: { contact: Contact; onSaved: () => void }) {
+  const rules = useFields('contacts')
+  const { busy, error, run } = useRun(onSaved)
+  return (
+    <form
+      className="edit"
+      onSubmit={(e: FormEvent<HTMLFormElement>) => {
+        e.preventDefault()
+        const form = new FormData(e.currentTarget)
+        void run(async () => api(`/contacts/${contact.id}`, { method: 'PATCH', body: await readContactForm(form, rules.custom) }))
+      }}
+    >
+      <ContactFields contact={contact} show={rules.show} required={rules.required} custom={rules.custom} />
+      <ErrorLine>{error}</ErrorLine>
+      <button type="submit" disabled={busy}>
+        {busy ? 'Saving…' : 'Save'}
+      </button>
+    </form>
+  )
+}
+
+const LABELS = { name: 'name', email: 'email', phone: 'phone', jobTitle: 'job title', company: 'company', account: 'account', notes: 'notes' }
+
+function describe(a: Activity): string {
+  const { active, noEmail, noPhone, ...c } = { ...a.changes }
+  if (a.action === 'created') return `added the contact${c.company ? ` at ${String(c.company.to)}` : ''}`
+  if (a.action === 'erased') return 'erased their personal data'
+  // An erased contact's history says only that something changed.
+  if (!a.changes) return 'changed the contact'
+  const said = [
+    active && (active.to ? 'marked them as back' : 'marked them as having left'),
+    noEmail && (noEmail.to ? 'noted not to email them' : 'cleared “don’t email”'),
+    noPhone && (noPhone.to ? 'noted not to call them' : 'cleared “don’t call”'),
+    Object.keys(c).length > 0 && describeEdit({ ...a, changes: c }, LABELS, ['notes']),
+  ]
+  return said.filter(Boolean).join(', ')
+}

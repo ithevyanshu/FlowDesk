@@ -43,8 +43,10 @@ export type Availability = (typeof AVAILABILITY)[number];
 export const availabilityEnum = pgEnum('availability', AVAILABILITY);
 
 /** The tables an admin grants per role, and how far: none, read, or read and write. */
-export const ACCESS_TABLES = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas', 'services', 'status_notices'] as const;
+export const ACCESS_TABLES = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'companies', 'contacts', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas', 'services', 'status_notices'] as const;
 export type AccessTable = (typeof ACCESS_TABLES)[number];
+/** The CRM's tables: nobody has access to them until the workspace turns the CRM on (organisations.crm_enabled). */
+export const CRM_TABLES: readonly AccessTable[] = ['companies', 'contacts'];
 /** Nothing in FlowDesk is deleted: people are deactivated and articles archived, which are writes. */
 export const ACL_OPERATIONS = ['read', 'create', 'write'] as const;
 export type AclOperation = (typeof ACL_OPERATIONS)[number];
@@ -105,6 +107,10 @@ export const assetStatusEnum = pgEnum('asset_status', ASSET_STATUSES);
 export const ASSET_RELATIONS = ['depends_on', 'runs_on', 'connects_to'] as const;
 export type AssetRelation = (typeof ASSET_RELATIONS)[number];
 export const assetRelationEnum = pgEnum('asset_relation', ASSET_RELATIONS);
+/** Where a company stands with the workspace: not yet a customer, one now, or one before. */
+export const COMPANY_STATUSES = ['prospect', 'customer', 'former'] as const;
+export type CompanyStatus = (typeof COMPANY_STATUSES)[number];
+export const companyStatusEnum = pgEnum('company_status', COMPANY_STATUSES);
 /** The kinds of column an admin can add to a table. */
 export const CUSTOM_FIELD_TYPES = ['text', 'textarea', 'number', 'date', 'checkbox', 'choice'] as const;
 export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
@@ -142,6 +148,7 @@ export const organisations = pgTable('organisations', {
   problemCounter: integer('problem_counter').notNull().default(1000),
   changeCounter: integer('change_counter').notNull().default(1000),
   assetCounter: integer('asset_counter').notNull().default(1000),
+  companyCounter: integer('company_counter').notNull().default(1000),
   /** The workspace's own logo, on the attachments disk; null shows FlowDesk's. */
   logoKey: text('logo_key'),
   /** The name shown beside the logo in the header; null uses the workspace name. */
@@ -156,6 +163,8 @@ export const organisations = pgTable('organisations', {
   rateLimits: jsonb('rate_limits').$type<LimitOverrides>().notNull().default({}),
   /** A ticket can't be resolved until someone has logged time on it or on one of its subtasks. */
   requireTime: boolean('require_time').notNull().default(false),
+  /** Companies and contacts. Off, nobody has access to them, whatever the rules say; the records stay. */
+  crmEnabled: boolean('crm_enabled').notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -612,6 +621,68 @@ export const assetLinks = pgTable(
     index().on(t.assetId),
     check('asset_links_one_record', sql`num_nonnulls(${t.ticketId}, ${t.changeId}, ${t.problemId}) = 1`),
   ],
+);
+
+/** A company the workspace deals with: a customer it supports, or one it hopes to. */
+export const companies = pgTable(
+  'companies',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    /** ACC0001001: counted per workspace (organisations.company_counter). */
+    number: text('number').notNull(),
+    name: text('name').notNull(),
+    status: companyStatusEnum('status').notNull().default('prospect'),
+    website: text('website').notNull().default(''),
+    /** The domains its people email from, lower case and without "@"; never a public one like gmail.com. */
+    domains: text('domains').array().notNull().default([]),
+    industry: text('industry').notNull().default(''),
+    address: text('address').notNull().default(''),
+    description: text('description').notNull().default(''),
+    /** Who looks after it. */
+    ownerId: uuid('owner_id').references(() => users.id),
+    /** The company it's part of. Checked at the end of a transaction (0029_crm), so a clone can load both in any order. */
+    parentId: uuid('parent_id').references((): AnyPgColumn => companies.id),
+    custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
+    createdById: uuid('created_by_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('companies_org_number_uq').on(t.orgId, t.number), index().on(t.orgId, t.status), index().on(t.ownerId), index().on(t.parentId)],
+);
+
+/** Someone at a company. Not an account: a contact can't sign in, though one may be linked to an account. */
+export const contacts = pgTable(
+  'contacts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    name: text('name').notNull(),
+    /** Stored normalized, like an account's. Two contacts may share one: forms and imports warn. */
+    email: text('email'),
+    phone: text('phone').notNull().default(''),
+    jobTitle: text('job_title').notNull().default(''),
+    companyId: uuid('company_id').references(() => companies.id),
+    /** Their account here, if they have one. */
+    userId: uuid('user_id').references(() => users.id),
+    /** They asked not to be emailed, or called. */
+    noEmail: boolean('no_email').notNull().default(false),
+    noPhone: boolean('no_phone').notNull().default(false),
+    /** False once they've left. */
+    active: boolean('active').notNull().default(true),
+    notes: text('notes').notNull().default(''),
+    /** When an admin erased their personal data; the row stays so what points at it still does. */
+    erasedAt: at('erased_at'),
+    custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
+    createdById: uuid('created_by_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.orgId, t.email), index().on(t.companyId), uniqueIndex('contacts_user_uq').on(t.userId)],
 );
 
 /** Times nothing should change, such as year-end close. A change inside one needs a reason. */

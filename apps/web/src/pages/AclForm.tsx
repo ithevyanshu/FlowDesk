@@ -4,7 +4,6 @@ import {
   api,
   ApiError,
   ACCESS_TABLE_LABEL,
-  ACCESS_TABLES,
   ACL_CONDITIONS,
   ACL_OPERATIONS,
   CONDITION_LABEL,
@@ -137,7 +136,7 @@ export default function AclForm() {
                 value={draft.table}
                 onChange={(e) => setDraft((d) => ({ ...d, table: e.target.value as AccessTable, field: '', condition: 'all' }))}
               >
-                {ACCESS_TABLES.map((t) => (
+                {list.tables.map((t) => (
                   <option key={t} value={t}>
                     {ACCESS_TABLE_LABEL[t]}
                   </option>

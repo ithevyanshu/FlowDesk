@@ -19,6 +19,8 @@ import {
   problems,
   assetClasses,
   assets,
+  companies,
+  contacts,
   changes,
   changeTemplates,
   tickets,
@@ -41,6 +43,14 @@ import {
   updateAssetSchema,
 } from '../assets/assets.schemas.js';
 import { AssetsService } from '../assets/assets.service.js';
+import { CompaniesService } from '../crm/companies.service.js';
+import { ContactsService } from '../crm/contacts.service.js';
+import {
+  createCompanySchema,
+  createContactSchema,
+  updateCompanySchema,
+  updateContactSchema,
+} from '../crm/crm.schemas.js';
 import { ChangesService } from '../changes/changes.service.js';
 import { ProblemsService } from '../problems/problems.service.js';
 import { RoutingService } from '../routing/routing.service.js';
@@ -66,6 +76,8 @@ export const IMPORT_TABLES = [
   'problems',
   'changes',
   'assets',
+  'companies',
+  'contacts',
   'groups',
   'categories',
   'knowledge',
@@ -121,6 +133,8 @@ interface Plan {
   /** Claims a key in this file (a name or number), so two rows can't both make it. */
   claims?: string;
   write?: () => Promise<string>;
+  /** Runs once every row is written, for what points at another row of the file. */
+  after?: () => Promise<unknown>;
 }
 
 class RowError extends Error {}
@@ -131,6 +145,8 @@ const KEY_TARGET: Record<ImportTable, string> = {
   problems: 'number',
   changes: 'number',
   assets: 'tag',
+  companies: 'name',
+  contacts: 'email',
   groups: 'name',
   categories: 'name',
   knowledge: 'slug',
@@ -161,6 +177,10 @@ function check<S extends z.ZodType>(schema: S, value: unknown): z.infer<S> {
   }
   return parsed.data;
 }
+
+/** The column that fills this field. */
+const columnFor = (mapping: Record<string, string>, key: string) =>
+  Object.keys(mapping).find((column) => mapping[column] === key);
 
 /** Whether a stored value and an imported one are the same, ignoring empty vs missing and 3 vs "3". */
 const asText = (v: unknown) =>
@@ -220,6 +240,8 @@ export class ImportService {
     private readonly problemsService: ProblemsService,
     private readonly changesService: ChangesService,
     private readonly assetsService: AssetsService,
+    private readonly companiesService: CompaniesService,
+    private readonly contactsService: ContactsService,
   ) {}
 
   /** What each table's columns can fill: its own fields, then the columns admins added. */
@@ -329,6 +351,82 @@ export class ImportService {
         { key: 'support_group', label: 'Support group', aliases: ['group'] },
         { key: 'location', label: 'Location' },
         { key: 'description', label: 'Description', aliases: ['notes'] },
+      ],
+      companies: [
+        { key: 'sys_id', label: 'Sys ID', matchOnly: true },
+        {
+          key: 'name',
+          label: 'Name',
+          required: true,
+          aliases: ['company', 'company_name', 'account_name', 'account'],
+        },
+        { key: 'status', label: 'Status', aliases: ['account_status'] },
+        {
+          key: 'website',
+          label: 'Website',
+          aliases: ['url', 'website_url', 'company_website'],
+        },
+        {
+          key: 'domains',
+          label: 'Email domains',
+          aliases: ['domain', 'company_domain_name', 'email_domain'],
+        },
+        { key: 'industry', label: 'Industry' },
+        {
+          key: 'owner',
+          label: 'Owner',
+          aliases: ['company_owner', 'account_owner', 'owner_email'],
+        },
+        {
+          key: 'part_of',
+          label: 'Part of',
+          aliases: ['parent', 'parent_account', 'parent_company'],
+        },
+        {
+          key: 'address',
+          label: 'Address',
+          aliases: ['billing_address', 'street_address'],
+        },
+        { key: 'description', label: 'Description', aliases: ['notes'] },
+      ],
+      contacts: [
+        { key: 'sys_id', label: 'Sys ID', matchOnly: true },
+        { key: 'name', label: 'Name', aliases: ['full_name', 'contact_name'] },
+        { key: 'first_name', label: 'First name', aliases: ['given_name'] },
+        {
+          key: 'last_name',
+          label: 'Last name',
+          aliases: ['surname', 'family_name'],
+        },
+        {
+          key: 'email',
+          label: 'Email',
+          aliases: ['email_address', 'e_mail', 'primary_email'],
+        },
+        {
+          key: 'phone',
+          label: 'Phone',
+          aliases: ['phone_number', 'mobile', 'mobile_phone', 'telephone'],
+        },
+        { key: 'job_title', label: 'Job title', aliases: ['title', 'role'] },
+        {
+          key: 'company',
+          label: 'Company',
+          aliases: ['company_name', 'account_name', 'associated_company'],
+        },
+        { key: 'account', label: 'Account', aliases: ['user_account'] },
+        {
+          key: 'no_email',
+          label: 'Don’t email',
+          aliases: ['dont_email', 'do_not_email', 'email_opt_out'],
+        },
+        {
+          key: 'no_phone',
+          label: 'Don’t call',
+          aliases: ['dont_call', 'do_not_call', 'phone_opt_out'],
+        },
+        { key: 'active', label: 'Active' },
+        { key: 'notes', label: 'Notes', aliases: ['description'] },
       ],
       groups: [
         { key: 'sys_id', label: 'Sys ID', matchOnly: true },
@@ -458,6 +556,10 @@ export class ImportService {
       ? this.checkMapping(req.mapping, sheet.headers, targets)
       : this.suggest(sheet.headers, targets);
     const lookups = new Lookups(this.db);
+    const nameColumn = columnFor(mapping, 'name');
+    if (nameColumn)
+      for (const cells of sheet.rows)
+        lookups.inFile.add((cells[nameColumn] ?? '').trim().toLowerCase());
     const claimed = new Map<string, number>();
 
     const planned: { row: number; plan?: Plan; error?: string }[] = [];
@@ -522,6 +624,19 @@ export class ImportService {
       }
     }
 
+    if (!req.dryRun)
+      for (const { row, plan } of planned) {
+        const result = rows.find((r) => r.row === row)!;
+        if (!plan?.after || result.action === 'error') continue;
+        try {
+          await plan.after();
+          if (result.action === 'unchanged') result.action = 'update';
+        } catch (e) {
+          // The row itself is in: only what it points at isn't set.
+          result.message = this.message(e);
+        }
+      }
+
     const counts: ImportCounts = {
       created: rows.filter((r) => r.action === 'create').length,
       updated: rows.filter((r) => r.action === 'update').length,
@@ -539,8 +654,11 @@ export class ImportService {
           format: req.format,
           actorId: user.id,
           counts,
+          // Not contacts: erasing one would leave its name here.
           created: rows
-            .filter((r) => r.action === 'create' && r.ref)
+            .filter(
+              (r) => table !== 'contacts' && r.action === 'create' && r.ref,
+            )
             .map((r) => r.ref!)
             .slice(0, 500),
           errors: rows
@@ -663,6 +781,10 @@ export class ImportService {
         return this.planChange(user, v, req, lookups);
       case 'assets':
         return this.planAsset(user, v, req, lookups);
+      case 'companies':
+        return this.planCompany(user, v, req, lookups);
+      case 'contacts':
+        return this.planContact(user, v, req, lookups);
       case 'groups':
         return this.planGroup(user, v, req, lookups);
       case 'categories':
@@ -1040,10 +1162,7 @@ export class ImportService {
         .select({ id: assets.id })
         .from(assets)
         .where(
-          and(
-            inOrg(assets.orgId),
-            sql`lower(${assets.tag}) = lower(${v.tag})`,
-          ),
+          and(inOrg(assets.orgId), sql`lower(${assets.tag}) = lower(${v.tag})`),
         );
       if (taken)
         throw new RowError(
@@ -1056,6 +1175,190 @@ export class ImportService {
       ref: dto.tag ?? dto.name,
       claims: dto.tag && `tag:${dto.tag.toLowerCase()}`,
       write: async () => (await this.assetsService.create(user, dto)).tag,
+    };
+  }
+
+  /** Companies are matched by name: their numbers mean another company in another workspace. */
+  private async planCompany(
+    user: User,
+    v: Record<string, string>,
+    req: ImportRequest,
+    l: Lookups,
+  ): Promise<Plan> {
+    const custom = this.custom('companies', v);
+    const parent = v.part_of ? await l.companyOrNull(v.part_of) : null;
+    if (v.part_of && !parent && !l.inFile.has(v.part_of.toLowerCase()))
+      throw new RowError(`No company called ${v.part_of} here or in this file`);
+    const values = {
+      name: v.name,
+      status: v.status?.toLowerCase(),
+      website: v.website,
+      domains: v.domains?.split(/[;,\s]+/).filter(Boolean),
+      industry: v.industry,
+      ownerId: v.owner ? await l.person(v.owner) : undefined,
+      address: v.address,
+      description: v.description,
+    };
+    // One further down the file has no id yet: it's set once every row is in.
+    const setParent = (id: () => string) =>
+      v.part_of && !parent
+        ? async () => {
+            const [above] = await this.companiesService.named(v.part_of);
+            if (!above)
+              throw new RowError(
+                `${v.part_of} wasn’t imported, so “Part of” isn’t set`,
+              );
+            await this.companiesService.update(user, id(), {
+              parent: above.id,
+            });
+          }
+        : undefined;
+    const found =
+      req.match === 'sys_id' && v.sys_id
+        ? await this.db
+            .select()
+            .from(companies)
+            .where(and(inOrg(companies.orgId), eq(companies.id, v.sys_id)))
+        : req.match === 'key' && v.name
+          ? await this.companiesService.named(v.name)
+          : [];
+    if (found.length > 1)
+      throw new RowError(
+        `${found.length} companies are called ${v.name}: match rows by Sys ID`,
+      );
+    const [row] = found;
+    if (row) {
+      if (!this.access.can(user, 'companies', 'write'))
+        throw new RowError('You can’t change companies');
+      const { name, ...rest } = values;
+      const read = check(updateCompanySchema, { ...rest, custom });
+      const { custom: _c, ...clean } = read;
+      const dto = {
+        ...changed(row, clean, custom),
+        // The name that matched may be written in other capitals: it stays as it is.
+        ...(name && name.toLowerCase() !== row.name.toLowerCase() && { name }),
+        ...(parent && parent !== row.parentId && { parent }),
+      };
+      const after = setParent(() => row.id);
+      const claims = `id:${row.id}`;
+      if (!Object.keys(dto).length)
+        return { action: 'unchanged', ref: row.name, claims, after };
+      return {
+        action: 'update',
+        ref: row.name,
+        claims,
+        write: async () =>
+          (await this.companiesService.update(user, row.id, dto)).name,
+        after,
+      };
+    }
+    if (req.match === 'sys_id' && v.sys_id)
+      throw new RowError('No company has this Sys ID here');
+    if (!this.access.can(user, 'companies', 'create'))
+      throw new RowError('You can’t create companies');
+    if (!v.name) throw new RowError('Name is required');
+    const dto = check(createCompanySchema, {
+      ...values,
+      custom,
+      ...(parent && { parent }),
+    });
+    const [like] = await this.companiesService.similar(user, {
+      name: dto.name,
+      domains: (dto.domains ?? []).join(),
+    });
+    let id = '';
+    return {
+      action: 'create',
+      ref: dto.name,
+      message: like && `Like ${like.name} (${like.number}), here already`,
+      claims:
+        req.match === 'key' ? `name:${dto.name.toLowerCase()}` : undefined,
+      write: async () => {
+        const made = await this.companiesService.create(user, dto);
+        id = made.id;
+        return made.name;
+      },
+      after: setParent(() => id),
+    };
+  }
+
+  private async planContact(
+    user: User,
+    v: Record<string, string>,
+    req: ImportRequest,
+    l: Lookups,
+  ): Promise<Plan> {
+    const custom = this.custom('contacts', v);
+    const flag = (key: string, label: string) =>
+      v[key] === undefined ? undefined : parseBool(v[key], label);
+    const values = {
+      name:
+        v.name ??
+        ([v.first_name, v.last_name].filter(Boolean).join(' ') || undefined),
+      email: v.email,
+      phone: v.phone,
+      jobTitle: v.job_title,
+      userId: v.account ? await l.person(v.account) : undefined,
+      noEmail: flag('no_email', 'Don’t email'),
+      noPhone: flag('no_phone', 'Don’t call'),
+      active: flag('active', 'Active'),
+      notes: v.notes,
+    };
+    const company = v.company ? await l.company(v.company) : undefined;
+    const found =
+      req.match === 'sys_id' && v.sys_id
+        ? await this.db
+            .select()
+            .from(contacts)
+            .where(and(inOrg(contacts.orgId), eq(contacts.id, v.sys_id)))
+        : req.match === 'key' && v.email
+          ? await this.contactsService.withEmail(v.email)
+          : [];
+    if (found.length > 1)
+      throw new RowError(
+        `${found.length} contacts have this email: match rows by Sys ID`,
+      );
+    const [row] = found;
+    if (row) {
+      if (!this.access.can(user, 'contacts', 'write'))
+        throw new RowError('You can’t change contacts');
+      const { custom: _c, ...clean } = check(updateContactSchema, values);
+      const dto = {
+        ...changed(row, clean, custom),
+        ...(company && company !== row.companyId && { company }),
+      };
+      const claims = `id:${row.id}`;
+      if (!Object.keys(dto).length)
+        return { action: 'unchanged', ref: row.name, claims };
+      return {
+        action: 'update',
+        ref: row.name,
+        claims,
+        write: async () =>
+          (await this.contactsService.update(user, row.id, dto)).name,
+      };
+    }
+    if (req.match === 'sys_id' && v.sys_id)
+      throw new RowError('No contact has this Sys ID here');
+    if (!this.access.can(user, 'contacts', 'create'))
+      throw new RowError('You can’t create contacts');
+    if (!values.name) throw new RowError('Name is required');
+    const dto = check(createContactSchema, { ...values, custom, company });
+    const twin =
+      dto.email && req.match !== 'key'
+        ? (await this.contactsService.withEmail(dto.email)).length
+        : 0;
+    return {
+      action: 'create',
+      ref: dto.name,
+      message: !dto.email
+        ? 'No email, so an earlier copy can’t be found'
+        : twin
+          ? 'A contact here has this email already'
+          : undefined,
+      claims:
+        dto.email && req.match === 'key' ? `email:${dto.email}` : undefined,
+      write: async () => (await this.contactsService.create(user, dto)).name,
     };
   }
 
@@ -1295,6 +1598,8 @@ export class ImportService {
 /** Names and emails to ids, looked up once per import. */
 class Lookups {
   private cache = new Map<string, string | null>();
+  /** The names the file's own rows have, in lower case. */
+  readonly inFile = new Set<string>();
 
   constructor(private readonly db: Db) {}
 
@@ -1344,6 +1649,33 @@ class Lookups {
         );
       return row?.id;
     });
+  }
+
+  /** Null when there's none: two with the same name can't be told apart. */
+  companyOrNull(name: string) {
+    return this.once(`company:${name.toLowerCase()}`, async () => {
+      const rows = await this.db
+        .select({ id: companies.id })
+        .from(companies)
+        .where(
+          and(
+            inOrg(companies.orgId),
+            sql`lower(${companies.name}) = lower(${name})`,
+          ),
+        );
+      if (rows.length > 1)
+        throw new RowError(`${rows.length} companies are called ${name}`);
+      return rows[0]?.id;
+    });
+  }
+
+  async company(name: string) {
+    const id = await this.companyOrNull(name);
+    if (!id)
+      throw new RowError(
+        `No company called ${name}: add it, or import companies first`,
+      );
+    return id;
   }
 
   async assetClass(name: string) {

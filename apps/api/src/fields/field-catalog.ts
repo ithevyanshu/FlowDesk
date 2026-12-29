@@ -1,9 +1,9 @@
 // The fields each table has, and the rules that decide whether a field shows and must be filled.
 // Pure: no I/O, so the web app's copy of these rules can be checked against the tests.
-import { ASSET_STATUSES, CHANGE_STATUSES, KB_STATUSES, PROBLEM_STATUSES, SUBTASK_STATUSES, TICKET_STATUSES, type AccessTable, type CustomFieldType, type FieldStateRule } from '../database/schema.js';
+import { ASSET_STATUSES, CHANGE_STATUSES, COMPANY_STATUSES, KB_STATUSES, PROBLEM_STATUSES, SUBTASK_STATUSES, TICKET_STATUSES, type AccessTable, type CustomFieldType, type FieldStateRule } from '../database/schema.js';
 
 /** The tables admins can shape: every table of records. */
-export const CUSTOM_TABLES = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'slas'] as const satisfies readonly AccessTable[];
+export const CUSTOM_TABLES = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'companies', 'contacts', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'slas'] as const satisfies readonly AccessTable[];
 export type CustomTable = (typeof CUSTOM_TABLES)[number];
 
 export interface BuiltInField {
@@ -89,6 +89,34 @@ export const TABLES: Record<CustomTable, { label: string; states: readonly strin
       field('support_group', 'Support group', 'supportGroupId'),
       field('location', 'Location', 'location'),
       field('description', 'Description', 'description'),
+    ],
+  },
+  companies: {
+    label: 'Companies',
+    states: COMPANY_STATUSES,
+    fields: [
+      core('name', 'Name'),
+      core('status', 'Status'),
+      field('website', 'Website', 'website'),
+      field('domains', 'Email domains', 'domains'),
+      field('industry', 'Industry', 'industry'),
+      field('owner', 'Owner', 'ownerId'),
+      field('parent', 'Part of', 'parentId'),
+      field('address', 'Address', 'address'),
+      field('description', 'Description', 'description'),
+    ],
+  },
+  contacts: {
+    label: 'Contacts',
+    states: [],
+    fields: [
+      core('name', 'Name'),
+      field('email', 'Email', 'email'),
+      field('phone', 'Phone', 'phone'),
+      field('job_title', 'Job title', 'jobTitle'),
+      field('company', 'Company', 'companyId'),
+      field('account', 'Account', 'userId'),
+      field('notes', 'Notes', 'notes'),
     ],
   },
   users: { label: 'Users', states: [], fields: [core('name', 'Name'), core('email', 'Email'), core('roles', 'Roles')] },

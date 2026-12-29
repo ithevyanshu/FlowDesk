@@ -33,6 +33,12 @@ import AssetsList from './pages/AssetsList'
 import AssetDetail from './pages/AssetDetail'
 import NewAsset from './pages/NewAsset'
 import AssetClasses from './pages/AssetClasses'
+import CompaniesList from './pages/CompaniesList'
+import CompanyDetail from './pages/CompanyDetail'
+import NewCompany from './pages/NewCompany'
+import ContactsList from './pages/ContactsList'
+import ContactDetail from './pages/ContactDetail'
+import NewContact from './pages/NewContact'
 import ChangesList from './pages/ChangesList'
 import ChangeDetail from './pages/ChangeDetail'
 import NewChange from './pages/NewChange'
@@ -219,6 +225,12 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'assets', 'create') && <Route path="/assets/new" element={<NewAsset />} />}
       {can(user, 'assets', 'read') && <Route path="/assets/:ref" element={<AssetDetail me={user} />} />}
       {admin && can(user, 'assets', 'read') && <Route path="/asset-classes" element={<AssetClasses />} />}
+      {can(user, 'companies', 'read') && <Route path="/companies" element={<CompaniesList me={user} />} />}
+      {can(user, 'companies', 'create') && <Route path="/companies/new" element={<NewCompany />} />}
+      {can(user, 'companies', 'read') && <Route path="/companies/:ref" element={<CompanyDetail me={user} />} />}
+      {can(user, 'contacts', 'read') && <Route path="/contacts" element={<ContactsList me={user} />} />}
+      {can(user, 'contacts', 'create') && <Route path="/contacts/new" element={<NewContact />} />}
+      {can(user, 'contacts', 'read') && <Route path="/contacts/:id" element={<ContactDetail me={user} />} />}
 
       {can(user, 'users', 'read') && <Route path="/users" element={<UsersList me={user} />} />}
       {can(user, 'users', 'create') && <Route path="/users/new" element={<UserForm me={user} />} />}
@@ -242,7 +254,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {admin && <Route path="/acl/new" element={<AclForm />} />}
       {admin && <Route path="/acl/:id" element={<AclForm />} />}
       {admin && <Route path="/access" element={<Navigate to="/acl" replace />} />}
-      {admin && <Route path="/organisation" element={<Organisation />} />}
+      {admin && <Route path="/organisation" element={<Organisation onAccessChanged={setUser} />} />}
       {admin && <Route path="/support-mailbox" element={<SupportMailbox />} />}
       {admin && <Route path="/config-sets" element={<ConfigSets />} />}
       {admin && <Route path="/config-sets/:id" element={<ConfigSetDetail />} />}

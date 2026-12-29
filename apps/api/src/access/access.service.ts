@@ -7,7 +7,9 @@ import {
   aclRules,
   approvals,
   auditLog,
+  CRM_TABLES,
   groupMembers,
+  organisations,
   ticketAffected,
   tickets,
   type AccessTable,
@@ -50,6 +52,8 @@ export const tableFor = (type: TicketType): 'incidents' | 'requests' => (type ==
 @Injectable()
 export class AccessService implements OnModuleInit {
   private rules: AclRule[] = [];
+  /** The workspaces with the CRM on. */
+  private crm = new Set<string>();
 
   constructor(
     @InjectDrizzle() private readonly db: Db,
@@ -60,16 +64,26 @@ export class AccessService implements OnModuleInit {
     await this.reload();
   }
 
-  /** After a workspace was made, or rules changed: reads every workspace's rules again. */
+  /** After a workspace was made, its CRM turned on or off, or rules changed: reads every workspace's again. */
   async reload() {
-    this.rules = await this.db.select().from(aclRules).orderBy(aclRules.table, aclRules.operation, aclRules.createdAt);
+    const [rules, orgs] = await Promise.all([
+      this.db.select().from(aclRules).orderBy(aclRules.table, aclRules.operation, aclRules.createdAt),
+      this.db.select({ id: organisations.id }).from(organisations).where(eq(organisations.crmEnabled, true)),
+    ]);
+    this.rules = rules;
+    this.crm = new Set(orgs.map((o) => o.id));
   }
 
   // ---------------------------------------------------------------- checks
 
+  /** Whether this workspace uses the table: the CRM's are off until an admin turns the CRM on. */
+  inUse(table: AccessTable, org = orgId()) {
+    return !CRM_TABLES.includes(table) || this.crm.has(org);
+  }
+
   /** Rules that apply to this person for a table and operation; field undefined means record rules. */
   private matching(user: User | null | undefined, table: AccessTable, operation: AclOperation, field: string | null = null) {
-    if (!user) return [];
+    if (!user || !this.inUse(table, user.orgId)) return [];
     return this.rules.filter(
       (r) =>
         r.orgId === user.orgId &&
@@ -205,7 +219,7 @@ export class AccessService implements OnModuleInit {
   }
 
   list() {
-    return { rules: this.ours(), fields: ACL_FIELDS, ticketTables: TICKET_TABLES };
+    return { rules: this.ours().filter((r) => this.inUse(r.table)), fields: ACL_FIELDS, ticketTables: TICKET_TABLES, tables: ACCESS_TABLES.filter((t) => this.inUse(t)) };
   }
 
   get(id: string) {

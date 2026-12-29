@@ -29,6 +29,8 @@ const COUNT_LABEL: Record<string, string> = {
   problems: 'problems',
   changes: 'changes',
   assets: 'assets',
+  companies: 'companies',
+  contacts: 'contacts',
   ticket_comments: 'comments',
   attachments: 'files',
 }

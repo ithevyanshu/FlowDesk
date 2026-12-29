@@ -10,6 +10,7 @@ const COUNTERS = {
   problem: 'problemCounter',
   change: 'changeCounter',
   asset: 'assetCounter',
+  company: 'companyCounter',
 } as const;
 
 /**

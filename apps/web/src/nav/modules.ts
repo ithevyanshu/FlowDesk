@@ -4,6 +4,8 @@ import {
   BookOpen,
   Upload,
   Building2,
+  Contact,
+  Handshake,
   Bot,
   MessagesSquare,
   ScrollText,
@@ -89,6 +91,10 @@ export function modulesFor(user: User): ModuleGroup[] {
       can(user, 'services', 'read') && { path: '/status', label: 'Service status', icon: Activity },
       { path: '/portal', label: 'Self-service portal', icon: LayoutGrid },
     ])
+    add('Customers', [
+      can(user, 'companies', 'read') && { path: '/companies', label: 'Companies', icon: Handshake },
+      can(user, 'contacts', 'read') && { path: '/contacts', label: 'Contacts', icon: Contact },
+    ])
     add('My work', [
       { path: '/tickets?assignee=me', label: 'Assigned to me', icon: UserCheck },
       { path: '/tickets?group=mine', label: "My groups' queue", icon: UsersRound },
@@ -102,6 +108,8 @@ export function modulesFor(user: User): ModuleGroup[] {
       can(user, 'problems', 'create') && { path: '/problems/new', label: 'New problem', icon: SearchAlert },
       can(user, 'changes', 'create') && { path: '/changes/new', label: 'New change', icon: GitPullRequestArrow },
       can(user, 'assets', 'create') && { path: '/assets/new', label: 'New asset', icon: HardDrive },
+      can(user, 'companies', 'create') && { path: '/companies/new', label: 'New company', icon: Handshake },
+      can(user, 'contacts', 'create') && { path: '/contacts/new', label: 'New contact', icon: Contact },
       can(user, 'knowledge', 'create') && { path: '/kb/new', label: 'New article', icon: FilePlus },
     ])
     add('Knowledge', [can(user, 'knowledge', 'read') && { path: '/kb', label: 'Knowledge base', icon: BookOpen }])
@@ -156,6 +164,8 @@ function describe(path: string, pathname: string, user: User): Entry | null {
   if (change) return { path: pathname, label: change[1].toUpperCase(), meta: 'Change' }
   const asset = pathname.match(/^\/assets\/([^/]+)$/i)
   if (asset) return { path: pathname, label: decodeURIComponent(asset[1]), meta: 'Asset' }
+  const company = pathname.match(/^\/companies\/(ACC\d+)$/i)
+  if (company) return { path: pathname, label: company[1].toUpperCase(), meta: 'Company' }
   const article = pathname.match(/^\/kb\/([^/]+)$/)
   if (article) {
     const words = decodeURIComponent(article[1]).replace(/-/g, ' ')

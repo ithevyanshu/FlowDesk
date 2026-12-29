@@ -12,6 +12,8 @@ import {
   businessCalendars,
   catalogItems,
   categories,
+  companies,
+  contacts,
   groupMembers,
   groups,
   kbArticles,
@@ -34,6 +36,12 @@ import { TimeService } from '../time/time.service.js';
 import type { TimeRange } from '../time/time.schemas.js';
 import { AssetsService } from '../assets/assets.service.js';
 import type { ListAssetsQuery } from '../assets/assets.schemas.js';
+import { CompaniesService } from '../crm/companies.service.js';
+import { ContactsService } from '../crm/contacts.service.js';
+import type {
+  ListCompaniesQuery,
+  ListContactsQuery,
+} from '../crm/crm.schemas.js';
 import { ChangesService } from '../changes/changes.service.js';
 import type { ListChangesQuery } from '../changes/changes.schemas.js';
 import { ProblemsService } from '../problems/problems.service.js';
@@ -64,6 +72,8 @@ export const EXPORT_TABLES = [
   'problems',
   'changes',
   'assets',
+  'companies',
+  'contacts',
   'users',
   'groups',
   'categories',
@@ -82,6 +92,8 @@ export type SubtaskFilters = Omit<ListSubtasksQuery, 'page' | 'pageSize'>;
 export type ProblemFilters = Omit<ListProblemsQuery, 'page' | 'pageSize'>;
 export type ChangeFilters = Omit<ListChangesQuery, 'page' | 'pageSize'>;
 export type AssetFilters = Omit<ListAssetsQuery, 'page' | 'pageSize'>;
+export type CompanyFilters = Omit<ListCompaniesQuery, 'page' | 'pageSize'>;
+export type ContactFilters = Omit<ListContactsQuery, 'page' | 'pageSize'>;
 /** One list's filters, as the table's own schema checked them. */
 export type ExportFilters =
   | TicketFilters
@@ -89,6 +101,8 @@ export type ExportFilters =
   | ProblemFilters
   | ChangeFilters
   | AssetFilters
+  | CompanyFilters
+  | ContactFilters
   | TimeRange;
 
 const requester = alias(users, 'requester');
@@ -96,6 +110,7 @@ const createdBy = alias(users, 'created_by');
 const assignee = alias(users, 'assignee');
 const manager = alias(users, 'manager');
 const author = alias(users, 'author');
+const parentCompany = alias(companies, 'parent_company');
 
 const cols = (...pairs: [key: string, label: string][]): ExportColumn[] =>
   pairs.map(([key, label]) => ({ key, label }));
@@ -131,6 +146,8 @@ export class ExportService {
     private readonly problemsService: ProblemsService,
     private readonly changesService: ChangesService,
     private readonly assetsService: AssetsService,
+    private readonly companiesService: CompaniesService,
+    private readonly contactsService: ContactsService,
     private readonly timeService: TimeService,
   ) {}
 
@@ -195,6 +212,10 @@ export class ExportService {
         return this.changes(user, filters as ChangeFilters);
       case 'assets':
         return this.assets(user, filters as AssetFilters);
+      case 'companies':
+        return this.companies(user, filters as CompanyFilters);
+      case 'contacts':
+        return this.contacts(user, filters as ContactFilters);
       case 'users':
         return this.users(user);
       case 'groups':
@@ -598,12 +619,99 @@ export class ExportService {
       rows: this.capped(rows).map(({ attributes, ...row }) => ({
         ...row,
         ...Object.fromEntries(
-          fields.map((f) => [
-            `class_${f.key}`,
-            customCell(attributes[f.key]),
-          ]),
+          fields.map((f) => [`class_${f.key}`, customCell(attributes[f.key])]),
         ),
       })),
+    };
+  }
+
+  private async companies(user: User, filters: CompanyFilters) {
+    const where = await this.companiesService.listWhere(user, filters);
+    const rows = await this.db
+      .select({
+        sys_id: companies.id,
+        number: companies.number,
+        name: companies.name,
+        status: companies.status,
+        website: companies.website,
+        domains: companies.domains,
+        industry: companies.industry,
+        owner: assignee.email,
+        part_of: parentCompany.name,
+        address: companies.address,
+        description: companies.description,
+        created_at: companies.createdAt,
+        updated_at: companies.updatedAt,
+        custom: companies.custom,
+      })
+      .from(companies)
+      .leftJoin(assignee, eq(assignee.id, companies.ownerId))
+      .leftJoin(parentCompany, eq(parentCompany.id, companies.parentId))
+      .where(where)
+      .orderBy(asc(companies.number))
+      .limit(MAX_EXPORT_ROWS + 1);
+    return {
+      columns: cols(
+        ['sys_id', 'Sys ID'],
+        ['number', 'Number'],
+        ['name', 'Name'],
+        ['status', 'Status'],
+        ['website', 'Website'],
+        ['domains', 'Email domains'],
+        ['industry', 'Industry'],
+        ['owner', 'Owner'],
+        ['part_of', 'Part of'],
+        ['address', 'Address'],
+        ['description', 'Description'],
+        ['created_at', 'Created'],
+        ['updated_at', 'Updated'],
+      ),
+      rows: this.capped(rows),
+    };
+  }
+
+  private async contacts(user: User, filters: ContactFilters) {
+    const where = await this.contactsService.listWhere(user, filters);
+    const rows = await this.db
+      .select({
+        sys_id: contacts.id,
+        name: contacts.name,
+        email: contacts.email,
+        phone: contacts.phone,
+        job_title: contacts.jobTitle,
+        company: companies.name,
+        account: users.email,
+        no_email: contacts.noEmail,
+        no_phone: contacts.noPhone,
+        active: contacts.active,
+        notes: contacts.notes,
+        created_at: contacts.createdAt,
+        updated_at: contacts.updatedAt,
+        custom: contacts.custom,
+      })
+      .from(contacts)
+      .leftJoin(companies, eq(companies.id, contacts.companyId))
+      .leftJoin(users, eq(users.id, contacts.userId))
+      .where(where)
+      .orderBy(asc(contacts.name), asc(contacts.id))
+      .limit(MAX_EXPORT_ROWS + 1);
+    return {
+      columns: cols(
+        ['sys_id', 'Sys ID'],
+        ['name', 'Name'],
+        ['email', 'Email'],
+        ['phone', 'Phone'],
+        ['job_title', 'Job title'],
+        ['company', 'Company'],
+        ['account', 'Account'],
+        ['no_email', 'Don’t email'],
+        ['no_phone', 'Don’t call'],
+        ['active', 'Active'],
+        ['notes', 'Notes'],
+        ['created_at', 'Created'],
+        ['updated_at', 'Updated'],
+      ),
+      rows: this.capped(rows),
     };
   }
 

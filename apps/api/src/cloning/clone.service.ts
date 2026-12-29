@@ -256,6 +256,25 @@ export class CloneService {
       swaps.push([String(u.email), email]);
       Object.assign(u, { name, email, passwordHash: null, custom: {} });
     });
+    // Customers' people too, and what was noted about them. One erased has nothing left to mask.
+    tables.contacts.forEach((c, i) => {
+      if (c.erasedAt) return;
+      const name = `Contact ${i + 1}`;
+      const email = `contact${i + 1}@example.invalid`;
+      if (String(c.name).trim().length >= 3)
+        swaps.push([String(c.name).trim(), name]);
+      if (c.email) swaps.push([String(c.email), email]);
+      Object.assign(c, {
+        name,
+        email: c.email ? email : null,
+        phone: '',
+        notes: '',
+        custom: {},
+      });
+    });
+    // Their old phone numbers and notes are in the history as well: it keeps that they changed.
+    for (const a of tables.audit_log)
+      if (a.entityType === 'contact') a.changes = null;
     swaps.sort((a, b) => b[0].length - a[0].length);
     const lookup = new Map(swaps.map(([from, to]) => [from.toLowerCase(), to]));
     const pattern = swaps.length
@@ -263,7 +282,7 @@ export class CloneService {
       : null;
     if (pattern) {
       for (const [name, rows] of Object.entries(tables)) {
-        if (name === 'users') continue;
+        if (name === 'users' || name === 'contacts') continue;
         tables[name] = rows.map(
           (r) =>
             mapStrings(r, (s) =>
@@ -309,6 +328,16 @@ export class CloneService {
           description: '',
           attributes: {},
         });
+      for (const c of tables.companies)
+        Object.assign(c, {
+          name: `Company ${String(c.number)}`,
+          website: '',
+          domains: [],
+          industry: '',
+          address: '',
+          description: '',
+        });
+      for (const c of tables.contacts) c.jobTitle = '';
       for (const c of tables.ticket_comments) c.body = '(masked)';
       for (const t of tables.time_entries) t.note = '';
       for (const n of tables.status_notices) n.title = 'Notice';

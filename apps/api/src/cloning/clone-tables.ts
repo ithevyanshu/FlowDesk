@@ -26,6 +26,8 @@ import {
   changeSettings,
   changeTemplates,
   changeTickets,
+  companies,
+  contacts,
   groupMembers,
   groups,
   holidays,
@@ -211,6 +213,8 @@ export const CLONE_TABLES: CloneTable[] = [
     table: assetLinks,
     where: (db, org) => inArray(assetLinks.assetId, ofAssets(db, org)),
   },
+  { name: 'companies', table: companies, where: inOrg(companies.orgId) },
+  { name: 'contacts', table: contacts, where: inOrg(contacts.orgId) },
   {
     name: 'blackout_windows',
     table: blackoutWindows,

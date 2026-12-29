@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, ApiError } from '../api'
+import { api, ApiError, type User } from '../api'
+import { useTables } from '../fields'
 import MailboxSettings from '../MailboxSettings'
 import { Notice, RecordHeader } from '../Record'
 
@@ -9,6 +10,7 @@ interface Organisation {
   kind: 'company' | 'individual'
   createdAt: string
   requireTime: boolean
+  crmEnabled: boolean
 }
 
 interface Limits {
@@ -52,7 +54,8 @@ function PlanLimits() {
 }
 
 /** This workspace: its name and whether a company or one person runs it. Admins only. */
-export default function OrganisationPage() {
+export default function OrganisationPage({ onAccessChanged }: { onAccessChanged: (user: User) => void }) {
+  const { reload: reloadTables } = useTables()
   const [org, setOrg] = useState<Organisation | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -71,8 +74,15 @@ export default function OrganisationPage() {
     setError('')
     setNotice('')
     try {
-      setOrg(await api<Organisation>('/organisation', { method: 'PATCH', body: { name: String(form.get('name')).trim(), kind: form.get('kind'), requireTime: form.has('requireTime') } }))
+      const body = { name: String(form.get('name')).trim(), kind: form.get('kind'), requireTime: form.has('requireTime'), crmEnabled: form.has('crmEnabled') }
+      const saved = await api<Organisation>('/organisation', { method: 'PATCH', body })
+      setOrg(saved)
       setNotice('Saved.')
+      // The menu follows what this person may open, which the switch just changed.
+      if (saved.crmEnabled !== org?.crmEnabled) {
+        reloadTables()
+        onAccessChanged(await api<User>('/me'))
+      }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not save the workspace')
     } finally {
@@ -101,6 +111,13 @@ export default function OrganisationPage() {
           <label className="check">
             <input name="requireTime" type="checkbox" defaultChecked={org.requireTime} />
             Ask for time to be logged before a ticket can be resolved
+          </label>
+          <label className="check">
+            <input name="crmEnabled" type="checkbox" defaultChecked={org.crmEnabled} />
+            <span>
+              Keep companies and contacts (CRM)
+              <span className="hint">Agents, managers and admins see and edit them, unless your access rules say otherwise. Turning it off hides them and keeps the records.</span>
+            </span>
           </label>
           <p className="muted small">
             Everything in this workspace stays in it: people in other workspaces on this server can’t see your tickets, people or settings. Read the <a href="/privacy">privacy notice</a>.

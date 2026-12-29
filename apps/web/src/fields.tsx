@@ -3,7 +3,7 @@ import { KB_STATUS_LABEL, STATUS_LABEL, SUBTASK_STATUS_LABEL } from './api'
 import type { Column } from './ListTable'
 
 /** The tables admins can shape (Tables in Administration). */
-export type CustomTable = 'incidents' | 'requests' | 'subtasks' | 'problems' | 'changes' | 'assets' | 'users' | 'groups' | 'categories' | 'catalog' | 'knowledge' | 'slas'
+export type CustomTable = 'incidents' | 'requests' | 'subtasks' | 'problems' | 'changes' | 'assets' | 'companies' | 'contacts' | 'users' | 'groups' | 'categories' | 'catalog' | 'knowledge' | 'slas'
 export type CustomFieldType = 'text' | 'textarea' | 'number' | 'date' | 'checkbox' | 'choice'
 export const FIELD_TYPE_LABEL: Record<CustomFieldType, string> = {
   text: 'Text',
@@ -129,6 +129,8 @@ export const TABLE_LIST: Record<CustomTable, string> = {
   problems: '/problems',
   changes: '/changes',
   assets: '/assets',
+  companies: '/companies',
+  contacts: '/contacts',
   users: '/users',
   groups: '/groups',
   categories: '/categories',
@@ -137,7 +139,7 @@ export const TABLE_LIST: Record<CustomTable, string> = {
   slas: '/slas',
 }
 
-export const STATE_LABEL: Record<string, string> = { investigating: 'Investigating', known_error: 'Known error', assess: 'Assess', authorize: 'Authorize', scheduled: 'Scheduled', implement: 'Implement', review: 'Review', in_use: 'In use', in_stock: 'In stock', retired: 'Retired', ...STATUS_LABEL, ...SUBTASK_STATUS_LABEL, ...KB_STATUS_LABEL }
+export const STATE_LABEL: Record<string, string> = { investigating: 'Investigating', known_error: 'Known error', assess: 'Assess', authorize: 'Authorize', scheduled: 'Scheduled', implement: 'Implement', review: 'Review', in_use: 'In use', in_stock: 'In stock', retired: 'Retired', prospect: 'Prospect', customer: 'Customer', former: 'Former customer', ...STATUS_LABEL, ...SUBTASK_STATUS_LABEL, ...KB_STATUS_LABEL }
 /** A state's name in a sentence: 'In progress' -> 'in progress'. */
 export const stateName = (state: string) => (STATE_LABEL[state] ?? state).toLowerCase()
 

@@ -13,6 +13,7 @@ import { Can } from '@nestjs/authorization';
 import { z } from 'zod';
 import { timeRangeSchema } from '../time/time.schemas.js';
 import { listAssetsSchema } from '../assets/assets.schemas.js';
+import { listCompaniesSchema, listContactsSchema } from '../crm/crm.schemas.js';
 import { listChangesSchema } from '../changes/changes.schemas.js';
 import { listProblemsSchema } from '../problems/problems.schemas.js';
 import { listSubtasksSchema } from '../subtasks/subtasks.schemas.js';
@@ -58,6 +59,8 @@ const ticketFilters = listTicketsSchema.omit({
 });
 const subtaskFilters = listSubtasksSchema.omit({ page: true, pageSize: true });
 const assetFilters = listAssetsSchema.omit({ page: true, pageSize: true });
+const companyFilters = listCompaniesSchema.omit({ page: true, pageSize: true });
+const contactFilters = listContactsSchema.omit({ page: true, pageSize: true });
 const changeFilters = listChangesSchema.omit({ page: true, pageSize: true });
 const problemFilters = listProblemsSchema.omit({ page: true, pageSize: true });
 
@@ -74,9 +77,13 @@ function filtersFor(table: ExportTable, query: Record<string, unknown>) {
             ? changeFilters
             : table === 'assets'
               ? assetFilters
-              : table === 'time'
-                ? timeRangeSchema
-                : z.object({});
+              : table === 'companies'
+                ? companyFilters
+                : table === 'contacts'
+                  ? contactFilters
+                  : table === 'time'
+                    ? timeRangeSchema
+                    : z.object({});
   const parsed = schema.safeParse(rest);
   if (!parsed.success)
     throw new BadRequestException(

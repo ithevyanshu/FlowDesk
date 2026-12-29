@@ -257,7 +257,7 @@ Migrations `0008_acl_rules_sla_definitions_list_layouts` (new tables; the SLA po
 
 **Subtasks.** An incident or request being worked can be split into subtasks (*New subtask* on the ticket), each handed to any assignment group and, optionally, one of its members. They're numbered `TASK0001001` and onwards, listed under the ticket and in *Service desk, Subtasks* (`/subtasks`: open, closed or all, by queue). A subtask goes Open, In progress, On hold, then Complete (with a note) or Cancelled (with a reason). The parent can't be resolved while any subtask is open: its Resolve button says which ones are left, and the API refuses with 409. Subtask changes are on the subtask's history, and adding, closing or reopening one is on the parent's. Access rules cover the `subtasks` table like the others: staff can read, add and change them by default. `POST /api/tickets/:ref/subtasks`, `GET /api/subtasks`, `GET`/`PATCH /api/subtasks/:ref`, `POST /api/subtasks/:ref/transitions`, `GET /api/subtasks/:ref/activity`.
 
-**Tables and fields.** *Administration, Tables and fields* (`/tables`, admins only) shapes every table: incidents, requests, subtasks, problems, changes, assets, users, groups, categories, catalog items, knowledge articles and SLA definitions.
+**Tables and fields.** *Administration, Tables and fields* (`/tables`, admins only) shapes every table: incidents, requests, subtasks, problems, changes, assets, companies, contacts, users, groups, categories, catalog items, knowledge articles and SLA definitions.
 - **Add a column**: text, long text, number, date, yes or no, or a choice from a list, with optional help text. It shows on the table's forms, and as a column a list editor can add to its list. Added columns are stored in each record's `custom` values under `u_<name>`.
 - **Available, mandatory, hidden.** Any field that isn't the record's title-like core (title, priority, name and so on) can be switched off, made mandatory or hidden. Off removes it from forms and lists and never asks for it, keeping values already saved. Mandatory beats hidden.
 - **By state.** For tables with states (tickets, subtasks, articles) each state can say otherwise, for example *Asset tag mandatory when resolved*. A state's rule applies when a record moves into it and while it stays there; the API checks it, so it holds outside the forms too.
@@ -267,7 +267,7 @@ Migration `0010_subtasks_and_table_fields` adds both, the subtask access rules a
 
 ## Exporting data
 
-Every list has **Export** (CSV, XML or JSON): incidents, requests, subtasks, problems, changes, assets, users, groups, categories, the catalog, knowledge and SLA definitions. The API is `GET /api/export/<table>?format=csv|xml|json`, with the list's own filters for tickets and subtasks (`status`, `priority`, `q`, `group`, `assignee`, `from`, `to`…).
+Every list has **Export** (CSV, XML or JSON): incidents, requests, subtasks, problems, changes, assets, companies, contacts, users, groups, categories, the catalog, knowledge and SLA definitions. The API is `GET /api/export/<table>?format=csv|xml|json`, with the list's own filters for tickets and subtasks (`status`, `priority`, `q`, `group`, `assignee`, `from`, `to`…).
 
 - **What's in it:** what the person may see, nothing more. Tickets and subtasks use their list's filters and the access rules' read conditions (`listWhere` in each service). Requesters export only their own tickets. Only admins export people, and passwords or sign-in details never leave. Group members are left out for anyone who can't read users. Knowledge readers get published articles only.
 - **Columns:** the built-in fields, then every active added field. References are readable: people by email, groups and categories by name, a subtask's parent by number. `sys_id` holds the row's id, so a file can come back in as updates once import exists.
@@ -279,7 +279,7 @@ Every list has **Export** (CSV, XML or JSON): incidents, requests, subtasks, pro
 
 ## Importing data
 
-**Administration → Import data** (`/import`) brings a CSV or XML file into incidents, service requests, problems, changes, assets, groups, categories or knowledge articles. People have their own import (`/users/import`), which hands out temporary passwords.
+**Administration → Import data** (`/import`) brings a CSV or XML file into incidents, service requests, problems, changes, assets, companies, contacts, groups, categories or knowledge articles. People have their own import (`/users/import`), which hands out temporary passwords.
 
 1. **Choose the table and the file** (up to 2,000 rows, 5 MB). FlowDesk suggests a field for each column by its name or label. It also knows some other tools' names: `short_description` and `caller_id` for title and requester, for example.
 2. **Check the columns.** Any column can be set to another field or to Ignore.
@@ -531,6 +531,19 @@ An **asset** is something the desk looks after: a laptop, a server, an applicati
 Access rules cover the `assets` table: staff read, create and change them by default. Assets are found by global search (tag, name, serial number), copied by cloning, and can be exported and imported. An import matches by asset tag; each class's details are columns called `class_` and the detail's key. Relationships are exported but not imported. Asset classes aren't part of config sets.
 
 `GET`/`POST /api/assets`, `GET`/`PATCH /api/assets/:ref` (Sys ID or tag), `GET …/activity`, `GET …/graph`, `POST …/relations`, `POST …/relations/remove`, `POST …/links`, `DELETE …/links/:record`, `GET /api/assets/linked/:record`, and `GET`/`POST /api/asset-classes`, `PUT /api/asset-classes/:id`. Migration `0024_assets`.
+
+## Customers (CRM)
+
+**Companies** and **contacts**: who the workspace supports or hopes to. Off by default; an admin turns it on under *Platform, Workspace*, "Keep companies and contacts (CRM)" (`organisations.crm_enabled`). While it's off nobody has access to either table whatever the rules say, because `AccessService` answers no for them: the menu, API, search, import and export all follow. Turning it off keeps the records.
+
+- **Companies** (`/companies`) are numbered `ACC0001001`, with a status (prospect, customer, former customer), a website, email domains, an industry, an owner, an address and the company they're part of. Domains are stored bare (`acme.com`), and public ones such as gmail.com are refused (`src/crm/domains.ts`).
+- **Contacts** (`/contacts`) are people at a company. They aren't accounts and can't sign in; one may be linked to an account. "Asked not to be emailed" and "not to be called" are notes for the desk: FlowDesk doesn't email contacts yet. Someone who changes jobs is marked as having left.
+- **Duplicates** are warned about, never refused: a company with the same name or a shared domain, a contact with the same email. A new contact's address also suggests the company its domain belongs to.
+- **Erasing.** An admin can erase a contact's personal data for good, from the record and its history. The row stays, nameless. Database backups, files exported earlier, and anything typed about them elsewhere (a ticket, a company's description) aren't touched.
+
+Access rules cover the `companies` and `contacts` tables: staff read, create and change them by default. Both take custom fields, condition filters and global search. Imports match companies by name and contacts by email, or either by Sys ID; a contact's company must exist first, and a company's parent may be in the same file. A test clone masks contacts and clears their history; with the ticket text masked too, companies are renamed as well.
+
+`GET`/`POST /api/companies`, `GET /api/companies/similar`, `GET`/`PATCH /api/companies/:ref` (Sys ID or number), `GET …/activity`; the same for `/api/contacts/:id`, plus `POST /api/contacts/:id/erase`. Migration `0029_crm`. What comes next is in `docs/design/crm-poa.md`.
 
 ## Merging duplicate tickets
 
