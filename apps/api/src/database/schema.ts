@@ -135,6 +135,10 @@ export const dealStageKindEnum = pgEnum('deal_stage_kind', DEAL_STAGE_KINDS);
 export const ACTIVITY_KINDS = ['call', 'meeting', 'email', 'note', 'task'] as const;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 export const activityKindEnum = pgEnum('activity_kind', ACTIVITY_KINDS);
+/** What a customer can ask for in the CRM portal. */
+export const CUSTOMER_ASKS = ['question', 'sales', 'meeting', 'correction'] as const;
+export type CustomerAsk = (typeof CUSTOMER_ASKS)[number];
+export const customerAskEnum = pgEnum('customer_ask', CUSTOMER_ASKS);
 /** The kinds of column an admin can add to a table. */
 export const CUSTOM_FIELD_TYPES = ['text', 'textarea', 'number', 'date', 'checkbox', 'choice'] as const;
 export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
@@ -802,6 +806,12 @@ export const activities = pgTable(
     dueDate: date('due_date', { mode: 'string' }),
     /** The day it was done; null while it's still to do. */
     doneOn: date('done_on', { mode: 'string' }),
+    /** The customer sees it in the CRM portal: its kind, title, day and `customerNote`, never `notes`. */
+    shared: boolean('shared').notNull().default(false),
+    /** Written for the customer: where to meet, or the answer to what they asked. */
+    customerNote: text('customer_note').notNull().default(''),
+    /** Set when the customer added it themselves, in the CRM portal. */
+    asked: customerAskEnum('asked'),
     /** When its owner was emailed that it's due; empties when the day or the owner changes. */
     remindedAt: at('reminded_at'),
     createdById: uuid('created_by_id')

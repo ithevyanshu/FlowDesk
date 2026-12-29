@@ -17,6 +17,8 @@ const OPEN = [
   'GET /api/kb/articles',
   'GET /api/kb/articles/:slug',
   'GET /api/catalog-items',
+  'GET /api/crm-portal',
+  'POST /api/crm-portal/requests',
   'GET /api/status',
   'GET /api/status/notices/active',
   'GET /api/status/notices/past',

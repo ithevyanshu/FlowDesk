@@ -200,7 +200,9 @@ async function portal(admin: Cookie, agent: Cookie, agentId: string, password: s
   await say(customer, number, 'Yes, both show “E-41, no connection”.');
   await say(agent, number, 'Same switch model as the MG Road store. Check the spare before promising a visit.', true);
   await raise('Two new starters need email accounts', 'They join the head office on Monday. I can send their names.');
-  console.log(`${PORTAL.name} (${PORTAL.email}) signs in to the customer portal with SAMPLE_PASSWORD, and has 2 tickets there.`);
+  await call(customer, 'POST', '/crm-portal/requests', { about: 'sales', title: 'Tablets for the new store', message: 'About eight, by the end of next month.' });
+  await call(admin, 'POST', '/activities', { kind: 'meeting', title: 'Review of the year', notes: 'Bring the renewal figures.', contactId: found.id, shared: true, customerNote: 'At your head office. We’ll bring last year’s ticket figures.', dueDate: daysBefore(dayIn(new Date()), -6) });
+  console.log(`${PORTAL.name} (${PORTAL.email}) signs in to the customer portal with SAMPLE_PASSWORD, and has 2 tickets, a meeting and a request there.`);
 }
 
 main().catch((error) => {

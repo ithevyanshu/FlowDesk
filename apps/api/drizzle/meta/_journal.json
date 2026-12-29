@@ -302,6 +302,13 @@
       "when": 1798563374356,
       "tag": "0042_hr_hiring",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798566000267,
+      "tag": "0043_crm_portal",
+      "breakpoints": true
     }
   ]
 }

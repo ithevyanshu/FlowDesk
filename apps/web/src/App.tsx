@@ -4,7 +4,10 @@ import { api, ApiError, can, canImport, isCustomer, isHr, isSales, isStaff, sees
 import { Logo } from './Logo'
 import SignInScene from './SignInScene'
 import { TopBar } from './TopBar'
-import { PortalBar } from './PortalBar'
+import { CustomerBar, PortalBar } from './PortalBar'
+import { CrmBar } from './CrmBar'
+import CrmRequests from './pages/CrmRequests'
+import Customer from './pages/customer/Customer'
 import { PinnedNav } from './nav/Navigator'
 import Article from './pages/Article'
 import ArticleEditor from './pages/ArticleEditor'
@@ -183,22 +186,30 @@ export default function App() {
 
 /**
  * Two shells: the desk (module menus, dashboard) for agents, managers and admins, and the
- * self-service portal (/portal/...) for everyone else. Sales people get the desk's shell with a menu
- * and home page of their own, and no ticket pages. People without desk access get the
+ * self-service portal (/portal/...) for everyone else. The CRM workspace (/crm, and the pages of
+ * customers and deals) has a shell of its own, the only one sales people have; customers have their
+ * account (/customer) beside the portal. People without desk access get the
  * portal's routes only; their old desk links (emails, bookmarks) lead into the portal.
  * Staff can open the portal too.
  */
+const CRM_PATHS = /^\/(crm|pipeline|deals|deal-stages|follow-ups|companies|contacts)(\/|$)/
+
 function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => void }) {
   const location = useLocation()
   const staff = isStaff(user)
   const sales = isSales(user)
   const desk = staff || sales
   const portal = !desk || location.pathname.startsWith('/portal')
+  // The CRM is a workspace of its own; sales people have no other.
+  const crm = sales || (staff && CRM_PATHS.test(location.pathname))
   const admin = user.roles.includes('admin')
   const routes = (
     <Routes>
       {/* Requesters land on the self-service portal, the desk on the dashboard, sales people on their deals. */}
-      <Route path="/" element={staff ? <Dashboard user={user} /> : sales ? <SalesHome user={user} /> : <Navigate to="/portal" replace />} />
+      <Route path="/" element={staff ? <Dashboard user={user} /> : <Navigate to={sales ? '/crm' : isCustomer(user) ? '/customer' : '/portal'} replace />} />
+      {isCustomer(user) && <Route path="/customer/:section?" element={<Customer user={user} />} />}
+      {desk && seesCustomers(user) && <Route path="/crm" element={<SalesHome user={user} />} />}
+      {desk && seesCustomers(user) && <Route path="/crm/requests" element={<CrmRequests me={user} />} />}
       <Route path="/portal" element={<Portal user={user} />} />
       {can(user, 'incidents', 'create') && <Route path="/portal/report" element={<NewTicket user={user} kind="incident" />} />}
       {can(user, 'requests', 'create') && <Route path="/portal/request" element={<NewTicket user={user} kind="request" />} />}
@@ -386,13 +397,22 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
   if (portal) {
     const page = (
       <div className="shell portal-shell">
-        <PortalBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />
+        {isCustomer(user) && !location.pathname.startsWith('/portal') ? <CustomerBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} /> : <PortalBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />}
         <main className="content portal-content">{routes}</main>
         {!isCustomer(user) && <VirtualAgent user={user} />}
       </div>
     )
     return isCustomer(user) ? page : <ListLayoutsProvider>{page}</ListLayoutsProvider>
   }
+  if (crm)
+    return (
+      <ListLayoutsProvider>
+        <div className="shell portal-shell crm-shell">
+          <CrmBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />
+          <main className="content">{routes}</main>
+        </div>
+      </ListLayoutsProvider>
+    )
   return (
     <ListLayoutsProvider>
     <div className="shell">

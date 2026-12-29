@@ -150,7 +150,8 @@ const MODULES: { group: string; items: [string, string][] }[] = [
     items: [
       ['Companies and contacts', 'Who a ticket is for, with the assets, time and SLA targets that go with them. Off until you turn it on.'],
       ['Deals and follow-ups', 'A pipeline board, reminders and sales figures, for people who only sell.'],
-      ['Customer portal', 'Customers follow their own tickets, and see only what you choose to show.'],
+      ['CRM workspace', 'Deals, follow-ups, companies and contacts in one place, apart from the service desk.'],
+      ['Customer portal', 'Customers follow their tickets, see planned meetings and ask for what they need. They see only what you choose to show.'],
     ],
   },
   {
@@ -409,7 +410,7 @@ function Privacy() {
         <li>Account details: name, email, roles and a hashed password, never the password itself.</li>
         <li>What you write and attach in tickets, comments, subtasks, articles and the workspace’s other records, such as assets, changes and time logged.</li>
         <li>Emails to a workspace’s support address, if it connects one: the text and files become a ticket or a reply, and we list who sent what, and when.</li>
-        <li>Customers, if a workspace keeps them: the names, emails, phone numbers, job titles and employers of people it deals with, notes about them, and its calls, meetings and deals with them.</li>
+        <li>Customers, if a workspace keeps them: the names, emails, phone numbers, job titles and employers of people it deals with, notes about them, what they ask in their portal, and its calls, meetings and deals with them.</li>
         <li>Employees, if a workspace keeps their records: job, department, manager and work contact details; employment type, status and dates; and private details, which are date of birth, home address, emergency contact, bank account, PAN and UAN. Also their leave: dates, type, balances and the reason they gave, which may say something about their health; and, if the employer keeps attendance, when they came in and left, never where from; and, if it works out pay here, what they’re paid and what’s taken off; and their goals and reviews. Private details, pay, reviews, reasons for leave and documents about them, such as contracts and identity papers, are stored encrypted.</li>
         <li>Job candidates, if a workspace hires with FlowDesk: name, email, phone, CV, where they came from, notes, interviews and what interviewers thought, and any offer. Everything but the name and how far they are is stored encrypted.</li>
         <li>Conversations with AI agents, if a workspace adds one: the messages and what the agent looked up or did.</li>

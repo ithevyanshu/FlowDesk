@@ -1,7 +1,7 @@
 import { Policy } from '@nestjs/authorization';
 import { AccessService } from '../access/access.service.js';
 import type { deals } from '../database/schema.js';
-import { hasRole, type User } from '../users/user.js';
+import { hasRole, isCustomer, type User } from '../users/user.js';
 
 /** Companies follow the access control rules for their table; with the CRM off those let nobody in. */
 @Policy()
@@ -50,6 +50,14 @@ export class ActivityPolicy {
 
   read(user: User | null) {
     return (['companies', 'contacts', 'deals'] as const).some((table) => this.access.can(user, table, 'read'));
+  }
+}
+
+/** The CRM portal is for customers alone: the workspace has the records themselves. */
+@Policy()
+export class CrmPortalPolicy {
+  use(user: User | null) {
+    return !!user && isCustomer(user);
   }
 }
 

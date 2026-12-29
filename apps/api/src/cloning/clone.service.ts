@@ -349,7 +349,7 @@ export class CloneService {
           lostReason: d.lostReason ? '(masked)' : '',
         });
       for (const a of tables.activities)
-        Object.assign(a, { title: `Activity: ${String(a.kind)}`, notes: '' });
+        Object.assign(a, { title: `Activity: ${String(a.kind)}`, notes: '', customerNote: '' });
       // What companies were called is in the history too: theirs, and that of tickets and assets.
       for (const a of tables.audit_log) {
         const changes = a.changes as Record<string, unknown> | null;

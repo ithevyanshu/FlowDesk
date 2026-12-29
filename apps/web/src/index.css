@@ -1524,3 +1524,20 @@ span.filter-join { padding-left: 4px; }
 /* reviews */
 .answers dt { font-weight: 600; }
 .answers dd { margin: 4px 0 16px; }
+
+/* The customer's own pages: plain lists of what's planned and what they asked. */
+.customer-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.customer-list li { display: grid; gap: 4px; }
+.customer-list p { margin: 0; }
+.portal-shell .portalbar .portal-back + .portal-back { margin-left: 0; }
+/* The CRM's bar has more in it than a portal's: its links take a row of their own until there's room. */
+@media (max-width: 1280px) {
+  .crm-shell .portalbar { flex-wrap: wrap; height: auto; padding: 8px 24px 0; gap: 8px 16px; }
+  .crm-shell .portal-nav { order: 3; flex-basis: 100%; height: 44px; margin: 0 -12px; }
+  .crm-shell .portalbar .brand { margin-right: auto; }
+}
+@media (max-width: 560px) {
+  .crm-shell .portalbar { padding: 8px 16px 0; }
+  .crm-shell .global-search { order: 2; flex-basis: 100%; }
+  .crm-shell .global-search input { width: 100%; }
+}

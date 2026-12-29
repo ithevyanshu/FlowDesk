@@ -5,7 +5,6 @@ import {
   Upload,
   Building2,
   Contact,
-  PhoneOutgoing,
   Handshake,
   Bot,
   MessagesSquare,
@@ -14,7 +13,6 @@ import {
   MailOpen,
   Workflow,
   Milestone,
-  SquareKanban as PipelineIcon,
   BadgeDollarSign,
   Palette,
   CheckSquare,
@@ -65,7 +63,7 @@ import {
   type LucideProps,
   Cable,
 } from 'lucide-react'
-import { can, canImport, isHr, isSales, isStaff, seesCustomers, type User } from '../api'
+import { can, canImport, isHr, isStaff, seesCustomers, type User } from '../api'
 import { recordVisit, type Entry } from './navStore'
 
 export interface Module extends Entry {
@@ -75,6 +73,21 @@ interface ModuleGroup {
   name: string
   items: Module[]
 }
+
+/** The CRM workspace's own pages, in its bar. */
+export const crmLinks = (user: User) => [
+  { to: '/crm', label: 'Home', end: true },
+  ...(can(user, 'deals', 'read')
+    ? [
+        { to: '/pipeline', label: 'Pipeline' },
+        { to: '/deals', label: 'Deals' },
+      ]
+    : []),
+  { to: '/follow-ups', label: 'Follow-ups' },
+  { to: '/crm/requests', label: 'Customer requests' },
+  ...(can(user, 'companies', 'read') ? [{ to: '/companies', label: 'Companies' }] : []),
+  ...(can(user, 'contacts', 'read') ? [{ to: '/contacts', label: 'Contacts' }] : []),
+]
 
 /** Every page this user can open, grouped the way the desk works. Access rules decide what shows. */
 export function modulesFor(user: User): ModuleGroup[] {
@@ -87,26 +100,12 @@ export function modulesFor(user: User): ModuleGroup[] {
     const shown = items.filter((m): m is Module => !!m)
     if (shown.length) groups.push({ name, items: shown })
   }
-  const sales = isSales(user)
-  const customers = () =>
-    add('Customers', [
-      can(user, 'deals', 'read') && { path: '/pipeline', label: 'Pipeline', icon: PipelineIcon },
-      can(user, 'deals', 'read') && { path: '/deals', label: 'Deals', icon: BadgeDollarSign },
-      seesCustomers(user) && { path: '/follow-ups', label: 'Follow-ups', icon: PhoneOutgoing },
-      can(user, 'companies', 'read') && { path: '/companies', label: 'Companies', icon: Handshake },
-      can(user, 'contacts', 'read') && { path: '/contacts', label: 'Contacts', icon: Contact },
-    ])
   const newCustomers = [
     can(user, 'deals', 'create') && { path: '/deals/new', label: 'New deal', icon: BadgeDollarSign },
     can(user, 'companies', 'create') && { path: '/companies/new', label: 'New company', icon: Handshake },
     can(user, 'contacts', 'create') && { path: '/contacts/new', label: 'New contact', icon: Contact },
   ]
-  if (sales) {
-    // Tickets only as anyone raises them, in the portal, for those who also have the Requester role.
-    add('Sales', [{ path: '/', label: 'Home', icon: Home }, (incidents || requests) && { path: '/portal', label: 'Self-service portal', icon: LayoutGrid }])
-    customers()
-    add('Create', newCustomers)
-  } else if (!staff) {
+  if (!staff) {
     add('Self-service', [
       { path: '/', label: 'Home', icon: Home },
       { path: '/tickets?requester=me', label: 'My tickets', icon: Inbox },
@@ -130,7 +129,7 @@ export function modulesFor(user: User): ModuleGroup[] {
       can(user, 'services', 'read') && { path: '/status', label: 'Service status', icon: Activity },
       { path: '/portal', label: 'Self-service portal', icon: LayoutGrid },
     ])
-    customers()
+    add('Customers', [seesCustomers(user) && { path: '/crm', label: 'CRM workspace', icon: Handshake }])
     add('My work', [
       { path: '/tickets?assignee=me', label: 'Assigned to me', icon: UserCheck },
       { path: '/tickets?group=mine', label: "My groups' queue", icon: UsersRound },
@@ -216,6 +215,8 @@ function describe(path: string, pathname: string, user: User): Entry | null {
   const modules = modulesFor(user).flatMap((g) => g.items)
   const exact = modules.find((m) => m.path === path) ?? modules.find((m) => m.path === pathname)
   if (exact) return { path, label: exact.label }
+  const crm = seesCustomers(user) && crmLinks(user).find((l) => l.to === pathname)
+  if (crm) return { path, label: crm.to === '/crm' ? 'CRM workspace' : crm.label }
   const ticket = pathname.match(/^\/tickets\/((?:INC|REQ)\d+)$/i)
   if (ticket) return { path: pathname, label: ticket[1].toUpperCase(), meta: 'Ticket' }
   const subtask = pathname.match(/^\/subtasks\/(TASK\d+)$/i)

@@ -630,12 +630,28 @@ Managers and admins get five more dashboard widgets with the CRM on; dashboards 
 
 `GET /api/deals/figures`, from `DealsService.figures`.
 
+### The CRM workspace
+
+`/crm` is a workspace of its own for customers and deals, with its own bar: Home, Pipeline, Deals, Follow-ups, Customer requests, Companies and Contacts. The addresses of those pages haven't changed, so old links and emails still work; opening one shows the CRM's bar instead of the desk's menus. Staff who see customers get there from *Customers, CRM workspace* and back with *Service desk*. It's the only workspace sales people have, and where they land. The home page adds up the deals someone may see: their own for sales people, everyone's for staff.
+
+*Customer requests* (`/crm/requests`) lists what customers sent from their portal. Whoever looks after the company also gets each one as a follow-up due that day, with the usual reminder email. A company nobody looks after has nobody to remind, so check the list. *Edit* a request to write the answer the customer reads, then mark it as done.
+
+### The customer's account portal
+
+A customer with portal access lands on `/customer`, apart from the support portal at `/portal`; each links to the other. They see:
+
+- **Their details:** what you have on them and their company (website and address), who looks after them, and colleagues who also have the portal. They can't change any of it, but can ask for a correction.
+- **Meetings and calls** you share. Tick *Show it in the customer's portal* on an activity, on a company, a contact or a deal. They see its kind, title and day, and the *Note for the customer*, never your notes. With a contact chosen only that contact sees it, otherwise everyone at the company who has the portal. Nothing is shared until you tick it.
+- **Requests:** a question, sales, a meeting or a correction, up to 20 waiting at a time, with your answers. FlowDesk doesn't email them when you answer.
+
+They never see deals, values, stages, notes, a company's status or description, or that a deal exists. `GET /api/crm-portal` and `POST /api/crm-portal/requests`, from `src/crm/crm-portal.service.ts`, which names every field a customer gets. Erasing a contact erases what they asked and the answers. Migration `0043_crm_portal` adds `shared`, `customer_note` and `asked` to activities; everything there before stays internal. Back up before applying it.
+
 ### Customer portal
 
 A contact can be let in to a portal of their own, to raise and follow tickets. Nobody can until you say so, and everything that existed before is internal.
 
 - **Letting someone in.** On the contact's page, *Customer portal, Let them sign in*. It takes someone who may change contacts and manage users: admins, unless the rules were changed. They need an email address. FlowDesk shows a temporary password once and doesn't email it: pass it on yourself. The same box gives a new password or ends access.
-- **What they see.** The tickets they raised, those of their company that affect them, and, with *See every ticket raised at…* ticked, everyone's at their company. Tickets the desk raised about the company aren't shown. A colleague's ticket is read-only.
+- **What they see.** Their account, above, and in the support portal the tickets they raised, those of their company that affect them, and, with *See every ticket raised at…* ticked, everyone's at their company. Tickets the desk raised about the company aren't shown. A colleague's ticket is read-only.
 - **What they don't.** Work notes, history, who handles a ticket and in which group, priority, category, SLA, time, assets, custom fields, approvals, AgentDesk and AI assistants.
 - **Marking things for customers.** Articles, catalog items, services and status notices each have *Customers can see it too*, shown while the CRM is on and off to start with. An article must also be published, and a catalog item shown in the catalog. A notice needs its own mark and at least one service marked too; its incident is never mentioned. Showing a notice later shows its earlier updates as well, so read them first.
 - **When it ends.** Ending access, marking the contact as having left, erasing them or turning the CRM off stops them at their next click. Moving a contact to another company turns the company-wide view off.

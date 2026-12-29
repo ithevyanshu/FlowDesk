@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { api, can, type Page, type User } from '../api'
+import { api, can, isSales, type Page, type User } from '../api'
 import type { CustomerActivity } from '../activities'
 import { FollowUpsPanel, ForecastPanel, QuietPanel, WinRatePanel, type SalesFigures } from '../SalesFigures'
 import { CloseDate, DealStageName, money, type Deal, type DealSummary } from '../deals'
@@ -10,11 +10,61 @@ import { dayKey } from '../time'
 /** How many of the deals closing next the page lists. */
 const SHOWN = 8
 
-/** Home for sales people: their open deals, what they add up to, and which need attention first. */
-export default function SalesHome({ user }: { user: User }) {
+/** The CRM workspace's home. Without deals to see: what customers asked, and what's to do. */
+export default function CrmHome({ user }: { user: User }) {
+  return can(user, 'deals', 'read') ? <SalesHome user={user} /> : <CustomerHome />
+}
+
+function useTodo() {
+  const [data, setData] = useState<{ todo: Page<CustomerActivity>; asked: number } | null>(null)
+  useEffect(() => {
+    let current = true
+    Promise.all([api<Page<CustomerActivity>>('/activities?owner=me&state=open&pageSize=6'), api<Page<CustomerActivity>>('/activities?asked=true&state=open&pageSize=1')])
+      .then(([todo, asked]) => current && setData({ todo, asked: asked.total }))
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [])
+  return data
+}
+
+function AskedStat({ count }: { count: number }) {
+  return (
+    <Link to="/crm/requests" className="stat">
+      <span className="stat-label">Customers waiting for an answer</span>
+      <span className="stat-value">{count}</span>
+    </Link>
+  )
+}
+
+function CustomerHome() {
+  const data = useTodo()
+  return (
+    <section className="sales-home">
+      <RecordHeader title="Customers" />
+      {data && (
+        <>
+          <div className="stat-row">
+            <AskedStat count={data.asked} />
+          </div>
+          <div className="sales-panels">
+            <FollowUpsPanel title="Your follow-ups" page={data.todo} everyone={false} empty="Nothing to do right now" />
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
+/** The open deals they see, what they add up to, and which need attention first. */
+function SalesHome({ user }: { user: User }) {
   const [data, setData] = useState<{ summary: DealSummary; next: Page<Deal>; late: number; figures: SalesFigures; todo: Page<CustomerActivity> } | null>(null)
   const [error, setError] = useState('')
   const today = dayKey(new Date())
+  // Sales people see their own deals; staff see everyone's.
+  const own = isSales(user)
+  const asked = useTodo()?.asked
   const lateList = `/deals?${new URLSearchParams({ kind: 'open', closeBefore: today })}`
   useEffect(() => {
     let current = true
@@ -30,7 +80,7 @@ export default function SalesHome({ user }: { user: User }) {
   return (
     <section className="sales-home">
       <RecordHeader
-        title="Your deals"
+        title={own ? 'Your deals' : 'Deals'}
         actions={
           can(user, 'deals', 'create') && (
             <Link className="button" to="/deals/new">
@@ -38,12 +88,6 @@ export default function SalesHome({ user }: { user: User }) {
             </Link>
           )
         }
-        related={[
-          { to: '/pipeline', label: 'Pipeline' },
-          { to: '/follow-ups', label: 'Follow-ups' },
-          ...(can(user, 'companies', 'read') ? [{ to: '/companies', label: 'Companies' }] : []),
-          ...(can(user, 'contacts', 'read') ? [{ to: '/contacts', label: 'Contacts' }] : []),
-        ]}
       />
       {error && <p className="error">{error}</p>}
       {!data && !error && <p className="muted">Loading…</p>}
@@ -62,11 +106,12 @@ export default function SalesHome({ user }: { user: User }) {
               <span className="stat-label">Past their close date</span>
               <span className="stat-value">{data.late}</span>
             </Link>
+            {!!asked && <AskedStat count={asked} />}
           </div>
           <div className="sales-panels">
             <FollowUpsPanel title="Your follow-ups" page={data.todo} everyone={false} empty="Nothing to do right now" />
-            <ForecastPanel title="Your forecast this quarter" figures={data.figures} />
-            <WinRatePanel title="Your win rate" figures={data.figures} />
+            <ForecastPanel title={own ? 'Your forecast this quarter' : 'Forecast this quarter'} figures={data.figures} />
+            <WinRatePanel title={own ? 'Your win rate' : 'Win rate'} figures={data.figures} />
           </div>
           {data.figures.quiet.total > 0 && (
             <div className="sales-panels">

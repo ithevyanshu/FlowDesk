@@ -18,6 +18,11 @@ export interface CustomerActivity {
   kind: ActivityKind
   title: string
   notes: string
+  /** The customer sees it in their portal, with customerNote and never the notes. */
+  shared: boolean
+  customerNote: string
+  /** Set when the customer sent it from their portal. */
+  asked: 'question' | 'sales' | 'meeting' | 'correction' | null
   /** YYYY-MM-DD, as is doneOn: null while it's still to do. */
   dueDate: string | null
   doneOn: string | null
@@ -36,6 +41,8 @@ const KIND: Record<ActivityKind, { label: string; icon: LucideIcon; example: str
   note: { label: 'Note', icon: StickyNote, example: 'Their budget year starts in April' },
   task: { label: 'Task', icon: CheckSquare, example: 'Prepare the offer' },
 }
+
+const ASKED = { question: 'Question', sales: 'Wants to buy', meeting: 'Wants a meeting', correction: 'Correction to their details' }
 
 const today = () => dayKey(new Date())
 export const isOverdue = (a: Pick<CustomerActivity, 'dueDate' | 'doneOn'>) => !a.doneOn && !!a.dueDate && a.dueDate < today()
@@ -63,6 +70,7 @@ const queryOf = ({ deal, company, contact }: AboutRecord) => new URLSearchParams
 function ActivityForm({ me, about, activity, onDone, onCancel }: { me: User; about: AboutRecord; activity?: CustomerActivity; onDone: () => void; onCancel: () => void }) {
   const [kind, setKind] = useState<ActivityKind>(activity?.kind ?? 'call')
   const [done, setDone] = useState(activity ? !!activity.doneOn : true)
+  const [shared, setShared] = useState(activity?.shared ?? false)
   const [owners, setOwners] = useState<Mention[]>([])
   const [contacts, setContacts] = useState<Mention[]>([])
   const { busy, error, run } = useRun(onDone)
@@ -97,6 +105,8 @@ function ActivityForm({ me, about, activity, onDone, onCancel }: { me: User; abo
       kind,
       title: text('title'),
       notes: text('notes'),
+      shared,
+      ...(shared && { customerNote: text('customerNote') }),
       ...(done ? { doneOn: day ?? today() } : { doneOn: null, dueDate: day }),
       ownerId: text('ownerId') || null,
       ...(form.has('contactId') && { contactId: text('contactId') || null }),
@@ -171,6 +181,19 @@ function ActivityForm({ me, about, activity, onDone, onCancel }: { me: User; abo
         Notes
         <textarea name="notes" rows={3} maxLength={20000} defaultValue={activity?.notes} />
       </label>
+      {!activity?.asked && (
+        <label className="check">
+          <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
+          Show it in the customer’s portal
+        </label>
+      )}
+      {shared && (
+        <label>
+          {activity?.asked ? 'Answer for the customer' : 'Note for the customer'}
+          <textarea name="customerNote" rows={3} maxLength={4000} defaultValue={activity?.customerNote} />
+          <span className="hint">They see this, the title and the day, but not your notes above. {!activity?.asked && 'With a contact chosen, only that contact sees it; otherwise everyone at the company who has the portal.'}</span>
+        </label>
+      )}
       {!done && <p className="hint">Its owner is emailed on the day it’s due.</p>}
       <ErrorLine>{error}</ErrorLine>
       <div className="row">
@@ -186,7 +209,7 @@ function ActivityForm({ me, about, activity, onDone, onCancel }: { me: User; abo
 }
 
 /** One activity, with what this person may do with it. `about` is the record it's shown on, which it then doesn't name. */
-export function ActivityItem({ me, activity: a, about, onChanged }: { me: User; activity: CustomerActivity; about?: AboutRecord; onChanged: () => void }) {
+export function ActivityItem({ me, activity: a, about, onChanged, children }: { me: User; activity: CustomerActivity; about?: AboutRecord; onChanged: () => void; children?: ReactNode }) {
   const [editing, setEditing] = useState(false)
   const { busy, error, run } = useRun(onChanged)
   const Icon = KIND[a.kind].icon
@@ -235,8 +258,15 @@ export function ActivityItem({ me, activity: a, about, onChanged }: { me: User; 
             <When activity={a} />
           </span>
           {facts}
+          {a.asked ? <span>Asked in the portal: {ASKED[a.asked]}</span> : a.shared && <span>The customer sees it</span>}
         </p>
         {a.notes && <p className="prewrap small">{a.notes}</p>}
+        {a.shared && a.customerNote && (
+          <p className="prewrap small">
+            <span className="muted">For the customer:</span> {a.customerNote}
+          </p>
+        )}
+        {children}
         <ErrorLine>{error}</ErrorLine>
       </div>
       {a.canEdit && (

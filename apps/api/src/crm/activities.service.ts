@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, count, eq, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -8,7 +8,7 @@ import { activities, auditLog, companies, contacts, deals, users } from '../data
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { inOrg, orgId, withOrg } from '../tenancy/tenant.js';
 import { hasRole, type User } from '../users/user.js';
-import type { ActivityOwnersQuery, CreateActivityDto, ListActivitiesQuery, UpdateActivityDto } from './activities.schemas.js';
+import type { ActivityOwnersQuery, AskDto, CreateActivityDto, ListActivitiesQuery, UpdateActivityDto } from './activities.schemas.js';
 import { CustomersService } from './customers.service.js';
 import { dayIn, daysBefore, hourIn } from './days.js';
 import { DealsService } from './deals.service.js';
@@ -33,6 +33,8 @@ interface Row {
 
 /** Reminders go out from this hour on, so nobody is emailed at midnight. */
 const REMIND_FROM = 8;
+/** How many unanswered requests one customer can have. */
+const MOST_ASKED = 20;
 
 const owner = alias(users, 'activity_owner');
 const author = alias(users, 'activity_author');
@@ -60,7 +62,7 @@ export class ActivitiesService {
   ) {}
 
   async create(user: User, input: CreateActivityDto) {
-    const { deal: dealRef, company, contactId, ownerId, notes = '', dueDate = null, doneOn = null, kind, title } = input;
+    const { deal: dealRef, company, contactId, ownerId, notes = '', shared = false, customerNote = '', dueDate = null, doneOn = null, kind, title } = input;
     const about = await this.about(user, { deal: dealRef, company, contactId });
     if (!this.works(user, about)) throw new ForbiddenException('You can’t add to this record');
     this.notAhead(doneOn);
@@ -73,6 +75,8 @@ export class ActivitiesService {
           kind,
           title,
           notes,
+          shared,
+          customerNote,
           dueDate,
           doneOn,
           dealId: about.deal?.id ?? null,
@@ -87,6 +91,29 @@ export class ActivitiesService {
       return row.id;
     });
     return this.show(user, id);
+  }
+
+  /**
+   * What a customer asks for in the CRM portal: something for whoever looks after their company to do
+   * today, so it's in their follow-ups and their reminder email. With nobody to look after them it's
+   * nobody's, and waits in the list of what customers asked.
+   */
+  async ask(user: User, from: { contactId: string; companyId: string | null; ownerId: string | null }, { about, title, message }: AskDto) {
+    const place: About = { deal: null, companyId: from.companyId, contactId: from.contactId };
+    const [holder] = from.ownerId
+      ? await this.db.select({ id: users.id, orgId: users.orgId, roles: users.roles }).from(users).where(and(eq(users.id, from.ownerId), inOrg(users.orgId), eq(users.active, true)))
+      : [];
+    await this.db.transaction(async (tx) => {
+      // One at a time for each contact, or two at once could both be the last one allowed.
+      await tx.select({ id: contacts.id }).from(contacts).where(eq(contacts.id, from.contactId)).for('update');
+      const [{ open }] = await tx.select({ open: count() }).from(activities).where(and(eq(activities.contactId, from.contactId), isNotNull(activities.asked), isNull(activities.doneOn)));
+      if (open >= MOST_ASKED) throw new ConflictException('You have a lot of requests waiting already. Give us time to answer those first');
+      const [row] = await tx
+        .insert(activities)
+        .values({ orgId: orgId(), kind: about === 'meeting' ? 'meeting' : about === 'sales' ? 'call' : 'task', title, notes: message, asked: about, shared: true, dueDate: dayIn(new Date()), companyId: from.companyId, contactId: from.contactId, ownerId: holder && this.sees(holder, place) ? holder.id : null, createdById: user.id })
+        .returning({ id: activities.id });
+      await this.audit(tx, row.id, user.id, 'created', { asked: { from: null, to: about } });
+    });
   }
 
   /** What's still to do comes first, soonest first; then what was done, latest first. */
@@ -104,6 +131,7 @@ export class ActivitiesService {
     if (query.owner) filters.push(eq(activities.ownerId, query.owner === 'me' ? user.id : query.owner));
     if (query.state) filters.push(query.state === 'open' ? isNull(activities.doneOn) : isNotNull(activities.doneOn));
     if (query.overdue) filters.push(isNull(activities.doneOn), lt(activities.dueDate, dayIn(new Date())));
+    if (query.asked) filters.push(isNotNull(activities.asked));
     const where = and(...filters);
     const [rows, [{ total }]] = await Promise.all([
       this.joined()
@@ -129,12 +157,13 @@ export class ActivitiesService {
     const set: Partial<typeof activities.$inferInsert> = {};
     // Which fields changed, but not what was written: erasing a contact then leaves nothing here.
     const edits: Edits = {};
-    for (const key of ['kind', 'title', 'notes', 'dueDate', 'doneOn'] as const) {
+    for (const key of ['kind', 'title', 'notes', 'shared', 'customerNote', 'dueDate', 'doneOn'] as const) {
       const value = input[key];
       if (value === undefined || value === activity[key]) continue;
       set[key] = value as never;
-      edits[key] = key === 'title' || key === 'notes' ? { from: null, to: null } : { from: activity[key], to: value };
+      edits[key] = key === 'title' || key === 'notes' || key === 'customerNote' ? { from: null, to: null } : { from: activity[key], to: value };
     }
+    if (activity.asked && set.shared === false) throw new BadRequestException('The customer asked for this themselves, so they go on seeing it');
     if (set.doneOn) this.notAhead(set.doneOn);
     if (input.contactId !== undefined && input.contactId !== activity.contactId) {
       if (!input.contactId && !activity.dealId && !activity.companyId) throw new BadRequestException('It has to be about somebody: this contact is all it’s on');

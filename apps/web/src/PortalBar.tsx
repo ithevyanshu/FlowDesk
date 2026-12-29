@@ -1,39 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, useLocation } from 'react-router'
-import { api, can, isCustomer, isSales, isStaff, type User } from './api'
-import { brandLabel, HeaderBrand, useBrand } from './brand'
-import { AccountMenu } from './TopBar'
-import { applyTheme, currentTheme, watchSystemTheme, type Theme } from './theme'
+import { can, isCustomer, isSales, isStaff, type User } from './api'
+import { SectionBar } from './SectionBar'
 
 /**
  * The self-service portal's own bar: a few plain destinations for people who raise
- * tickets, not the desk's module menus. Staff who open the portal get a way back.
+ * tickets, not the desk's module menus. Staff who open the portal get a way back, and so do
+ * customers, to their account.
  */
 export function PortalBar({ user, onSignedOut, onChanged }: { user: User; onSignedOut: () => void; onChanged: (user: User) => void }) {
-  const location = useLocation()
-  const { org } = useBrand()
-  const [openOn, setOpenOn] = useState<string | null>(null)
-  const open = openOn === location.pathname
-  const bar = useRef<HTMLElement>(null)
-  const [theme, setTheme] = useState<Theme>(currentTheme)
-  useEffect(() => watchSystemTheme(setTheme), [])
-
-  useEffect(() => {
-    if (!open) return
-    const onClick = (e: MouseEvent) => !bar.current?.contains(e.target as Node) && setOpenOn(null)
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpenOn(null)
-    document.addEventListener('mousedown', onClick)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onClick)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
-  const staff = isStaff(user)
-  const home = '/portal'
   const links = [
-    { to: home, label: 'Home', end: true },
+    { to: '/portal', label: 'Home', end: true },
     ...(can(user, 'incidents', 'create') ? [{ to: '/portal/report', label: 'Report an incident' }] : []),
     ...(can(user, 'requests', 'create') ? [{ to: '/portal/request', label: 'Request something' }] : []),
     { to: '/portal/tickets', label: isCustomer(user) ? 'Tickets' : 'My tickets' },
@@ -42,38 +17,17 @@ export function PortalBar({ user, onSignedOut, onChanged }: { user: User; onSign
     ...(user.hrEnabled ? [{ to: '/people', label: 'People' }] : []),
     ...(user.roles.includes('approver') ? [{ to: '/portal/approvals', label: 'Approvals' }] : []),
   ]
+  const away = isCustomer(user) ? [{ to: '/customer', label: 'Your account' }] : isStaff(user) ? [{ to: '/', label: 'Back to the desk' }] : isSales(user) ? [{ to: '/crm', label: 'Back to the CRM' }] : []
+  return <SectionBar user={user} name={isCustomer(user) ? 'Support' : 'Portal'} home="/portal" links={links} away={away} onSignedOut={onSignedOut} onChanged={onChanged} />
+}
 
-  return (
-    <header className="portalbar" ref={bar}>
-      <Link to={home} className="brand" aria-label={`${brandLabel(org)} portal home`}>
-        <HeaderBrand />
-        <span className="portal-tag">Portal</span>
-      </Link>
-      <nav className="portal-nav" aria-label="Portal">
-        {links.map((l) => (
-          <NavLink key={l.to} to={l.to} end={l.end}>
-            {l.label}
-          </NavLink>
-        ))}
-        {(staff || isSales(user)) && (
-          <Link to="/" className="portal-back">
-            {staff ? 'Back to the desk' : 'Back to sales'}
-          </Link>
-        )}
-      </nav>
-      <AccountMenu
-        user={user}
-        open={open}
-        onToggle={() => setOpenOn(open ? null : location.pathname)}
-        theme={theme}
-        onSwitchTheme={() => {
-          const next: Theme = theme === 'dark' ? 'light' : 'dark'
-          applyTheme(next)
-          setTheme(next)
-        }}
-        onSignOut={() => api('/auth/sign-out', { method: 'POST' }).then(onSignedOut)}
-        onChanged={onChanged}
-      />
-    </header>
-  )
+/** What the workspace looks after a customer with, apart from their tickets. */
+export function CustomerBar({ user, onSignedOut, onChanged }: { user: User; onSignedOut: () => void; onChanged: (user: User) => void }) {
+  const links = [
+    { to: '/customer', label: 'Home', end: true },
+    { to: '/customer/company', label: 'Your details' },
+    { to: '/customer/meetings', label: 'Meetings and calls' },
+    { to: '/customer/requests', label: 'Requests' },
+  ]
+  return <SectionBar user={user} name="Customer portal" home="/customer" links={links} away={[{ to: '/portal', label: 'Support and tickets' }]} onSignedOut={onSignedOut} onChanged={onChanged} />
 }

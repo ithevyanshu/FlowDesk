@@ -261,7 +261,7 @@ export class ContactsService {
       }
       await tx.update(auditLog).set({ changes: null }).where(this.history(id));
       // What was written about them goes as well; that there was a call, and when, stays.
-      await tx.update(activities).set({ title: 'Erased', notes: '' }).where(eq(activities.contactId, id));
+      await tx.update(activities).set({ title: 'Erased', notes: '', customerNote: '' }).where(eq(activities.contactId, id));
       await this.audit(tx, id, user.id, 'erased', {});
       const owner = before.userId ? eq(users.id, before.userId) : before.email ? eq(users.email, before.email) : null;
       if (!owner) return null;
