@@ -537,12 +537,8 @@ function Lobby({ children }: { children: ReactNode }) {
           <Logo size={32} />
         </div>
         <div className="scene-copy">
-          <p className="scene-headline">
-            Every request,
-            <br />
-            on its way.
-          </p>
-          <p className="scene-sub">Report a problem, ask for something, and follow it through to done. Your IT service desk.</p>
+          <p className="scene-headline">The desk your whole company asks</p>
+          <p className="scene-sub">Report a problem, ask for something, and follow it through to done</p>
         </div>
       </section>
       <main className="lobby-panel">{children}</main>
