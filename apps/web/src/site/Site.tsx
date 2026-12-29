@@ -123,17 +123,45 @@ function Fill({ children }: { children: string }) {
 
 // ------------------------------------------------------------------ home
 
-const MODULES: [string, string][] = [
-  ['Incidents', 'Something broke: priority P1 to P4, routed to a group by category.'],
-  ['Service requests', 'Something wanted: ordered from a catalog with its own form.'],
-  ['Approvals', 'Ordered chains per catalog item; nobody set means approved at once.'],
-  ['SLAs', 'Response and resolution clocks on business hours and holidays, paused while on hold.'],
-  ['Subtasks', 'Hand part of a ticket to another group; it can’t resolve until they finish.'],
-  ['Knowledge base', 'Articles the portal suggests while someone is describing their problem.'],
-  ['Email', 'The requester, the assignee and the group hear about what changed.'],
-  ['Reports', 'Opened against resolved, SLA compliance, and what is at risk now.'],
-  ['Access control', 'Rules per table, field and role, down to “only my groups’ tickets”.'],
-  ['Tables and fields', 'Add columns, and make fields required or hidden by state.'],
+const MODULES: { group: string; items: [string, string][] }[] = [
+  {
+    group: 'Run the desk',
+    items: [
+      ['Incidents and requests', 'What broke and what’s wanted, routed to a group by category. Duplicates merge into one.'],
+      ['Approvals', 'Ordered chains per catalog item, answered in FlowDesk or from the email.'],
+      ['SLAs', 'Response and resolution clocks on business hours and holidays, paused while on hold.'],
+      ['Subtasks and task board', 'Hand part of a ticket to another group, and see all the work as cards by state.'],
+      ['Problems and changes', 'Find the cause behind repeat incidents, and plan changes on a calendar.'],
+      ['Assets', 'What you own, who has it, and what depends on what.'],
+      ['Time and reports', 'Hours per ticket, billable or not; SLA compliance and what is at risk now.'],
+    ],
+  },
+  {
+    group: 'Help people help themselves',
+    items: [
+      ['Self-service portal', 'Report, request and follow tickets, with help articles suggested on the way.'],
+      ['Tickets by email', 'A message to your support address becomes a ticket; replies join the conversation.'],
+      ['Service status', 'One page that says what’s working, what isn’t and what’s planned.'],
+      ['AI agents and topics', 'Claude, ChatGPT or Gemini with your own key, and guided chats you draw yourself.'],
+    ],
+  },
+  {
+    group: 'Look after customers',
+    items: [
+      ['Companies and contacts', 'Who a ticket is for, with the assets, time and SLA targets that go with them. Off until you turn it on.'],
+      ['Deals and follow-ups', 'A pipeline board, reminders and sales figures, for people who only sell.'],
+      ['Customer portal', 'Customers follow their own tickets, and see only what you choose to show.'],
+    ],
+  },
+  {
+    group: 'Make it yours, and move it',
+    items: [
+      ['Access control', 'Rules per table, field and role, down to “only my groups’ tickets”.'],
+      ['Tables and fields', 'Add columns, and make fields required or hidden by state.'],
+      ['Import and export', 'Lists download as CSV, XML or JSON; CSV and XML come in with a preview first.'],
+      ['Config sets and cloning', 'Move setup, or a whole workspace, to another FlowDesk by file or straight across.'],
+    ],
+  },
 ]
 
 function Home() {
@@ -175,14 +203,19 @@ function Home() {
       <section className="site-section site-band" aria-labelledby="modules">
         <div className="site-wrap">
           <h2 id="modules">What’s in it</h2>
-          <dl className="site-modules">
-            {MODULES.map(([name, what]) => (
-              <div key={name}>
-                <dt>{name}</dt>
-                <dd>{what}</dd>
-              </div>
-            ))}
-          </dl>
+          {MODULES.map(({ group, items }) => (
+            <div key={group} className="site-module-group">
+              <h3>{group}</h3>
+              <dl className="site-modules">
+                {items.map(([name, what]) => (
+                  <div key={name}>
+                    <dt>{name}</dt>
+                    <dd>{what}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -277,7 +310,7 @@ const FAQ: [string, ReactNode][] = [
   ['How do I add my team?', 'Admins add people one by one under Users, or import a spreadsheet of names, emails and roles.'],
   [
     'What do the roles do?',
-    'Requesters raise and follow tickets. Agents work them. Managers also see their groups’ load. Approvers decide requests. Admins set everything up.',
+    'Requesters raise and follow tickets. Agents work them. Managers also see their groups’ load. Approvers decide requests. Sales people see customers and deals, not tickets. Admins set everything up.',
   ],
   ['When does an SLA count?', 'P1 and P2 count around the clock. P3 and P4 count working hours only, and every clock pauses while a ticket is on hold.'],
   ['Why can’t I resolve a ticket?', 'It still has open subtasks, or a field your admin made required when resolving is empty. The page says which.'],

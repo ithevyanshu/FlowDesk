@@ -12,10 +12,17 @@ An IT service desk you run on your own server: incidents, service requests, appr
 - **SLAs.** Response and resolution clocks per priority, counted on business hours and holidays, paused while on hold. Warnings and breaches go to the group's manager.
 - **Subtasks.** Hand part of a ticket to another group. The ticket can't be resolved until its subtasks are done.
 - **Portal and knowledge base.** Requesters report problems, ask for things and follow their tickets. Help articles are suggested as they type.
-- **Email notifications.** Requesters, assignees, queues and approvers hear about what changed.
+- **Problems and changes.** Track the cause behind repeat incidents, and plan, approve and schedule changes on a calendar.
+- **Assets.** What you own, who has it, and how things depend on each other.
+- **Task board.** Tickets and subtasks as cards by state, dragged from one to the next.
+- **Time tracking.** Time logged on tickets and subtasks, billable or not, with a report by group, agent, category or ticket.
+- **Service status.** A page that says how each service is doing, with notices for outages and planned work.
+- **Email notifications.** Requesters, assignees, queues and approvers hear about what changed, and approvers can answer from the email.
+- **Tickets by email.** A message to the support address becomes an incident, and replies become comments.
 - **Dashboard and reports.** Open work along the flow, SLA compliance, and what is at risk right now.
 - **Access control.** Rules per table, field and role, down to "only tickets in my groups".
 - **Tables and fields.** Admins add columns to any table and make fields mandatory or hidden, per state if needed.
+- **Customers (optional CRM).** Companies and contacts on tickets, assets, time and SLAs; deals on a pipeline board, follow-up reminders and sales figures; and a portal where customers follow their own tickets.
 - **Workspaces.** Organisations sign up from the homepage and each gets its own workspace. Nothing in one is visible from another.
 - **Your brand.** Put your logo and name in the header: "FlowDesk × Acme", or Acme alone.
 - **Portal of its own.** Requesters stay in the self-service portal and never see the agents' desk.
@@ -25,6 +32,7 @@ An IT service desk you run on your own server: incidents, service requests, appr
 - **Export and import.** Every list downloads as CSV, XML or JSON; incidents, requests, groups, categories and articles import from CSV or XML, with a preview of each row first.
 - **Config sets.** Setup changes are recorded as admins make them, exported as a signed file, and previewed, committed and backed out on another FlowDesk.
 - **Cloning.** A whole workspace copies into a new one, here or on another server: masked for testing, or moved with everyone's passwords in an encrypted file.
+- **Connections.** Pull config sets or a whole workspace straight from another FlowDesk with a short-lived key, instead of carrying files.
 - **AI agents and MCP.** Add Claude, ChatGPT or Gemini with your own API key as a chat assistant that can look things up and act on tickets. Or connect any AI assistant to FlowDesk's MCP server with a personal access token. Either way the AI acts as the person using it, with their access.
 
 ![An incident in progress: its path from New to Closed, the conversation, and the assignment panel](apps/web/public/screens/ticket-detail.webp)
