@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { api, ApiError, type User } from '../api'
 import { Logo } from '../Logo'
 import { currentTheme } from '../theme'
 import { OPERATOR } from './paths'
 import { HelpPreview, LeavePreview, TicketPath } from './Previews'
+import { TicketFilm } from './TicketFilm'
 import './site.css'
 
 interface Props {
@@ -204,33 +205,69 @@ const MODULES: { group: string; items: [string, string][] }[] = [
   },
 ]
 
+function StartActions() {
+  return (
+    <div className="site-actions">
+      <Link to="/sign-up" className="button big">
+        Create a workspace
+      </Link>
+      <Link to="/self-hosting" className="button secondary big">
+        Run it yourself
+      </Link>
+    </div>
+  )
+}
+
+/** The film needs scrolling to move things, and room to show them. Everyone else gets the still page. */
+const FILM = '(prefers-reduced-motion: no-preference) and (min-height: 600px)'
+function useFilm() {
+  return useSyncExternalStore(
+    (changed) => {
+      const m = window.matchMedia(FILM)
+      m.addEventListener('change', changed)
+      return () => m.removeEventListener('change', changed)
+    },
+    () => window.matchMedia(FILM).matches,
+  )
+}
+
 function Home() {
+  const film = useFilm()
+  const intro = (
+    <>
+      <h1>The desk your whole company asks, on your own server</h1>
+      <p className="site-lede">Tickets and SLAs from the first day. Customers and HR when you turn them on.</p>
+      <StartActions />
+    </>
+  )
   return (
     <>
-      <section className="site-hero">
-        <div className="site-wrap">
-          <div className="site-hero-copy">
-            <h1>The desk your whole company asks, on your own server</h1>
-            <p className="site-lede">Tickets and SLAs from the first day. Customers and HR when you turn them on.</p>
-            <div className="site-actions">
-              <Link to="/sign-up" className="button big">
-                Create a workspace
-              </Link>
-              <Link to="/self-hosting" className="button secondary big">
-                Run it yourself
-              </Link>
+      {film ? (
+        <>
+          <TicketFilm intro={intro} actions={<StartActions />} />
+          <section className="site-hero site-band" aria-labelledby="desk">
+            <div className="site-wrap">
+              <h2 id="desk">And the desk sees every one of them</h2>
+              <Dashboard />
             </div>
-          </div>
-          <Dashboard />
-        </div>
-      </section>
-
-      <section className="site-section site-band" aria-labelledby="flow">
-        <div className="site-wrap">
-          <h2 id="flow">One ticket, from reported to resolved</h2>
-          <TicketPath />
-        </div>
-      </section>
+          </section>
+        </>
+      ) : (
+        <>
+          <section className="site-hero">
+            <div className="site-wrap">
+              <div className="site-hero-copy">{intro}</div>
+              <Dashboard />
+            </div>
+          </section>
+          <section className="site-section site-band" aria-labelledby="flow">
+            <div className="site-wrap">
+              <h2 id="flow">One ticket, from reported to resolved</h2>
+              <TicketPath />
+            </div>
+          </section>
+        </>
+      )}
 
       <section className="site-section" aria-labelledby="portals">
         <div className="site-wrap site-split">

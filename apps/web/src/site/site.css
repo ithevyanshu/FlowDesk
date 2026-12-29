@@ -101,6 +101,45 @@
 .site-clock { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .site-clock i { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) 63%, var(--line-strong) 63%); }
 
+/* The film: one ticket followed by scrolling, always at night. Its camera is TicketFilm.tsx. */
+.film {
+  --surface: #111d2d; --raised: #172538; --text: var(--scene-text); --text-2: #b0bdcc; --muted: #8595a8;
+  --line: rgb(198 214 235 / 0.12); --line-strong: rgb(198 214 235 / 0.22); --accent: #356fd4;
+  --film-x: 74%; --film-y: 28%; --film-clock: #14243a;
+  height: 640vh; height: 640svh; background: var(--ink); color: var(--text);
+}
+.film-stage { position: sticky; top: 65px; height: calc(100vh - 65px); height: calc(100svh - 65px); overflow: clip; }
+.film-stage > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Kept off the side the words are on. */
+.film-others { mask-image: linear-gradient(to right, transparent 48%, #000 62%); }
+.film-clock { position: absolute; right: 2vw; bottom: 0; font: 650 27vw/0.86 var(--font-display); letter-spacing: -0.05em; color: var(--film-clock); font-variant-numeric: tabular-nums; }
+.film-tag { position: absolute; left: calc(var(--film-x) + 28px); top: calc(var(--film-y) + 28px); display: grid; max-width: 13em; font-size: 15px; line-height: 1.4; font-weight: 500; }
+.film-tag span { color: var(--muted); font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.film-copy { position: absolute; inset: 0; pointer-events: none; }
+.film-panel { position: absolute; inset: 0; display: grid; align-content: center; opacity: 0; }
+.film-panel.step { align-content: start; padding-top: calc((100svh - 65px) * 0.35); }
+.film-step { max-width: 460px; }
+.film-dot { fill: var(--ink); transition: fill 160ms var(--ease); }
+.film-dot.done { fill: #7fe0d3; }
+.film-panel.on { pointer-events: auto; }
+.film h1 { font-size: clamp(40px, 6vw, 88px); line-height: 1; max-width: 8.6em; }
+.film .film-panel h2, .film .film-panel h3 { font-size: clamp(40px, 5.2vw, 76px); line-height: 1; letter-spacing: -0.03em; margin: 0 0 16px; }
+.film .film-panel p { margin: 0; font-size: clamp(17px, 1.5vw, 20px); line-height: 1.5; }
+.film .film-panel .site-lede { margin-top: 24px; }
+.film .site-shows { margin-top: 28px; padding: 20px; border-radius: 12px; font-size: 15px; }
+.film .film-panel .site-shows p { font-size: 15px; margin-top: 4px; }
+@media (max-width: 860px) {
+  .film { --film-x: 87%; --film-y: 24%; }
+  .film-others { mask-image: linear-gradient(to bottom, #000 34%, transparent 42%); }
+  .film-clock { right: auto; left: 0; width: 100%; text-align: center; top: 24%; bottom: auto; transform: translateY(-50%); font-size: 42vw; }
+  .film-tag { left: auto; right: calc(100% - var(--film-x) + 24px); top: calc(var(--film-y) + 20px); font-size: 14px; text-align: right; }
+  .film-panel, .film-panel.step { align-content: start; padding-top: 47svh; }
+  .film-panel.intro { padding-top: 38svh; }
+  /* Clear of the line beside it. */
+  .film-panel.step .film-step { max-width: calc(87vw - var(--site-gutter) - 24px); }
+  .film .site-shows { margin-top: 20px; padding: 16px; }
+}
+
 /* pieces of the portals */
 .site-pieces { display: grid; gap: 16px; }
 .site-piece { display: grid; gap: 16px; padding: 24px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); }
