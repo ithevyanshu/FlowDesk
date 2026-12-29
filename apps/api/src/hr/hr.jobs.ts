@@ -11,6 +11,7 @@ import { DocumentsService } from './documents/documents.service.js';
 import { LeaveService } from './leave/leave.service.js';
 import { ChecklistsService } from './people-moves/checklists.service.js';
 import { ReviewsService } from './reviews/reviews.service.js';
+import { HiringService } from './hiring/hiring.service.js';
 import { LeaversService } from './people-moves/leavers.service.js';
 
 export const HR_QUEUE = 'hr';
@@ -28,6 +29,7 @@ export class HrDaily {
     private readonly documents: DocumentsService,
     private readonly leavers: LeaversService,
     private readonly reviews: ReviewsService,
+    private readonly hiring: HiringService,
   ) {}
 
   async run(day = dayIn(new Date())) {
@@ -44,6 +46,8 @@ export class HrDaily {
       'task reminders': () => this.checklists.remind(day),
       'document reminders': () => this.documents.remind(day),
       'review reminders': () => this.reviews.remind(day),
+      'interview reminders': () => this.hiring.remind(day),
+      'candidates deleted': () => this.hiring.forget(day),
     };
     for (const [name, step] of Object.entries(steps)) {
       try {

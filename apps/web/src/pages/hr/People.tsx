@@ -72,18 +72,37 @@ export default function People() {
                 { to: '/people/me', label: 'My details' },
                 { to: '/people/leave', label: 'My leave' },
                 { to: '/people/attendance', label: 'My attendance' },
+                { to: '/people/payslips', label: 'My payslips' },
+                { to: '/people/interviews', label: 'My interviews' },
               ]
             : []),
+          ...(me?.number || me?.hr ? [{ to: '/people/reviews', label: 'Reviews' }] : []),
           { to: '/people/leave/team', label: me?.hr || me?.team ? 'Leave requests' : 'Leave calendar' },
-          { to: '/people/tasks', label: 'Tasks' },
-          ...(me?.hr
+          ...(me?.hr || me?.team
             ? [
-                { to: '/people/corrections', label: me.openCorrections ? `Corrections to make (${me.openCorrections})` : 'Corrections' },
-                { to: '/people/setup', label: 'HR setup' },
+                { to: '/people/attendance/team', label: 'Team attendance' },
+                { to: '/people/openings', label: 'Openings' },
               ]
             : []),
+          { to: '/people/tasks', label: 'Tasks' },
         ]}
       />
+      {/* The portal has no side menu, so this is the only way there for HR without a desk role. */}
+      {me?.hr && (
+        <nav className="related" aria-label="HR work">
+          <span className="related-label">HR</span>
+          <Link to="/people/corrections">{me.openCorrections ? `Corrections to make (${me.openCorrections})` : 'Corrections'}</Link>
+          <Link to="/people/checklists">Checklists</Link>
+          <Link to="/people/payroll">Payroll</Link>
+          <Link to="/people/payroll/inputs">Payroll file</Link>
+          <Link to="/people/reviews/rounds">Review rounds</Link>
+          <Link to="/people/leave/report">Leave report</Link>
+          <Link to="/people/leave/setup">Leave setup</Link>
+          <Link to="/people/attendance/setup">Attendance setup</Link>
+          <Link to="/people/payroll/setup">Payroll setup</Link>
+          <Link to="/people/setup">HR setup</Link>
+        </nav>
+      )}
       <div className="filters">
         {me?.hr && !team && (
           <div className="tabs" role="group" aria-label="Who to show">
@@ -147,7 +166,7 @@ export default function People() {
                     {p.workPhone && <span className="meta">{p.workPhone}</span>}
                   </td>
                   {detailed && <td className="date">{formatDay(p.joinedOn) ?? <span className="muted">Not set</span>}</td>}
-                  {detailed && <td>{p.status && <EmployeeState status={p.status} />}</td>}
+                  {detailed && <td>{p.status && <EmployeeState status={p.status} joinedOn={p.joinedOn} />}</td>}
                 </tr>
               ))}
             </tbody>

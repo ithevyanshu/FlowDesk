@@ -110,6 +110,8 @@ import Payslips, { PayslipPage } from './pages/hr/Payslips'
 import PayrollInputs from './pages/hr/PayrollInputs'
 import ReviewRounds, { ReviewRound } from './pages/hr/ReviewRounds'
 import Reviews, { ReviewPage } from './pages/hr/Reviews'
+import CandidatePage from './pages/hr/CandidatePage'
+import Hiring, { MyInterviews, OpeningPage } from './pages/hr/Hiring'
 import TeamAttendance from './pages/hr/TeamAttendance'
 import MyLeave from './pages/hr/MyLeave'
 import MyTasks from './pages/hr/MyTasks'
@@ -221,6 +223,10 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
           <Route path="/people/payslips/:id" element={<PayslipPage />} />
           <Route path="/people/reviews" element={<Reviews />} />
           <Route path="/people/reviews/:id" element={<ReviewPage />} />
+          <Route path="/people/openings" element={<Hiring />} />
+          <Route path="/people/openings/:id" element={<OpeningPage />} />
+          <Route path="/people/candidates/:id" element={<CandidatePage />} />
+          <Route path="/people/interviews" element={<MyInterviews />} />
           <Route path="/people/tasks" element={<MyTasks />} />
           <Route path="/people/:ref" element={<EmployeeDetail />} />
         </>

@@ -61,6 +61,12 @@ const FOR_HR = [
   'GET /api/hr/payroll/inputs/file',
   'GET /api/hr/payslips',
   'POST /api/hr/payslips',
+  'POST /api/hr/openings',
+  'PATCH /api/hr/openings/:id',
+  'DELETE /api/hr/candidates/:id',
+  'PUT /api/hr/candidates/:id/offer',
+  'POST /api/hr/candidates/:id/offer/answer',
+  'POST /api/hr/candidates/:id/hire',
   'GET /api/hr/reviews/cycles',
   'POST /api/hr/reviews/cycles',
   'GET /api/hr/reviews/cycles/:id',
@@ -91,6 +97,9 @@ const FOR_ALL = ['GET /api/hr/me', 'GET /api/hr/employees', 'GET /api/hr/employe
   'GET /api/hr/tasks', 'PATCH /api/hr/tasks/:id', 'GET /api/hr/documents/:id/file',
   // hr-attendance.e2e-spec.ts
   'GET /api/hr/attendance/mine', 'POST /api/hr/attendance/check', 'GET /api/hr/attendance/corrections', 'POST /api/hr/attendance/corrections', 'POST /api/hr/attendance/corrections/:id/decide', 'GET /api/hr/attendance/summary',
+  // hr-hiring.e2e-spec.ts
+  'GET /api/hr/openings', 'GET /api/hr/openings/:id', 'POST /api/hr/openings/:id/candidates', 'GET /api/hr/candidates/:id', 'PATCH /api/hr/candidates/:id', 'GET /api/hr/candidates/:id/cv', 'POST /api/hr/candidates/:id/stage', 'POST /api/hr/candidates/:id/notes', 'POST /api/hr/candidates/:id/interviews',
+  'GET /api/hr/interviews/mine', 'POST /api/hr/interviews/:id/cancel', 'POST /api/hr/interviews/:id/feedback',
   // hr-reviews.e2e-spec.ts
   'POST /api/hr/employees/:ref/goals', 'PATCH /api/hr/goals/:id', 'DELETE /api/hr/goals/:id', 'GET /api/hr/reviews/mine', 'GET /api/hr/reviews/:id', 'PUT /api/hr/reviews/:id/self', 'PUT /api/hr/reviews/:id/manager', 'POST /api/hr/reviews/:id/read',
   // hr-payroll.e2e-spec.ts

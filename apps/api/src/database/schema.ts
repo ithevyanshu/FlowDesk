@@ -1883,6 +1883,7 @@ export const hrSettings = pgTable('hr_settings', {
   leaveYearStart: integer('leave_year_start').notNull().default(1),
   calendarId: uuid('calendar_id').references(() => businessCalendars.id, { onDelete: 'set null' }),
   leaveCounter: integer('leave_counter').notNull().default(1000),
+  openingCounter: integer('opening_counter').notNull().default(1000),
   /** A leaver's account goes off after their last day. */
   switchOffLeavers: boolean('switch_off_leavers').notNull().default(true),
   /** How long records are kept after someone leaves; empty until HR decides. */
@@ -1897,6 +1898,8 @@ export const hrSettings = pgTable('hr_settings', {
   fullDayMinutes: integer('full_day_minutes').notNull().default(480),
   /** Whether a day someone was absent without leave isn't paid. */
   absencesUnpaid: boolean('absences_unpaid').notNull().default(false),
+  /** Candidates turned down or withdrawn are deleted after this many months; empty keeps them. */
+  candidateMonths: integer('candidate_months'),
   updatedAt: updatedAt(),
 });
 
@@ -2333,4 +2336,115 @@ export const reviews = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('reviews_cycle_uq').on(t.cycleId, t.employeeId), index().on(t.employeeId)],
+);
+
+// ---- Hiring
+
+export const OPENING_STATES = ['open', 'paused', 'closed'] as const;
+export const openingStateEnum = pgEnum('opening_state', OPENING_STATES);
+export const jobOpenings = pgTable(
+  'job_openings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    number: text('number').notNull(),
+    title: text('title').notNull(),
+    departmentId: uuid('department_id').references(() => departments.id, { onDelete: 'set null' }),
+    location: text('location').notNull().default(''),
+    type: employmentTypeEnum('type').notNull().default('permanent'),
+    description: text('description').notNull().default(''),
+    positions: integer('positions').notNull().default(1),
+    /** Sees its candidates, as HR does, except what they're offered. */
+    hiringManagerId: uuid('hiring_manager_id').references(() => employees.id, { onDelete: 'set null' }),
+    state: openingStateEnum('state').notNull().default('open'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('job_openings_number_uq').on(t.orgId, t.number)],
+);
+
+export const CANDIDATE_STAGES = ['new', 'screening', 'interview', 'offer', 'hired', 'rejected', 'withdrawn'] as const;
+export type CandidateStage = (typeof CANDIDATE_STAGES)[number];
+export const candidateStageEnum = pgEnum('candidate_stage', CANDIDATE_STAGES);
+export const offerStateEnum = pgEnum('offer_state', ['made', 'accepted', 'declined']);
+export const candidates = pgTable(
+  'candidates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    openingId: uuid('opening_id')
+      .notNull()
+      .references(() => jobOpenings.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** Email, phone and where they came from, encrypted. */
+    contact: text('contact').notNull(),
+    stage: candidateStageEnum('stage').notNull().default('new'),
+    /** When they were turned down, withdrew or were hired: how long they're kept counts from here. */
+    decidedAt: at('decided_at'),
+    /** The CV, encrypted in the storage folder like HR documents. */
+    storageKey: text('storage_key'),
+    fileName: text('file_name'),
+    mimeType: text('mime_type'),
+    size: integer('size'),
+    /** Pay, start and terms, encrypted. HR only. */
+    offer: text('offer'),
+    offerState: offerStateEnum('offer_state'),
+    employeeId: uuid('employee_id').references(() => employees.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.openingId, t.stage), index().on(t.orgId, t.decidedAt), index().on(t.employeeId)],
+);
+
+/** What happened with a candidate and what people noted, encrypted. */
+export const candidateNotes = pgTable(
+  'candidate_notes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    candidateId: uuid('candidate_id')
+      .notNull()
+      .references(() => candidates.id, { onDelete: 'cascade' }),
+    authorName: text('author_name').notNull(),
+    text: text('text').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.candidateId, t.createdAt)],
+);
+
+export const interviews = pgTable(
+  'interviews',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    candidateId: uuid('candidate_id')
+      .notNull()
+      .references(() => candidates.id, { onDelete: 'cascade' }),
+    startsAt: at('starts_at').notNull(),
+    minutes: integer('minutes').notNull(),
+    place: text('place').notNull().default(''),
+    cancelledAt: at('cancelled_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.candidateId, t.startsAt)],
+);
+
+export const VERDICTS = ['yes', 'unsure', 'no'] as const;
+export const verdictEnum = pgEnum('interview_verdict', VERDICTS);
+/** Who interviews, and what they thought. The note is encrypted. */
+export const interviewers = pgTable(
+  'interviewers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    interviewId: uuid('interview_id')
+      .notNull()
+      .references(() => interviews.id, { onDelete: 'cascade' }),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id, { onDelete: 'cascade' }),
+    verdict: verdictEnum('verdict'),
+    note: text('note'),
+    givenAt: at('given_at'),
+    remindedAt: at('reminded_at'),
+  },
+  (t) => [uniqueIndex('interviewers_uq').on(t.interviewId, t.employeeId), index().on(t.employeeId)],
 );

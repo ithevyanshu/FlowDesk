@@ -13,6 +13,7 @@ const HR_TABLES = [
   'attendance_days', 'attendance_corrections',
   'pay_rates', 'pay_components', 'salaries', 'pay_runs', 'pay_extras', 'pay_slips',
   'goals', 'review_cycles', 'reviews',
+  'job_openings', 'candidates', 'candidate_notes', 'interviews', 'interviewers',
 ];
 /** Files outside src/hr that name one of the tables, and why that's fine. */
 const DECIDED = [

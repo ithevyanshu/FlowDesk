@@ -9,7 +9,7 @@ import type { WorkCalendar } from './leave/leave-days.js';
 import { logHr, type Tx } from './hr-people.service.js';
 
 export type HrSettings = typeof hrSettings.$inferSelect;
-type Counter = 'leaveCounter';
+type Counter = 'leaveCounter' | 'openingCounter';
 
 /** How this workspace runs HR, and the calendars its people follow. */
 @Injectable()

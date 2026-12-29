@@ -57,6 +57,9 @@ describe('Payroll (e2e)', () => {
     const { hr, worker, colleague, lead, send, get } = w;
     const { body: run } = await send('post', '/hr/payroll/runs', { month: '2026-10' }, hr.cookie).expect(201);
     october = run.id;
+    const listed = (await get('/hr/payroll/runs', hr.cookie).expect(200)).body.find((r: { id: string }) => r.id === october);
+    expect(listed.people).toBe((await get(`/hr/payroll/runs/${october}`, hr.cookie).expect(200)).body.slips.length);
+    expect(listed.people).toBeGreaterThan(0);
     await send('post', '/hr/payroll/runs', { month: '2026-10' }, hr.cookie).expect(409);
     // Six months left: the year comes to 180,000, taxed at 10%.
     expect(slipOf(run, worker)).toMatchObject({ gross: 30000, tax: 3000, net: 25000 });

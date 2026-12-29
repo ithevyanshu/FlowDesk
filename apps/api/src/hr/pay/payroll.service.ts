@@ -121,7 +121,7 @@ export class PayrollService {
 
   runs() {
     return this.db
-      .select({ id: payRuns.id, month: payRuns.month, state: payRuns.state, finishedAt: payRuns.finishedAt, finishedBy: payRuns.finishedByName, people: sql<number>`(select count(*)::int from ${paySlips} s where s.run_id = ${payRuns.id})` })
+      .select({ id: payRuns.id, month: payRuns.month, state: payRuns.state, finishedAt: payRuns.finishedAt, finishedBy: payRuns.finishedByName, people: sql<number>`(select count(*)::int from ${paySlips} s where s.run_id = pay_runs.id)` })
       .from(payRuns)
       .where(inOrg(payRuns.orgId))
       .orderBy(desc(payRuns.month));

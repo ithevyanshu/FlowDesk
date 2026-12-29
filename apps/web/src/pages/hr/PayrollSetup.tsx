@@ -37,7 +37,7 @@ export default function PayrollSetup() {
             <li key={c.id}>
               <strong>{c.name}</strong>
               {!c.active && ' (not in use)'}
-              <span className="meta">{[c.kind === 'earning' ? 'Paid' : 'Taken off', ...FLAGS.filter(([k]) => c[k]).map(([, label]) => label.toLowerCase())].join(', ')}</span>
+              <span className="meta">{[c.kind === 'earning' ? 'Paid' : 'Taken off', ...FLAGS.filter(([k]) => c[k]).map(([, label]) => label[0].toLowerCase() + label.slice(1))].join(', ')}</span>
               <button type="button" className="link" onClick={() => setEditing(c.id)} aria-label={`Change ${c.name}`}>
                 Change
               </button>

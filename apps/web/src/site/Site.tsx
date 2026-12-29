@@ -411,6 +411,7 @@ function Privacy() {
         <li>Emails to a workspace’s support address, if it connects one: the text and files become a ticket or a reply, and we list who sent what, and when.</li>
         <li>Customers, if a workspace keeps them: the names, emails, phone numbers, job titles and employers of people it deals with, notes about them, and its calls, meetings and deals with them.</li>
         <li>Employees, if a workspace keeps their records: job, department, manager and work contact details; employment type, status and dates; and private details, which are date of birth, home address, emergency contact, bank account, PAN and UAN. Also their leave: dates, type, balances and the reason they gave, which may say something about their health; and, if the employer keeps attendance, when they came in and left, never where from; and, if it works out pay here, what they’re paid and what’s taken off; and their goals and reviews. Private details, pay, reviews, reasons for leave and documents about them, such as contracts and identity papers, are stored encrypted.</li>
+        <li>Job candidates, if a workspace hires with FlowDesk: name, email, phone, CV, where they came from, notes, interviews and what interviewers thought, and any offer. Everything but the name and how far they are is stored encrypted.</li>
         <li>Conversations with AI agents, if a workspace adds one: the messages and what the agent looked up or did.</li>
         <li>A history of changes, so every record shows who did what and when.</li>
         <li>Sign-in sessions, held in a cookie that only keeps you signed in. No advertising or tracking cookies. Your browser also remembers choices such as the theme and your recent pages.</li>
@@ -420,6 +421,11 @@ function Privacy() {
       <h2>If you’re a customer or contact of a workspace</h2>
       <p>
         An organisation using FlowDesk may keep your details without you having an account here. It decides what it keeps and why, so ask it first. It can correct your details, or erase them from its customer records for good. That doesn’t change tickets that mention you, so ask about those too. If it gives you a customer portal, you see your own tickets there, your company’s if it allows that, and nothing it hasn’t chosen to show customers.
+      </p>
+
+      <h2>If you applied for a job</h2>
+      <p>
+        An organisation using FlowDesk may keep your application without you having an account here. Its HR people and whoever is hiring see it; interviewers see your name and CV. Ask the organisation to correct it or delete it: deleting removes your CV and everything noted about you, though backups keep it until they’re replaced. It decides how long it keeps candidates it didn’t hire. No AI in FlowDesk reads or judges applications.
       </p>
 
       <h2>If your employer keeps your record here</h2>

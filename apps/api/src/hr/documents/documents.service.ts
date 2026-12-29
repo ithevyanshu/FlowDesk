@@ -73,6 +73,24 @@ export class DocumentsService {
 
   /** Used for payslips too. The type comes from the bytes, never from the name or what the browser says. */
   async store(user: User, employeeId: string, input: Omit<DocumentDto, 'expiresOn'> & { expiresOn?: string | null; period?: string }, file: UploadedFile | undefined) {
+    const kept = await this.keep(file);
+    try {
+      return await this.db.transaction(async (tx) => {
+        const [row] = await tx
+          .insert(hrDocuments)
+          .values({ orgId: orgId(), employeeId, kind: input.kind, name: input.name, shared: input.shared, expiresOn: input.expiresOn ?? null, period: input.period ?? null, ...kept, uploadedById: user.id, uploadedByName: user.name })
+          .returning({ id: hrDocuments.id });
+        await logHr(tx, user, 'document_added', employeeId, { name: { from: null, to: input.name } });
+        return { id: row.id, key: kept.storageKey };
+      });
+    } catch (e) {
+      await this.discard([kept.storageKey]);
+      throw e;
+    }
+  }
+
+  /** Checks a file and puts it away, encrypted. The caller records it, or discards it. */
+  async keep(file: UploadedFile | undefined) {
     if (!file?.buffer.length) throw new BadRequestException('Choose a file');
     // Multer reads names as Latin-1.
     const fileName = Buffer.from(file.originalname, 'latin1').toString('utf8').slice(0, 200);
@@ -80,30 +98,21 @@ export class DocumentsService {
     if (!type || !ATTACHMENT_TYPES.includes(type.split(';')[0])) throw new BadRequestException('Use a PDF, an image, a text file or an Office document');
     const key = `hr/${orgId()}/${randomUUID()}`;
     await this.disk.put(key, encryptBytes(file.buffer));
+    return { fileName, mimeType: type, size: file.buffer.length, storageKey: key };
+  }
+
+  async read(key: string) {
     try {
-      return await this.db.transaction(async (tx) => {
-        const [row] = await tx
-          .insert(hrDocuments)
-          .values({ orgId: orgId(), employeeId, kind: input.kind, name: input.name, shared: input.shared, expiresOn: input.expiresOn ?? null, period: input.period ?? null, fileName, mimeType: type, size: file.buffer.length, storageKey: key, uploadedById: user.id, uploadedByName: user.name })
-          .returning({ id: hrDocuments.id });
-        await logHr(tx, user, 'document_added', employeeId, { name: { from: null, to: input.name } });
-        return { id: row.id, key };
-      });
+      return decryptBytes(await this.disk.getBuffer(key));
     } catch (e) {
-      await this.discard([key]);
-      throw e;
+      this.logger.error(`HR file ${key} can’t be read`, e instanceof Error ? e.stack : String(e));
+      throw new ServiceUnavailableException('This file can’t be read: it’s missing from the storage folder, or the server’s SECRETS_KEY isn’t the one it was saved with');
     }
   }
 
   async file(user: User, id: string) {
     const { row, hr, self } = await this.one(user, id);
-    let bytes: Buffer;
-    try {
-      bytes = decryptBytes(await this.disk.getBuffer(row.storageKey));
-    } catch (e) {
-      this.logger.error(`Document ${id} can’t be read`, e instanceof Error ? e.stack : String(e));
-      throw new ServiceUnavailableException('This file can’t be read: it’s missing from the storage folder, or the server’s SECRETS_KEY isn’t the one it was saved with');
-    }
+    const bytes = await this.read(row.storageKey);
     if (hr && !self) await logHr(this.db, user, 'document_opened', row.employeeId, { name: { from: null, to: row.name } });
     return { bytes, fileName: row.fileName, mimeType: row.mimeType };
   }

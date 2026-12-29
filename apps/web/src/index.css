@@ -93,7 +93,7 @@ button.icon { width: 36px; padding: 0; color: var(--text-2); }
 .account-name { color: var(--text); font-size: 14px; max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-btn:hover { filter: none; background: var(--raised); }
 .account-menu {
-  position: absolute; top: calc(100% + 8px); right: 0; width: 240px; padding: 4px; display: grid; gap: 2px;
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; width: 240px; padding: 4px; display: grid; gap: 2px;
   background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 12px var(--menu-shadow);
 }
 .account-id { display: grid; padding: 8px 12px 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 14px; }
@@ -1392,9 +1392,10 @@ span.filter-join { padding-left: 4px; }
 .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 16px; }
 .sales-home .limits-table thead th:not(:first-child) { text-align: right; padding-right: 0; }
 @media (max-width: 720px) {
-  .sales-home .link-list { grid-template-columns: minmax(0, 1fr); }
-  .sales-home .link-list li { flex-wrap: wrap; gap: 4px 12px; }
-  .sales-home .link-list .link-title { flex: 1 1 100%; order: -1; white-space: normal; }
+  .link-list { grid-template-columns: minmax(0, 1fr); }
+  .link-list li { flex-wrap: wrap; gap: 4px 12px; }
+  .link-list .link-title { flex: 1 1 100%; white-space: normal; }
+  .sales-home .link-list .link-title { order: -1; }
 }
 
 /* Activities on customers: the timeline, its form and the follow-ups page */
@@ -1445,9 +1446,12 @@ span.filter-join { padding-left: 4px; }
 .private-form .row { grid-column: 1 / -1; display: flex; gap: 8px; }
 .hr-setup { margin-bottom: 16px; }
 .hr-setup h2 { margin: 0; }
-.corrections { list-style: none; margin: 16px 0; padding: 0; display: grid; gap: 12px; }
-.corrections > li { display: grid; gap: 8px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.corrections { list-style: none; margin: 16px 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.corrections > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.corrections:empty { display: none; }
+.corrections .meta { color: var(--muted); font-size: 13px; }
 .corrections p { margin: 0; }
+.corrections > li > button.link { justify-self: start; }
 .corrections .noteform { padding: 0; border: 0; background: none; }
 .org-tree, .org-tree ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .org-tree ul { margin: 4px 0 4px 8px; padding-left: 16px; border-left: 1px solid var(--line-strong); }
@@ -1460,12 +1464,17 @@ span.filter-join { padding-left: 4px; }
 @media (max-width: 1120px) { .portal-nav { gap: 0; } .portal-nav a { padding: 0 8px; } .portal-nav a.active::after { left: 8px; right: 8px; } }
 
 /* leave */
-.qty { text-align: right; font-variant-numeric: tabular-nums; }
+.qty, .tickets :is(th, td).qty { text-align: right; font-variant-numeric: tabular-nums; }
 .leave-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 12px; align-items: start; }
 .leave-halves { display: flex; flex-wrap: wrap; gap: 8px 20px; border: 0; margin: 0; padding: 0; }
 .leave-count { margin: 0; min-height: 1.5em; font-weight: 500; }
 .leave-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .leave-actions { display: flex; gap: 8px; }
+.detail-grid > * { min-width: 0; }
+.record-head + .related { margin: -8px 0 20px; padding: 0; }
+.narrow-wide > :is(.link-list, .noteform, .corrections) + button { margin-top: 12px; }
+.narrow-wide > button + section { margin-top: 24px; }
+.narrow-wide h3 { margin: 16px 0 8px; font-size: 14px; font-weight: 500; color: var(--text-2); }
 .leave-card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
 .leave-card summary { cursor: pointer; }
 .leave-card > :not(summary) { margin-top: 12px; }
@@ -1501,8 +1510,16 @@ span.filter-join { padding-left: 4px; }
 /* pay */
 .pay-lines { max-width: 560px; margin-bottom: 16px; }
 .pay-lines tfoot th, .pay-lines tfoot td { font-weight: 600; border-top: 1px solid var(--line); text-align: left; }
-.pay-lines tfoot td.qty { text-align: right; }
+.pay-lines { min-width: 0; width: 100%; }
 .net-pay { font-size: 1.15rem; }
+/* Printed, a payslip is black on white, without the app around it. */
+@media print {
+  body:has(.payslip) { background: #fff; }
+  body:has(.payslip) * { visibility: hidden; }
+  body:has(.payslip) :is(.payslip, .payslip *) { visibility: visible; color: #000; background: none; border-color: #999; }
+  .payslip { position: absolute; inset: 0; }
+  .payslip :is(.record-back, .record-actions) { display: none; }
+}
 
 /* reviews */
 .answers dt { font-weight: 600; }

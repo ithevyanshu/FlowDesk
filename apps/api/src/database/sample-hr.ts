@@ -73,6 +73,24 @@ async function addLeave(hr: string, password: string) {
   await call(rahul, 'POST', `/hr/leave/${id}/decide`, { decision: 'approve' });
   await call(neha, 'POST', '/hr/leave', { typeId: typeId('Casual leave'), fromDay: plus(monday + 2), toDay: plus(monday + 2), halfEnd: true, reason: 'Moving house' });
 }
+/** Two goals, and an opening with candidates, one of them interviewed tomorrow. */
+async function addGoalsAndHiring(hr: string, password: string) {
+  const neha = await signIn(sampleEmail('Neha Iyer'), password);
+  const rahul = await signIn(sampleEmail('Rahul Menon'), password);
+  await call(neha, 'POST', `/hr/employees/${await number(hr, 'Neha Iyer')}/goals`, { title: 'Write ten help articles', detail: 'For the questions people ask most', dueOn: plus(90) });
+  await call(rahul, 'POST', `/hr/employees/${await number(hr, 'Vikram Shah')}/goals`, { title: 'Replace the Pune office switches', dueOn: plus(60) });
+  const { id } = await call<{ id: string }>(hr, 'POST', '/hr/openings', { title: 'Service Desk Analyst', location: 'Bengaluru', hiringManager: await number(hr, 'Rahul Menon'), description: 'Answers and solves what people report.' });
+  const add = async (name: string) => {
+    const body = new FormData();
+    body.set('name', name);
+    body.set('email', sampleEmail(name));
+    body.set('source', 'Made up');
+    return (await call<{ id: string }>(hr, 'POST', `/hr/openings/${id}/candidates`, body)).id;
+  };
+  const invited = await add('Isha Bose');
+  await add('Karan Gill');
+  await call(rahul, 'POST', `/hr/candidates/${invited}/interviews`, { startsAt: new Date(Date.now() + 86_400_000).toISOString(), minutes: 45, place: 'Meeting room 1', interviewers: [await number(hr, 'Neha Iyer')] });
+}
 const number = async (hr: string, name: string) => (await call<{ items: { number: string }[] }>(hr, 'GET', `/hr/employees?q=${encodeURIComponent(name)}`)).items[0].number;
 
 async function main() {
@@ -109,6 +127,7 @@ async function main() {
   const neha = await signIn(sampleEmail('Neha Iyer'), password);
   await call(neha, 'POST', '/hr/me/corrections', { message: 'I moved last month. My address is now 21 Sample Avenue, Bengaluru.' });
   await addLeave(hr, password);
+  await addGoalsAndHiring(hr, password);
   console.log(`Added ${created.length} made-up employees. ${HR} works in HR and signs in with the sample password.`);
   console.log('Before real employees go in this workspace, give the HR role to someone real and take it from her.');
 }

@@ -366,4 +366,9 @@ export const NOT_CLONED = [
   'goals',
   'review_cycles',
   'reviews',
+  'job_openings',
+  'candidates',
+  'candidate_notes',
+  'interviews',
+  'interviewers',
 ];

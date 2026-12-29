@@ -86,7 +86,11 @@ export const PRIVATE_FIELDS = [
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
 export const formatDay = (d: string | null | undefined) => (d ? day.format(new Date(`${d}T00:00:00Z`)) : null)
 
-export const EmployeeState = ({ status }: { status: EmployeeStatus }) => <span className={`state ${STATE_CLASS[status]}`}>{EMPLOYEE_STATUS_LABEL[status]}</span>
+/** `joinedOn`: someone who hasn't started yet is added early, so say when they do. */
+export function EmployeeState({ status, joinedOn }: { status: EmployeeStatus; joinedOn?: string | null }) {
+  const [today] = useState(() => new Date().toLocaleDateString('en-CA'))
+  return <span className={`state ${STATE_CLASS[status]}`}>{status === 'active' && joinedOn && joinedOn > today ? `Starts ${formatDay(joinedOn)}` : EMPLOYEE_STATUS_LABEL[status]}</span>
+}
 
 /** Who the person signed in is in the records. */
 export function useHrMe() {
@@ -244,6 +248,18 @@ export function describeHr({ action, changes }: HrLogEntry): string {
       return `finished their review, ${String(one?.to)}`
     case 'review_read':
       return `opened their review, ${String(one?.to)}`
+    case 'opening_added':
+      return `added the opening ${String(one?.to)}`
+    case 'opening_changed':
+      return `changed the opening ${String(one?.to)}`
+    case 'offer_made':
+      return `recorded an offer for ${String(one?.to)}`
+    case 'candidate_hired':
+      return `hired them for ${String(one?.to)}`
+    case 'candidate_deleted':
+      return `deleted a candidate for ${String(one?.to)}`
+    case 'candidates_deleted':
+      return `deleted ${String(one?.to)} candidates kept long enough`
     case 'checklist_added':
     case 'checklist_changed':
       return `${action === 'checklist_added' ? 'added' : 'changed'} the checklist ${String(one?.to)}`

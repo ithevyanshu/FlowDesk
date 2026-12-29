@@ -11,8 +11,8 @@ export type Cookie = string;
 export async function call<T = any>(cookie: Cookie | null, method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(API + path, {
     method,
-    headers: { ...(cookie && { cookie }), ...(body !== undefined && { 'content-type': 'application/json' }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { ...(cookie && { cookie }), ...(body !== undefined && !(body instanceof FormData) && { 'content-type': 'application/json' }) },
+    body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
   return (res.status === 204 ? undefined : await res.json()) as T;

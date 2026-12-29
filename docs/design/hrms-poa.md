@@ -1,6 +1,6 @@
 # HRMS for FlowDesk: plan of action
 
-Status: **phases 1 to 7 built**, 29 December 2026. How it works is in [guide.md](../guide.md#employee-records-hr).
+Status: **all eight phases built**, 29 December 2026. How it works is in [guide.md](../guide.md#employee-records-hr).
 
 ## Answer
 
@@ -170,7 +170,11 @@ These points come from a web search on 29 December 2026, mostly law-firm and pay
 - [x] HR-32: The person's part, the manager's part, and an answer
 - [x] HR-33: Reminders, and how far everyone is
 
-Phase 8 gets its backlog when you choose to start it.
+**Phase 8**
+- [x] HR-34: Openings, each with a hiring manager
+- [x] HR-35: Candidates with their CV, encrypted, deleted after the time you set
+- [x] HR-36: Interviews, and what each interviewer thought
+- [x] HR-37: Offers, and an accepted candidate made an employee
 
 ## Risks
 

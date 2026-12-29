@@ -1,4 +1,5 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { TIME_ZONE } from '../crm/days.js';
 import { withOrg } from '../tenancy/tenant.js';
 import { HrMailSource, type HrMailContent } from '../notifications/hr.mail.js';
 import type { HrEvent } from '../notifications/notification-events.js';
@@ -9,10 +10,13 @@ import { DocumentsService } from './documents/documents.service.js';
 import { monthText } from './pay/pay-inputs.service.js';
 import { PayrollService } from './pay/payroll.service.js';
 import { ReviewsService } from './reviews/reviews.service.js';
+import { HiringService } from './hiring/hiring.service.js';
 import { ChecklistsService } from './people-moves/checklists.service.js';
 
 const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 export const dayText = (day: string) => DAY.format(new Date(`${day}T00:00:00Z`));
+const TIME = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: TIME_ZONE });
+const timeText = (at: Date) => TIME.format(at);
 const spanText = (r: { fromDay: string; toDay: string; days: number }) => `${r.fromDay === r.toDay ? dayText(r.fromDay) : `${dayText(r.fromDay)} to ${dayText(r.toDay)}`} (${r.days} ${r.days === 1 ? 'day' : 'days'})`;
 
 type Make = (event: HrEvent, recipient: { id: string }) => Promise<HrMailContent | null>;
@@ -31,6 +35,7 @@ export class HrMails implements OnModuleInit {
     private readonly attendance: AttendanceService,
     private readonly payroll: PayrollService,
     private readonly reviews: ReviewsService,
+    private readonly hiring: HiringService,
   ) {}
 
   onModuleInit() {
@@ -83,6 +88,22 @@ export class HrMails implements OnModuleInit {
     review_ready: async (event) => {
       const r = await this.reviews.forMail(event.hrId);
       return r?.managerDoneAt ? { subject: `Your review is ready: ${r.cycle}`, lines: [`Your review for ${r.cycle} is ready to read.`], path: `/people/reviews/${event.hrId}`, button: 'Read my review' } : null;
+    },
+    candidate_added: async (event) => {
+      const c = await this.hiring.candidateForMail(event.hrId);
+      return c ? { subject: `A candidate for ${c.opening}: ${c.name}`, lines: [`${c.name} was added as a candidate for ${c.opening}, which you’re hiring for.`], path: `/people/candidates/${event.hrId}`, button: 'Open their application' } : null;
+    },
+    interview_planned: async (event) => {
+      const i = await this.hiring.interviewForMail(event.hrId);
+      return i && !i.cancelledAt ? { subject: `Interview: ${i.name}, ${timeText(i.startsAt)}`, lines: [`You’re interviewing ${i.name} for ${i.opening} on ${timeText(i.startsAt)}. Their CV is in FlowDesk, and so is the place to say what you thought.`], path: `/people/candidates/${i.candidateId}`, button: 'Open their CV' } : null;
+    },
+    interview_cancelled: async (event) => {
+      const i = await this.hiring.interviewForMail(event.hrId);
+      return i?.cancelledAt ? { subject: `Cancelled: interview with ${i.name}, ${timeText(i.startsAt)}`, lines: [`The interview with ${i.name} on ${timeText(i.startsAt)} is cancelled.`], path: '/people/interviews', button: 'See my interviews' } : null;
+    },
+    feedback_due: async (event) => {
+      const i = await this.hiring.interviewForMail(event.hrId);
+      return i && !i.cancelledAt ? { subject: `What did you think of ${i.name}?`, lines: [`You interviewed ${i.name} for ${i.opening} on ${timeText(i.startsAt)}. Say what you thought, so they get an answer soon.`], path: `/people/candidates/${i.candidateId}`, button: 'Say what I thought' } : null;
     },
     pay_ready: async (event) => {
       const month = await this.payroll.slipMonth(event.hrId);

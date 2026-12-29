@@ -76,7 +76,7 @@ function Record({ number, mine }: { number: string; mine?: boolean }) {
         <span className="number">{employee.number}</span>
         <h1>{mine ? 'My details' : employee.name}</h1>
         <div className="badges">
-          {employee.status && <EmployeeState status={employee.status} />}
+          {employee.status && <EmployeeState status={employee.status} joinedOn={employee.joinedOn} />}
           {(mine || employee.jobTitle) && <span className="muted">{[mine && employee.name, employee.jobTitle].filter(Boolean).join(', ')}</span>}
         </div>
       </div>

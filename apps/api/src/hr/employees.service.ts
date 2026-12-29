@@ -248,14 +248,17 @@ export class EmployeesService {
 
   // ---------------------------------------------------------------- HR's work
 
-  async create(user: User, input: CreateEmployeeDto) {
+  /** `and` runs in the same transaction, for what has to happen with it or not at all. */
+  async create(user: User, input: CreateEmployeeDto, and?: (tx: Tx, id: string) => Promise<unknown>) {
     const id = await this.saving(() =>
       this.db.transaction(async (tx) => {
         await lockHr(tx);
         const { manager, ...rest } = input;
         const values = { ...rest, managerId: manager ? await this.managerId(tx, manager) : null };
         await this.check(tx, values);
-        return this.insert(tx, user, values);
+        const made = await this.insert(tx, user, values);
+        await and?.(tx, made);
+        return made;
       }),
     );
     return this.findOne(user, id);
