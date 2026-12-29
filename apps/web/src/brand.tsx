@@ -6,8 +6,10 @@ import { Logo, LogoMark } from './Logo'
 export interface Organisation {
   id: string
   name: string
-  kind: 'company' | 'individual'
-  createdAt: string
+  /** Customers are told only its name and brand. */
+  kind?: 'company' | 'individual'
+  createdAt?: string
+  crmEnabled?: boolean
   brandName: string | null
   showFlowdesk: boolean
   logoUrl: string | null

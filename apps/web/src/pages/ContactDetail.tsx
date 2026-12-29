@@ -7,6 +7,7 @@ import { ContactFields, readContactForm } from '../CrmInputs'
 import { CustomFacts } from '../FieldInputs'
 import { useFields } from '../fields'
 import { CustomerDeals, CustomerTickets } from '../CustomerWork'
+import { PortalAccess } from '../PortalAccess'
 import { recordVisit } from '../nav/navStore'
 import { describeEdit, ErrorLine, History, useRun } from '../RecordParts'
 import { Fact } from './TicketDetail'
@@ -107,6 +108,7 @@ export default function ContactDetail({ me }: { me: User }) {
           <History activity={activity} describe={describe} />
         </article>
         <aside>
+          {(contact.portal || contact.canManagePortal) && <PortalAccess key={contact.id} contact={contact} onChanged={reload} />}
           {contact.canEdit && <EditPanel key={contact.updatedAt} contact={contact} onSaved={reload} />}
           <dl className="facts">
             <Fact label="Added" value={formatDate(contact.createdAt)} />
@@ -151,15 +153,19 @@ function EditPanel({ contact, onSaved }: { contact: Contact; onSaved: () => void
 const LABELS = { name: 'name', email: 'email', phone: 'phone', jobTitle: 'job title', company: 'company', account: 'account', notes: 'notes' }
 
 function describe(a: Activity): string {
-  const { active, noEmail, noPhone, ...c } = { ...a.changes }
+  const { active, noEmail, noPhone, seesCompanyTickets, ...c } = { ...a.changes }
   if (a.action === 'created') return `added the contact${c.company ? ` at ${String(c.company.to)}` : ''}`
   if (a.action === 'erased') return 'erased their personal data'
+  if (a.action === 'portal_given') return `let them sign in to the customer portal${seesCompanyTickets?.to ? ', with their whole company’s tickets' : ''}`
+  if (a.action === 'portal_password_reset') return 'gave them a new portal password'
+  if (a.action === 'portal_removed') return 'ended their customer portal access'
   // An erased contact's history says only that something changed.
   if (!a.changes) return 'changed the contact'
   const said = [
     active && (active.to ? 'marked them as back' : 'marked them as having left'),
     noEmail && (noEmail.to ? 'noted not to email them' : 'cleared “don’t email”'),
     noPhone && (noPhone.to ? 'noted not to call them' : 'cleared “don’t call”'),
+    seesCompanyTickets && (seesCompanyTickets.to ? 'showed them their whole company’s tickets' : 'limited them to their own tickets'),
     Object.keys(c).length > 0 && describeEdit({ ...a, changes: c }, LABELS, ['notes']),
   ]
   return said.filter(Boolean).join(', ')

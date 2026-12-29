@@ -1,4 +1,6 @@
 // The services people depend on, and notices about trouble with them.
+import type { Visibility } from './api'
+
 export type ServiceStatus = 'operational' | 'degraded' | 'partial_outage' | 'major_outage'
 /** Best first. */
 export const SERVICE_STATUSES: ServiceStatus[] = ['operational', 'degraded', 'partial_outage', 'major_outage']
@@ -15,10 +17,13 @@ export interface ServiceDefinition {
   description: string
   position: number
   active: boolean
+  visibility: Visibility
 }
 export interface StatusNotice {
   id: string
   title: string
+  /** Not told to customers. */
+  visibility?: Visibility
   startedAt: string
   resolvedAt: string | null
   /** How each service is, and the worst it was. */

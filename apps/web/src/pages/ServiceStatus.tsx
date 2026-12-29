@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { api, can, formatDate, type User } from '../api'
+import { useBrand } from '../brand'
+import { CustomersTag, CustomersToo, readVisibility } from '../CustomerVisibility'
 import { fromLocalInput, toLocalInput } from '../changes'
 import { usePaths } from '../paths'
 import { RecordHeader } from '../Record'
@@ -121,9 +123,18 @@ function Earlier() {
 function NoticeCard({ notice, staff, services, onChanged }: { notice: StatusNotice; staff: boolean; services: { id: string; name: string }[]; onChanged: () => void }) {
   const paths = usePaths()
   const [adding, setAdding] = useState(false)
+  const { org } = useBrand()
+  const showing = useRun(onChanged)
+  const forCustomers = notice.visibility === 'customers'
+  const show = () => {
+    if (!forCustomers && !window.confirm(`Show “${notice.title}” to customers? They’ll see its title and every update written so far, and the services they may see.`)) return
+    void showing.run(() => api(`/status/notices/${notice.id}`, { method: 'PATCH', body: { visibility: forCustomers ? 'internal' : 'customers' } }))
+  }
   return (
     <article className={notice.resolvedAt ? 'status-notice over' : 'status-notice'}>
-      <h3>{notice.title}</h3>
+      <h3>
+        {notice.title} {!paths.portal && <CustomersTag value={notice.visibility} />}
+      </h3>
       <p className="muted small">
         {formatDate(notice.startedAt)}
         {notice.resolvedAt ? ` to ${formatDate(notice.resolvedAt)}` : ', still going on'}
@@ -153,10 +164,18 @@ function NoticeCard({ notice, staff, services, onChanged }: { notice: StatusNoti
       </ol>
       {!notice.resolvedAt && <MeToo notice={notice} onJoined={onChanged} />}
       {staff && !notice.resolvedAt && !adding && (
-        <button type="button" className="secondary" onClick={() => setAdding(true)}>
-          Add an update
-        </button>
+        <div className="actions">
+          <button type="button" className="secondary" onClick={() => setAdding(true)}>
+            Add an update
+          </button>
+          {org?.crmEnabled && (
+            <button type="button" className="secondary" disabled={showing.busy} onClick={show}>
+              {forCustomers ? 'Hide from customers' : 'Show to customers'}
+            </button>
+          )}
+        </div>
       )}
+      <ErrorLine>{showing.error}</ErrorLine>
       {adding && <UpdateForm notice={notice} services={services} onDone={() => (setAdding(false), onChanged())} onCancel={() => setAdding(false)} />}
     </article>
   )
@@ -262,11 +281,12 @@ export function NewNotice() {
     const form = new FormData(event.currentTarget)
     const text = (k: string) => String(form.get(k) ?? '').trim()
     const affected = readImpacts(form, services ?? [])
+    const shown = readVisibility(event.currentTarget)
     if (!affected.length) return setError('Say how at least one service is affected')
     // Left as it was: now, to the second.
     const startedAt = text('startedAt') === now ? undefined : fromLocalInput(text('startedAt'))
     void run(() =>
-      api('/status/notices', { body: { title: text('title'), message: text('message'), services: affected, ...(startedAt && { startedAt }), ...(text('incident') && { incident: text('incident') }) } }),
+      api('/status/notices', { body: { title: text('title'), message: text('message'), services: affected, ...shown, ...(startedAt && { startedAt }), ...(text('incident') && { incident: text('incident') }) } }),
     )
   }
   return (
@@ -295,6 +315,7 @@ export function NewNotice() {
           <input name="incident" defaultValue={params.get('incident') ?? ''} placeholder="INC0001001" maxLength={20} />
           <small>People with the same problem join it instead of raising their own ticket. They can read it once they do.</small>
         </label>
+        <CustomersToo hint="In their portal, with those of its services they may see. The incident stays internal." />
         <ErrorLine>{error}</ErrorLine>
         <div className="actions">
           <button type="submit" disabled={busy || !services?.length}>
@@ -330,6 +351,7 @@ export function StatusServices() {
       description: String(form.get('description')).trim(),
       position: Number(form.get('position') || 0),
       active: form.has('active'),
+      ...readVisibility(event.currentTarget),
     }
     void run(() => api(`/status/services${value ? `/${value.id}` : ''}`, { method: value ? 'PUT' : 'POST', body }))
   }
@@ -365,6 +387,7 @@ export function StatusServices() {
           <label className="check">
             <input name="active" type="checkbox" defaultChecked={value?.active ?? true} /> On the status page
           </label>
+          <CustomersToo value={value?.visibility} hint="On their status page, with what notices for customers say about it." />
           <ErrorLine>{error}</ErrorLine>
           <div className="actions">
             <button type="button" className="secondary" onClick={() => (setEditing(null), setError(''))}>
@@ -383,7 +406,7 @@ export function StatusServices() {
             {services?.map((s) => (
               <li key={s.id}>
                 <div>
-                  <strong>{s.name}</strong>
+                  <strong>{s.name}</strong> <CustomersTag value={s.visibility} />
                   <p className="muted small">
                     {s.description}
                     {!s.active && ' Not on the status page'}

@@ -3,7 +3,7 @@ import { AgentPanelToggle } from './DeskAgentPanel'
 import { GlobalSearch } from './GlobalSearch'
 import { Link, useLocation } from 'react-router'
 import { Check, ChevronDown, KeyRound, LogOut, Menu, Moon, Plug, Sun, X } from 'lucide-react'
-import { api, AVAILABILITY_LABEL, AVAILABILITY_NOTE, isStaff, type Availability, type User } from './api'
+import { api, AVAILABILITY_LABEL, AVAILABILITY_NOTE, isCustomer, isStaff, type Availability, type User } from './api'
 import { brandLabel, HeaderBrand, useBrand } from './brand'
 import { NavMenus, NavPanel } from './nav/Navigator'
 import { CurrentConfigSet } from './CurrentConfigSet'
@@ -111,6 +111,8 @@ export function AccountMenu({
 }) {
   const availability = user.availability ?? 'available'
   const [error, setError] = useState('')
+  // Whether someone is free to take work, and AI assistants, are for people here.
+  const outside = isCustomer(user)
 
   async function setAvailability(next: Availability) {
     setError('')
@@ -125,12 +127,12 @@ export function AccountMenu({
     <div className="account">
       <button
         className="account-btn"
-        aria-label={`Account menu for ${user.name}, ${AVAILABILITY_LABEL[availability]}`}
+        aria-label={outside ? `Account menu for ${user.name}` : `Account menu for ${user.name}, ${AVAILABILITY_LABEL[availability]}`}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={onToggle}
       >
-        <Avatar name={user.name} availability={availability} />
+        <Avatar name={user.name} availability={outside ? undefined : availability} />
         <span className="account-name">{user.name}</span>
         <ChevronDown size={14} strokeWidth={1.5} />
       </button>
@@ -140,7 +142,7 @@ export function AccountMenu({
             <strong>{user.name}</strong>
             <span>{user.email}</span>
           </div>
-          <div className="availability" role="group" aria-label="Your status">
+          {!outside && <div className="availability" role="group" aria-label="Your status">
             <span className="menu-label">Status</span>
             {AVAILABILITIES.map((a) => (
               <button
@@ -163,8 +165,8 @@ export function AccountMenu({
                 {error}
               </p>
             )}
-          </div>
-          <div className="menu-sep" />
+          </div>}
+          {!outside && <div className="menu-sep" />}
           <button role="menuitem" className="menu-item" onClick={onSwitchTheme}>
             {theme === 'dark' ? <Sun {...ICON} /> : <Moon {...ICON} />}
             {theme === 'dark' ? 'Light mode' : 'Dark mode'}
@@ -173,10 +175,12 @@ export function AccountMenu({
             <KeyRound {...ICON} />
             Change password
           </Link>
-          <Link role="menuitem" className="menu-item" to="/account/tokens">
-            <Plug {...ICON} />
-            Connect an AI assistant
-          </Link>
+          {!outside && (
+            <Link role="menuitem" className="menu-item" to="/account/tokens">
+              <Plug {...ICON} />
+              Connect an AI assistant
+            </Link>
+          )}
           <button role="menuitem" className="menu-item" onClick={onSignOut}>
             <LogOut {...ICON} />
             Sign out

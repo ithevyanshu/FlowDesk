@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
+import { OpenToCustomers } from '../access/customer-access.js';
 import type { User } from '../users/user.js';
 import { KbPolicy } from './kb.policy.js';
 import {
@@ -21,6 +22,7 @@ export class KbController {
 
   /** Search and browse. Requesters get published articles only. */
   @Get()
+  @OpenToCustomers()
   @Can.Anyone()
   list(@CurrentUser() user: User, @Query({ schema: listArticlesSchema }) query: ListArticlesQuery) {
     return this.kbService.list(user, query);
@@ -28,6 +30,7 @@ export class KbController {
 
   /** Read access is checked in the service: a draft looks missing to a requester. */
   @Get(':slug')
+  @OpenToCustomers()
   @Can.Anyone()
   get(@CurrentUser() user: User, @Param('slug', { schema: slugSchema }) slug: string) {
     return this.kbService.get(user, slug);

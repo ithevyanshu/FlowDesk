@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Param, Post, Req, Res, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
+import { OpenToCustomers } from '../access/customer-access.js';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { serveFile, StorageDisk, uploadToDisk, type StoredUpload } from '@nestjs/storage';
 import type { Request, Response } from 'express';
@@ -21,6 +22,7 @@ export class CommentsController {
   ) {}
 
   @Get('comments')
+  @OpenToCustomers()
   list(@CurrentUser() user: User, @Param('ref', { schema: ticketRefSchema }) ref: string) {
     return this.commentsService.list(user, ref);
   }
@@ -31,6 +33,7 @@ export class CommentsController {
    * the handler runs; the service deletes them if the note is refused.
    */
   @Post('comments')
+  @OpenToCustomers()
   @RateLimit('records')
   @UseInterceptors(
     FilesInterceptor('files', MAX_ATTACHMENTS_PER_NOTE, {
@@ -57,6 +60,7 @@ export class CommentsController {
   }
 
   @Get('attachments/:id')
+  @OpenToCustomers()
   async download(
     @CurrentUser() user: User,
     @Param('ref', { schema: ticketRefSchema }) ref: string,

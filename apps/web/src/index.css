@@ -1424,3 +1424,10 @@ span.filter-join { padding-left: 4px; }
   .activity-actions { grid-column: 2; }
   .activity-form-row:first-child { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* The customer portal: what customers see, and who may sign in to it. */
+.customers-tag { font-size: 12px; font-weight: 500; color: var(--text-2); border: 1px solid var(--line-strong); border-radius: 6px; padding: 1px 7px; white-space: nowrap; }
+.portal-access { display: grid; gap: 10px; margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.portal-access h2, .portal-access p { margin: 0; }
+.portal-whose { margin: 12px 0 0; }
+.portal-access code { overflow-wrap: anywhere; user-select: all; }

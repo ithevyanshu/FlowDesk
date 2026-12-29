@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SERVICE_STATUSES } from '../database/schema.js';
+import { SERVICE_STATUSES, VISIBILITIES } from '../database/schema.js';
 
 export const serviceSchema = z
   .object({
@@ -8,6 +8,8 @@ export const serviceSchema = z
     /** Where it stands in the list, smallest first. */
     position: z.number().int().min(0).max(9999).default(0),
     active: z.boolean().default(true),
+    /** Whether customers see it on their status page. Left as it is, or internal for a new one. */
+    visibility: z.enum(VISIBILITIES).optional(),
   })
   .strict();
 export type ServiceDto = z.infer<typeof serviceSchema>;
@@ -33,12 +35,14 @@ export const createNoticeSchema = z
       .refine(distinct, 'Name each service once')
       .refine((list) => list.some((i) => i.status !== 'operational'), 'Say how at least one service is affected'),
     incident: incident.optional(),
+    /** Customers get a notice only when it says so, with those of its services they may see. */
+    visibility: z.enum(VISIBILITIES).default('internal'),
   })
   .strict();
 export type CreateNoticeDto = z.infer<typeof createNoticeSchema>;
 
 export const updateNoticeSchema = z
-  .object({ title: z.string().trim().min(3).max(200), incident: incident.nullable() })
+  .object({ title: z.string().trim().min(3).max(200), incident: incident.nullable(), visibility: z.enum(VISIBILITIES) })
   .partial()
   .strict();
 export type UpdateNoticeDto = z.infer<typeof updateNoticeSchema>;

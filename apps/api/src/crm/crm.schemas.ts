@@ -73,6 +73,10 @@ export type CreateContactDto = z.infer<typeof createContactSchema>;
 export const updateContactSchema = z.object(contact).partial().strict();
 export type UpdateContactDto = z.infer<typeof updateContactSchema>;
 
+/** Portal access: whether they see their whole company's tickets, or only their own. */
+export const portalAccessSchema = z.object({ companyTickets: z.boolean().default(false) }).strict();
+export type PortalAccessDto = z.infer<typeof portalAccessSchema>;
+
 export const list = <T extends z.ZodType>(item: T) =>
   z.preprocess((v) => (v === undefined ? undefined : Array.isArray(v) ? v : typeof v === 'string' ? v.split(',').filter(Boolean) : v), z.array(item).optional());
 export const paging = {

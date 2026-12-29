@@ -537,7 +537,7 @@ Access rules cover the `assets` table: staff read, create and change them by def
 **Companies** and **contacts**: who the workspace supports or hopes to. Off by default; an admin turns it on under *Platform, Workspace*, "Keep companies, contacts and deals (CRM)" (`organisations.crm_enabled`). While it's off nobody has access to these tables whatever the rules say, because `AccessService` answers no for them: the menu, API, search, import and export all follow. Turning it off keeps the records.
 
 - **Companies** (`/companies`) are numbered `ACC0001001`, with a status (prospect, customer, former customer), a website, email domains, an industry, an owner, an address and the company they're part of. Domains are stored bare (`acme.com`), and public ones such as gmail.com are refused (`src/crm/domains.ts`).
-- **Contacts** (`/contacts`) are people at a company. They aren't accounts and can't sign in; one may be linked to an account. "Asked not to be emailed" and "not to be called" are notes for the desk: FlowDesk doesn't email contacts yet. Someone who changes jobs is marked as having left.
+- **Contacts** (`/contacts`) are people at a company. They can't sign in unless you give them the customer portal (below); one who also works here may be linked to their account. "Asked not to be emailed" and "not to be called" are notes for the desk: FlowDesk doesn't email contacts yet. Someone who changes jobs is marked as having left.
 - **Duplicates** are warned about, never refused: a company with the same name or a shared domain, a contact with the same email. A new contact's address also suggests the company its domain belongs to.
 - **Erasing.** An admin can erase a contact's personal data for good, from the record and its history. The row stays, nameless. Database backups, files exported earlier, and anything typed about them elsewhere (a ticket, a company's description) aren't touched, except activities with them, whose titles and notes are wiped.
 
@@ -595,7 +595,24 @@ Managers and admins get five more dashboard widgets with the CRM on; dashboards 
 - **Deals gone quiet:** open, with nothing changed on the deal and no activity done on it for more than 14 days. Planning a call doesn't count; making it does. *Gone quiet* on the deals list shows them all.
 - **Overdue follow-ups:** everyone's, oldest first.
 
-`GET /api/deals/figures`, from `DealsService.figures`. What comes next is in `docs/design/crm-poa.md`.
+`GET /api/deals/figures`, from `DealsService.figures`.
+
+### Customer portal
+
+A contact can be let in to a portal of their own, to raise and follow tickets. Nobody can until you say so, and everything that existed before is internal.
+
+- **Letting someone in.** On the contact's page, *Customer portal, Let them sign in*. It takes someone who may change contacts and manage users: admins, unless the rules were changed. They need an email address. FlowDesk shows a temporary password once and doesn't email it: pass it on yourself. The same box gives a new password or ends access.
+- **What they see.** The tickets they raised, those of their company that affect them, and, with *See every ticket raised at…* ticked, everyone's at their company. Tickets the desk raised about the company aren't shown. A colleague's ticket is read-only.
+- **What they don't.** Work notes, history, who handles a ticket and in which group, priority, category, SLA, time, assets, custom fields, approvals, AgentDesk and AI assistants.
+- **Marking things for customers.** Articles, catalog items, services and status notices each have *Customers can see it too*, shown while the CRM is on and off to start with. An article must also be published, and a catalog item shown in the catalog. A notice needs its own mark and at least one service marked too; its incident is never mentioned. Showing a notice later shows its earlier updates as well, so read them first.
+- **When it ends.** Ending access, marking the contact as having left, erasing them or turning the CRM off stops them at their next click. Moving a contact to another company turns the company-wide view off.
+- **By email.** While the CRM is on, someone unknown who writes to the support mailbox gets a customer account, not a requester's. It can't sign in until they have portal access.
+
+**How it's kept shut.** Customers have the role `customer`, always alone, which can't be picked in user forms, imports, access rules or config sets. Access rules don't apply to them, not even one for everyone: what they can do is fixed in `src/access/customer-access.ts`. `CustomerGuard` refuses them every endpoint not marked `@OpenToCustomers()`, so **a new endpoint is closed to customers until you open it**, and tickets are answered field by field from `src/tickets/customer-view.ts`, so a new field stays internal too. `test/customer-portal.e2e-spec.ts` signs in as a customer and tries every route; opening one means adding it to the list there.
+
+An email address has one account across all workspaces. Someone who already has an account with a password, here or in another workspace, can't be let in as a customer with the same address.
+
+`PUT /api/contacts/:id/portal` (`{ companyTickets }`), `POST …/portal/password`, `DELETE …/portal`. Articles, catalog items, services and notices take `visibility` (`internal` or `customers`). Migration `0033_customer_portal` marks everything internal. Back up before applying it to the pilot.
 
 ## Merging duplicate tickets
 

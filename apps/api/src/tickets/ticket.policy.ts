@@ -1,7 +1,7 @@
 import { Policy } from '@nestjs/authorization';
 import { AccessService, tableFor, type TicketFacts } from '../access/access.service.js';
 import type { TicketStatus, TicketType } from '../database/schema.js';
-import { isStaff, type User } from '../users/user.js';
+import { isCustomer, isStaff, type User } from '../users/user.js';
 import { EDITABLE } from './workflow.js';
 
 export { tableFor };
@@ -63,7 +63,7 @@ export class TicketPolicy {
 
   /** Fill in the columns admins added, while the ticket is open. */
   async updateCustom(user: User, ticket: TicketAccess) {
-    return EDITABLE.includes(ticket.status) && (await this.access.canTicket(user, 'write', ticket));
+    return !isCustomer(user) && EDITABLE.includes(ticket.status) && (await this.access.canTicket(user, 'write', ticket));
   }
 
   /** Move the ticket along its workflow (the workflow then says who makes which move). */

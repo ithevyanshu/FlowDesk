@@ -29,12 +29,13 @@ import {
   groups,
   listLayouts,
   PRIORITIES,
-  ROLES,
+  INSIDE_ROLES,
   slaPolicies,
   tableFields,
   TICKET_TYPES,
   topics,
   users,
+  VISIBILITIES,
   type CatalogField,
   type TopicFlow,
 } from '../database/schema.js';
@@ -415,6 +416,8 @@ const catalogAdapter: Adapter = {
       requiresApproval: z.boolean(),
       formFields: z.array(z.record(z.string(), z.unknown())).max(50),
       active: z.boolean(),
+      /** Missing from sets made before customers could sign in: left as it is on the target. */
+      visibility: z.enum(VISIBILITIES).optional(),
       custom,
       approvers: z.array(z.string().max(320)).max(10),
     })
@@ -443,6 +446,7 @@ const catalogAdapter: Adapter = {
         requiresApproval: c.requiresApproval,
         formFields: c.formFields,
         active: c.active,
+        visibility: c.visibility,
         custom: c.custom,
         approvers: approvers.map((a) => a.email),
       },
@@ -479,6 +483,7 @@ const catalogAdapter: Adapter = {
         'Its form',
       ) as CatalogField[],
       active: d.active as boolean,
+      visibility: d.visibility as (typeof VISIBILITIES)[number] | undefined,
       custom: d.custom as Record<string, unknown>,
     };
     let id = targetId;
@@ -792,7 +797,7 @@ const aclAdapter: Adapter = {
       table: z.enum(ACCESS_TABLES),
       operation: z.enum(ACL_OPERATIONS),
       field: z.string().max(60).nullable(),
-      roles: z.array(z.enum(ROLES)).max(ROLES.length),
+      roles: z.array(z.enum(INSIDE_ROLES)).max(INSIDE_ROLES.length),
       condition: z.enum(ACL_CONDITIONS),
       description: text(500),
       active: z.boolean(),

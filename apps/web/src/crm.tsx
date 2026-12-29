@@ -57,6 +57,9 @@ export interface ContactListItem {
 export interface Contact extends Omit<ContactListItem, 'company'> {
   company: CompanyBrief | null
   account: { id: string; name: string; email: string } | null
+  /** How they sign in to the customer portal; null when they can't. */
+  portal: { companyTickets: boolean } | null
+  canManagePortal: boolean
   notes: string
   erasedAt: string | null
   canEdit: boolean

@@ -8,7 +8,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { SlaService } from '../sla/sla.service.js';
 import { OPEN_SUBTASK } from '../subtasks/subtask-workflow.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
-import { isStaff, type User } from '../users/user.js';
+import { isCustomer, isStaff, type User } from '../users/user.js';
 import { TicketsService } from './tickets.service.js';
 import { EDITABLE } from './workflow.js';
 
@@ -40,6 +40,7 @@ export class TicketMergeService {
     if (merged?.survivorId === duplicate.id) throw new BadRequestException(`${survivor.number} is already a duplicate of ${duplicate.number}`);
     if (OVER.includes(survivor.status)) throw new BadRequestException(`${survivor.number} is ${survivor.status}, so nothing can be merged into it`);
     if (OVER.includes(duplicate.status)) throw new BadRequestException(`${duplicate.number} is already ${duplicate.status}`);
+    await this.keepApart(duplicate, survivor);
     if (!EDITABLE.includes(survivor.status) && (await this.hasOpenWork(duplicate.id)))
       throw new BadRequestException(`${duplicate.number} still has open subtasks or child tickets, and ${survivor.number} is no longer being worked`);
 
@@ -82,6 +83,18 @@ export class TicketMergeService {
       await this.notifications.notify(tx, { type: 'merged', ticketId: survivor.id, actorId: user.id, duplicateId: duplicate.id });
     });
     return this.tickets.findOne(user, survivor.id);
+  }
+
+  /**
+   * Merging shows each side the other's conversation. When a customer can see either ticket, both must
+   * have been raised at the same company: never another customer's words, nor the workspace's own.
+   */
+  private async keepApart(duplicate: Row, survivor: Row) {
+    const [a, b] = await this.access.customersOn([duplicate.id, survivor.id]);
+    if (!a.seen && !b.seen) return;
+    if (a.requesterId === b.requesterId) return;
+    if (a.companyId && a.companyId === b.companyId && a.fromCompany && b.fromCompany) return;
+    throw new BadRequestException(`A customer can see one of these tickets, and merging would show them the other’s conversation. Only tickets raised at the same company can be merged. Answer ${duplicate.number} on its own.`);
   }
 
   /** Tickets merged into the duplicate earlier follow it, so every duplicate points at a live ticket. */
@@ -185,9 +198,13 @@ export class TicketMergeService {
 
   async addAffected(user: User, ref: string, userId: string) {
     const ticket = await this.open(user, ref);
-    const person = await this.db.query.users.findFirst({ where: and(eq(users.id, userId), inOrg(users.orgId)), columns: { id: true, name: true, active: true } });
+    const person = await this.db.query.users.findFirst({ where: and(eq(users.id, userId), inOrg(users.orgId)), columns: { id: true, name: true, active: true, roles: true } });
     if (!person?.active) throw new BadRequestException('Person not found');
     if (person.id === ticket.requesterId) throw new BadRequestException(`${person.name} raised this ticket`);
+    if (isCustomer(person)) {
+      const company = await this.access.companyOfCustomer(person.id);
+      if (!company || company !== ticket.companyId) throw new BadRequestException(`${person.name} is a customer, and this ticket isn’t their company’s`);
+    }
     await this.affect(ticket, person, user.id);
     return this.tickets.findOne(user, ticket.id);
   }

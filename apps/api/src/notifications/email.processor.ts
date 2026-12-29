@@ -10,6 +10,8 @@ import { ChangeMail } from './change.mail.js';
 import { EMAILS_QUEUE, type EmailJob } from './email.jobs.js';
 import { FollowUpMail } from './follow-up.mail.js';
 import type { ChangeEvent, FollowUpEvent, StatusEvent, TicketEvent } from './notification-events.js';
+import { maySignIn } from '../crm/portal-access.js';
+import { isCustomer, type User } from '../users/user.js';
 import { LINK_DAYS, signApprovalLink } from '../tickets/approval-links.js';
 import { appUrl } from './layout.js';
 import { SentEmailsRepository } from './sent-emails.repository.js';
@@ -95,8 +97,9 @@ export class EmailProcessor extends WorkerHost {
   }
 
   /** About the services this person asked for; nothing when they stopped asking meanwhile. */
-  private async statusMail(event: StatusEvent, recipient: { id: string; name: string }) {
-    const changed = new Map(event.changed.map((c) => [c.serviceId, c.status]));
+  private async statusMail(event: StatusEvent, recipient: Pick<User, 'id' | 'name' | 'roles'>) {
+    const outside = isCustomer(recipient);
+    const changed = new Map(((outside ? event.forCustomers : event.changed) ?? []).map((c) => [c.serviceId, c.status]));
     const [notice, update, mine] = await Promise.all([
       this.db.query.statusNotices.findFirst({ where: eq(statusNotices.id, event.noticeId) }),
       this.db.query.noticeUpdates.findFirst({ where: eq(noticeUpdates.id, event.updateId) }),
@@ -104,9 +107,11 @@ export class EmailProcessor extends WorkerHost {
         .select({ id: services.id, name: services.name })
         .from(services)
         .innerJoin(serviceSubscriptions, and(eq(serviceSubscriptions.serviceId, services.id), eq(serviceSubscriptions.userId, recipient.id)))
-        .where(inArray(services.id, [...changed.keys()])),
+        .where(and(inArray(services.id, [...changed.keys()]), outside ? eq(services.visibility, 'customers') : undefined)),
     ]);
     if (!notice || !update || !mine.length) return null;
+    // Still for customers, and still a customer who can sign in, now that it's being sent.
+    if (outside && (notice.visibility !== 'customers' || !(await maySignIn(this.db, recipient)))) return null;
     const data = {
       recipient: { name: recipient.name },
       notice: { title: notice.title },
@@ -143,7 +148,7 @@ export class EmailProcessor extends WorkerHost {
     return approve && reject ? { approve: `${appUrl()}/approval/${approve}`, reject: `${appUrl()}/approval/${reject}` } : null;
   }
 
-  private async ticketMail(event: TicketEvent, recipient: { id: string; name: string }) {
+  private async ticketMail(event: TicketEvent, recipient: Pick<User, 'id' | 'name' | 'roles'>) {
     const ticket = await this.db.query.tickets.findFirst({ where: eq(tickets.id, event.ticketId) });
     if (!ticket) return null;
     const comment =
@@ -159,7 +164,8 @@ export class EmailProcessor extends WorkerHost {
         priority: ticket.priority,
         status: ticket.status,
         requesterName: (await this.name(ticket.requesterId)) ?? 'the requester',
-        groupName: await this.groupName(ticket.assignedGroupId),
+        // Which queue it's in is the desk's business.
+        groupName: isCustomer(recipient) ? null : await this.groupName(ticket.assignedGroupId),
       },
       actorName: 'actorId' in event ? await this.name(event.actorId) : null,
       comment,

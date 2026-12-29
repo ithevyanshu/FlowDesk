@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, ApiError, formatDate, KB_STATUS_LABEL, type KbArticle } from '../api'
+import { CustomersTag } from '../CustomerVisibility'
 import { Markdown } from '../Markdown'
 import { usePaths } from '../paths'
 
@@ -60,7 +61,8 @@ export default function Article() {
       </div>
       <p className="article-meta">
         {article.status !== 'published' && <span className={`kb-status ${article.status}`}>{KB_STATUS_LABEL[article.status]}</span>}
-        {article.category?.name ?? 'General'}, updated {formatDate(article.updatedAt)}
+        {!paths.portal && <CustomersTag value={article.visibility} />}
+        {article.category ? `${article.category.name}, updated` : paths.portal ? 'Updated' : 'General, updated'} {formatDate(article.updatedAt)}
         {!paths.portal && article.problem && (
           <>
             , from problem <Link to={`/problems/${article.problem.number}`}>{article.problem.number}</Link>

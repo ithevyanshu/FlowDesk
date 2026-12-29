@@ -5,6 +5,7 @@ import { FieldsService } from '../fields/fields.service.js';
 import type { Db } from '../database/db.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { auditLog, catalogItemApprovers, catalogItems, categories, groups, users } from '../database/schema.js';
+import { isCustomer, type User } from '../users/user.js';
 import type { CreateCatalogItemDto, UpdateCatalogItemDto } from './catalog.schemas.js';
 import { ConfigRecorder } from '../config-sets/recorder.service.js';
 
@@ -33,7 +34,15 @@ export class CatalogService {
   ) {}
 
   /** What requesters can order. */
-  listActive() {
+  async listActive(user: User) {
+    if (isCustomer(user)) {
+      const { id, name, description, requiresApproval, formFields } = publicColumns;
+      return this.db
+        .select({ id, name, description, requiresApproval, formFields })
+        .from(catalogItems)
+        .where(and(inOrg(catalogItems.orgId), eq(catalogItems.active, true), eq(catalogItems.visibility, 'customers')))
+        .orderBy(asc(catalogItems.name));
+    }
     return this.db.select(publicColumns).from(catalogItems).where(and(inOrg(catalogItems.orgId), eq(catalogItems.active, true))).orderBy(asc(catalogItems.name));
   }
 
@@ -41,7 +50,7 @@ export class CatalogService {
   async listAll() {
     const [items, chains] = await Promise.all([
       this.db
-        .select({ ...publicColumns, fulfilmentGroupId: catalogItems.fulfilmentGroupId, active: catalogItems.active, custom: catalogItems.custom })
+        .select({ ...publicColumns, fulfilmentGroupId: catalogItems.fulfilmentGroupId, active: catalogItems.active, visibility: catalogItems.visibility, custom: catalogItems.custom })
         .from(catalogItems)
         .where(inOrg(catalogItems.orgId))
         .orderBy(asc(catalogItems.name)),

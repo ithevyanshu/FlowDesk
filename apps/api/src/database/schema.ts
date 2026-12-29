@@ -33,9 +33,15 @@ const updatedAt = () =>
 
 // ---------------------------------------------------------------- enums
 
-/** list_editor chooses the columns everyone sees on each list; sales works deals, and no tickets (isStaff). */
-export const ROLES = ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor', 'sales'] as const;
+/**
+ * list_editor chooses the columns everyone sees on each list; sales works deals, and no tickets (isStaff).
+ * customer is someone from outside with a contact here: never together with another role, given only
+ * from the contact's page, and with access fixed in code (access/customer-access.ts), not by rules.
+ */
+export const ROLES = ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor', 'sales', 'customer'] as const;
 export type Role = (typeof ROLES)[number];
+/** The roles an admin gives people here, and that access rules name. */
+export const INSIDE_ROLES = ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor', 'sales'] as const satisfies readonly Role[];
 export const roleEnum = pgEnum('role', ROLES);
 
 /** What a person shows the desk: whether to route work to them now. */
@@ -56,6 +62,13 @@ export const aclOperationEnum = pgEnum('acl_operation', ACL_OPERATIONS);
 export const ACL_CONDITIONS = ['all', 'requested_by_me', 'my_groups', 'assigned_to_me', 'awaiting_my_approval', 'owned_by_me'] as const;
 export type AclCondition = (typeof ACL_CONDITIONS)[number];
 export const aclConditionEnum = pgEnum('acl_condition', ACL_CONDITIONS);
+
+/** Who may see an article, a catalog item, a service or a notice: the workspace's own people, or customers who sign in as well. */
+export const VISIBILITIES = ['internal', 'customers'] as const;
+export type Visibility = (typeof VISIBILITIES)[number];
+export const visibilityEnum = pgEnum('visibility', VISIBILITIES);
+/** Internal unless someone says otherwise, so nothing reaches customers by accident. */
+const visibility = () => visibilityEnum('visibility').notNull().default('internal');
 
 export const TICKET_TYPES = ['incident', 'service_request'] as const;
 export type TicketType = (typeof TICKET_TYPES)[number];
@@ -207,7 +220,7 @@ export const users = pgTable('users', {
   custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-}, (t) => [index().on(t.orgId)]);
+}, (t) => [index().on(t.orgId), check('users_customer_alone', sql`not ('customer' = any(${t.roles}::text[])) or cardinality(${t.roles}) = 1`)]);
 
 /**
  * Links a user to an external identity provider (OIDC: Entra ID, Google, Okta...).
@@ -346,6 +359,7 @@ export const catalogItems = pgTable('catalog_items', {
   requiresApproval: boolean('requires_approval').notNull().default(false),
   formFields: jsonb('form_fields').$type<CatalogField[]>().notNull().default([]),
   active: boolean('active').notNull().default(true),
+  visibility: visibility(),
   /** Values of the columns admins added to this table (table_fields), by key. */
   custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
 
@@ -694,6 +708,8 @@ export const contacts = pgTable(
     noPhone: boolean('no_phone').notNull().default(false),
     /** False once they've left. */
     active: boolean('active').notNull().default(true),
+    /** Signed in, they see every ticket raised by someone at their company, not only their own. */
+    seesCompanyTickets: boolean('sees_company_tickets').notNull().default(false),
     notes: text('notes').notNull().default(''),
     /** When an admin erased their personal data; the row stays so what points at it still does. */
     erasedAt: at('erased_at'),
@@ -982,6 +998,7 @@ export const kbArticles = pgTable(
     body: text('body').notNull(),
     categoryId: uuid('category_id').references(() => categories.id, { onDelete: 'set null' }),
     status: kbStatusEnum('status').notNull().default('draft'),
+    visibility: visibility(),
     authorId: uuid('author_id')
       .notNull()
       .references(() => users.id),
@@ -1461,6 +1478,7 @@ export const services = pgTable(
     description: text('description').notNull().default(''),
     position: integer('position').notNull().default(0),
     active: boolean('active').notNull().default(true),
+    visibility: visibility(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1474,6 +1492,7 @@ export const statusNotices = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     orgId: orgId(),
     title: text('title').notNull(),
+    visibility: visibility(),
     startedAt: at('started_at').notNull(),
     resolvedAt: at('resolved_at'),
     /** The incident behind it: people with the same problem join it instead of raising their own. */

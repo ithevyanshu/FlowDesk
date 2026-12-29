@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query
 import { z } from 'zod';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
+import { OpenToCustomers } from '../access/customer-access.js';
 import type { User } from '../users/user.js';
 import {
   createTicketSchema,
@@ -36,17 +37,20 @@ export class TicketsController {
   ) {}
 
   @Post()
+  @OpenToCustomers()
   @RateLimit('records')
   create(@CurrentUser() user: User, @Body({ schema: createTicketSchema }) body: CreateTicketDto) {
     return this.ticketsService.create(user, body);
   }
 
   @Get()
+  @OpenToCustomers()
   findAll(@CurrentUser() user: User, @Query({ schema: listTicketsSchema }) query: ListTicketsQuery) {
     return this.ticketsService.findAll(user, query);
   }
 
   @Get(':ref')
+  @OpenToCustomers()
   findOne(@CurrentUser() user: User, @Param('ref', { schema: ticketRefSchema }) ref: string) {
     return this.ticketsService.findOne(user, ref);
   }
@@ -61,6 +65,7 @@ export class TicketsController {
   }
 
   @Post(':ref/transitions')
+  @OpenToCustomers()
   @HttpCode(200)
   transition(
     @CurrentUser() user: User,

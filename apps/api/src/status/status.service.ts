@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gt, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { AccessService } from '../access/access.service.js';
 import type { Db } from '../database/db.js';
 import {
@@ -19,11 +19,16 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { TicketMergeService } from '../tickets/ticket-merge.service.js';
 import { TicketsService } from '../tickets/tickets.service.js';
-import { isStaff, type User } from '../users/user.js';
+import { isCustomer, isStaff, type User } from '../users/user.js';
 import type { CreateNoticeDto, ListNoticesQuery, NoticeUpdateDto, ServiceDto, UpdateNoticeDto } from './status.schemas.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type Notice = typeof statusNotices.$inferSelect;
+
+interface Statuses {
+  all: Map<string, ServiceStatus>;
+  customers: Map<string, ServiceStatus>;
+}
 
 /** How far back the status page looks. */
 export const HISTORY_DAYS = 7;
@@ -53,7 +58,7 @@ export class StatusService {
       this.db
         .select()
         .from(services)
-        .where(and(inOrg(services.orgId), eq(services.active, true)))
+        .where(and(inOrg(services.orgId), eq(services.active, true), isCustomer(user) ? eq(services.visibility, 'customers') : undefined))
         .orderBy(asc(services.position), asc(sql`lower(${services.name})`)),
       this.db.select({ id: serviceSubscriptions.serviceId }).from(serviceSubscriptions).where(eq(serviceSubscriptions.userId, user.id)),
       this.describe(user, or(isNull(statusNotices.resolvedAt), gt(statusNotices.resolvedAt, since))!),
@@ -80,7 +85,7 @@ export class StatusService {
 
   /** Notices that are over, newest first. */
   async past(user: User, { page, pageSize }: ListNoticesQuery) {
-    const where = isNotNull(statusNotices.resolvedAt);
+    const where = and(isNotNull(statusNotices.resolvedAt), this.shownTo(user))!;
     const [items, [total]] = await Promise.all([
       this.describe(user, where, { limit: pageSize, offset: (page - 1) * pageSize }),
       this.db
@@ -132,7 +137,7 @@ export class StatusService {
   }
 
   async subscribe(user: User, serviceId: string, on: boolean) {
-    await this.known([serviceId]);
+    await this.known([serviceId], isCustomer(user));
     if (on) await this.db.insert(serviceSubscriptions).values({ serviceId, userId: user.id }).onConflictDoNothing();
     else await this.db.delete(serviceSubscriptions).where(and(eq(serviceSubscriptions.serviceId, serviceId), eq(serviceSubscriptions.userId, user.id)));
     return { subscribed: on };
@@ -143,28 +148,33 @@ export class StatusService {
   async post(user: User, input: CreateNoticeDto) {
     const ids = input.services.map((s) => s.serviceId);
     await this.known(ids);
+    if (input.visibility === 'customers') await this.forCustomers(ids);
     const ticketId = input.incident ? await this.incident(user, input.incident) : null;
     const id = await this.db.transaction(async (tx) => {
       const before = await this.statuses(tx, ids);
       const [notice] = await tx
         .insert(statusNotices)
-        .values({ orgId: orgId(), title: input.title, startedAt: input.startedAt ?? new Date(), ticketId, createdById: user.id })
+        .values({ orgId: orgId(), title: input.title, startedAt: input.startedAt ?? new Date(), visibility: input.visibility, ticketId, createdById: user.id })
         .returning();
       await tx.insert(noticeServices).values(input.services.map(({ serviceId, status }) => ({ noticeId: notice.id, serviceId, status, peak: status })));
       await this.say(tx, user, notice, input.message, before);
       await this.audit(tx, 'status_notice', notice.id, user.id, 'created', {
         title: { from: null, to: input.title },
         incident: { from: null, to: input.incident ?? null },
+        visibility: { from: null, to: input.visibility },
       });
       return notice.id;
     });
     return this.findNotice(user, id);
   }
 
-  /** Its title, and the incident it belongs to. */
+  /** Its title, the incident it belongs to, and whether customers see it. */
   async edit(user: User, id: string, input: UpdateNoticeDto) {
     const before = await this.row(id);
+    if (input.visibility === 'customers' && before.visibility !== 'customers')
+      await this.forCustomers((await this.db.select({ id: noticeServices.serviceId }).from(noticeServices).where(eq(noticeServices.noticeId, id))).map((s) => s.id));
     const set = {
+      ...(input.visibility && { visibility: input.visibility }),
       ...(input.title && { title: input.title }),
       ...(input.incident !== undefined && { ticketId: input.incident && (await this.incident(user, input.incident)) }),
     };
@@ -173,6 +183,7 @@ export class StatusService {
         await tx.update(statusNotices).set(set).where(eq(statusNotices.id, id));
         await this.audit(tx, 'status_notice', id, user.id, 'updated', {
           ...(input.title && input.title !== before.title && { title: { from: before.title, to: input.title } }),
+          ...(input.visibility && input.visibility !== before.visibility && { visibility: { from: before.visibility, to: input.visibility } }),
           ...(input.incident !== undefined && { incident: { from: before.ticketId, to: input.incident } }),
         });
       });
@@ -223,32 +234,57 @@ export class StatusService {
   // ---------------------------------------------------------------- helpers
 
   /** Adds an update's text, and tells subscribers of the services whose status it changed. */
-  private async say(tx: Tx, user: User, notice: Notice, body: string, before: Map<string, ServiceStatus>) {
+  private async say(tx: Tx, user: User, notice: Notice, body: string, before: Statuses) {
     const [update] = await tx.insert(noticeUpdates).values({ noticeId: notice.id, body, authorId: user.id }).returning({ id: noticeUpdates.id });
-    const after = await this.statuses(tx, [...before.keys()]);
-    const changed = [...after].filter(([id, status]) => before.get(id) !== status).map(([serviceId, status]) => ({ serviceId, status }));
-    if (changed.length) await this.notifications.notify(tx, { type: 'service_status', noticeId: notice.id, updateId: update.id, actorId: user.id, changed });
+    const after = await this.statuses(tx, [...before.all.keys()]);
+    const changes = (from: Map<string, ServiceStatus>, to: Map<string, ServiceStatus>) =>
+      [...to].filter(([id, status]) => from.get(id) !== status).map(([serviceId, status]) => ({ serviceId, status }));
+    const changed = changes(before.all, after.all);
+    // What an internal notice says about a service never reaches customers, not even as its status.
+    const forCustomers = notice.visibility === 'customers' ? changes(before.customers, after.customers) : [];
+    if (changed.length || forCustomers.length)
+      await this.notifications.notify(tx, { type: 'service_status', noticeId: notice.id, updateId: update.id, actorId: user.id, changed, forCustomers });
   }
 
-  /** How these services are now: the worst each open notice says. */
-  private async statuses(tx: Pick<Db, 'select'>, ids: string[]) {
+  /** How these services are now: as everyone here sees them, and as customers do. */
+  private async statuses(tx: Pick<Db, 'select'>, ids: string[]): Promise<Statuses> {
+    return { all: await this.worstOf(tx, ids), customers: await this.worstOf(tx, ids, eq(statusNotices.visibility, 'customers')) };
+  }
+
+  /** The worst each open notice says about these services. */
+  private async worstOf(tx: Pick<Db, 'select'>, ids: string[], which?: SQL) {
     const map = new Map<string, ServiceStatus>(ids.map((id) => [id, 'operational']));
     if (!ids.length) return map;
     const rows = await tx
       .select({ id: noticeServices.serviceId, status: sql<ServiceStatus>`max(${noticeServices.status})` })
       .from(noticeServices)
       .innerJoin(statusNotices, eq(statusNotices.id, noticeServices.noticeId))
-      .where(and(inArray(noticeServices.serviceId, ids), isNull(statusNotices.resolvedAt)))
+      .where(and(inArray(noticeServices.serviceId, ids), isNull(statusNotices.resolvedAt), which))
       .groupBy(noticeServices.serviceId);
     for (const r of rows) map.set(r.id, r.status);
     return map;
+  }
+
+  /** The notices this person may see: customers only those for them, about a service they may see. */
+  private shownTo(user: User): SQL | undefined {
+    if (!isCustomer(user)) return undefined;
+    return and(
+      eq(statusNotices.visibility, 'customers'),
+      exists(
+        this.db
+          .select({ one: sql`1` })
+          .from(noticeServices)
+          .innerJoin(services, eq(services.id, noticeServices.serviceId))
+          .where(and(eq(noticeServices.noticeId, statusNotices.id), eq(services.visibility, 'customers'))),
+      ),
+    );
   }
 
   private async describe(user: User, where: SQL, page?: { limit: number; offset: number }) {
     const rows = await this.db
       .select()
       .from(statusNotices)
-      .where(and(inOrg(statusNotices.orgId), where))
+      .where(and(inOrg(statusNotices.orgId), where, this.shownTo(user)))
       .orderBy(desc(statusNotices.startedAt), desc(statusNotices.id))
       .limit(page?.limit ?? 200)
       .offset(page?.offset ?? 0);
@@ -256,12 +292,13 @@ export class StatusService {
     const ids = rows.map((r) => r.id);
     const ticketIds = [...new Set(rows.flatMap((r) => (r.ticketId ? [r.ticketId] : [])))];
     const staff = isStaff(user);
+    const outside = isCustomer(user);
     const [on, updates, incidents, visible] = await Promise.all([
       this.db
         .select({ noticeId: noticeServices.noticeId, id: services.id, name: services.name, status: noticeServices.status, peak: noticeServices.peak })
         .from(noticeServices)
         .innerJoin(services, eq(services.id, noticeServices.serviceId))
-        .where(inArray(noticeServices.noticeId, ids))
+        .where(and(inArray(noticeServices.noticeId, ids), outside ? eq(services.visibility, 'customers') : undefined))
         .orderBy(asc(services.position), asc(sql`lower(${services.name})`)),
       this.db
         .select({ noticeId: noticeUpdates.noticeId, id: noticeUpdates.id, body: noticeUpdates.body, createdAt: noticeUpdates.createdAt, author: users.name })
@@ -269,7 +306,7 @@ export class StatusService {
         .leftJoin(users, eq(users.id, noticeUpdates.authorId))
         .where(inArray(noticeUpdates.noticeId, ids))
         .orderBy(desc(noticeUpdates.createdAt)),
-      Promise.all(ticketIds.map((id) => this.tickets.row(id))),
+      outside ? [] : Promise.all(ticketIds.map((id) => this.tickets.row(id))),
       this.readable(user, ticketIds),
     ]);
     return rows.map((n) => {
@@ -278,6 +315,7 @@ export class StatusService {
       return {
         id: n.id,
         title: n.title,
+        ...(!outside && { visibility: n.visibility }),
         startedAt: n.startedAt,
         resolvedAt: n.resolvedAt,
         services: on.filter((s) => s.noticeId === n.id).map(({ noticeId: _n, ...s }) => s),
@@ -308,12 +346,22 @@ export class StatusService {
     return notice;
   }
 
-  private async known(ids: string[]) {
+  private async known(ids: string[], forCustomers = false) {
     const rows = await this.db
       .select({ id: services.id })
       .from(services)
-      .where(and(inArray(services.id, ids), inOrg(services.orgId), eq(services.active, true)));
+      .where(and(inArray(services.id, ids), inOrg(services.orgId), eq(services.active, true), forCustomers ? eq(services.visibility, 'customers') : undefined));
     if (rows.length !== new Set(ids).size) throw new BadRequestException('Service not found');
+  }
+
+  /** A notice for customers needs something in it that they can see. */
+  private async forCustomers(ids: string[]) {
+    const [seen] = await this.db
+      .select({ id: services.id })
+      .from(services)
+      .where(and(inArray(services.id, ids), inOrg(services.orgId), eq(services.visibility, 'customers')))
+      .limit(1);
+    if (!seen) throw new BadRequestException('Customers can’t see any of these services. Show one of them to customers first');
   }
 
   /** The incident to link: people who join it can read it, so only someone who may change it links it. */

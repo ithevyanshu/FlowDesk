@@ -9,7 +9,8 @@ import { FieldsService } from '../fields/fields.service.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { sortOrder } from '../tickets/tickets.service.js';
 import { normalizeEmail } from '../users/normalize-email.js';
-import type { User } from '../users/user.js';
+import { isCustomer, type User } from '../users/user.js';
+import { UserPolicy } from '../users/user.policy.js';
 import { CompaniesService } from './companies.service.js';
 import { CompanyPolicy, ContactPolicy } from './crm.policies.js';
 import type { CreateContactDto, ListContactsQuery, SimilarContactsQuery, UpdateContactDto } from './crm.schemas.js';
@@ -137,16 +138,30 @@ export class ContactsService {
         contact: contacts,
         company: { id: companies.id, number: companies.number, name: companies.name, status: companies.status },
         account: { id: users.id, name: users.name, email: users.email },
+        portal: sql<boolean>`coalesce('customer' = any(${users.roles}) and ${users.active} and ${users.passwordHash} is not null, false)`,
       })
       .from(contacts)
       .leftJoin(companies, eq(companies.id, contacts.companyId))
       .leftJoin(users, eq(users.id, contacts.userId))
       .where(and(eq(contacts.id, id), inOrg(contacts.orgId)));
     if (!row) throw new NotFoundException('No such contact');
-    const { orgId: _o, companyId: _c, userId: _u, createdById: _b, ...fields } = row.contact;
+    const { orgId: _o, companyId: _c, userId: _u, createdById: _b, seesCompanyTickets, ...fields } = row.contact;
     const erased = !!row.contact.erasedAt;
-    const [canEdit, canErase] = await Promise.all([this.authorizationService.can(ContactPolicy, 'update', user), this.authorizationService.can(ContactPolicy, 'erase', user)]);
-    return { ...fields, company: row.company, account: row.account, canEdit: canEdit && !erased, canErase: canErase && !erased };
+    const [canEdit, canErase, canManage] = await Promise.all([
+      this.authorizationService.can(ContactPolicy, 'update', user),
+      this.authorizationService.can(ContactPolicy, 'erase', user),
+      this.authorizationService.can(UserPolicy, 'manage', user),
+    ]);
+    return {
+      ...fields,
+      company: row.company,
+       account: row.account,
+      /** Whether they sign in to the customer portal, and what they see there. */
+      portal: row.portal ? { companyTickets: seesCompanyTickets } : null,
+      canEdit: canEdit && !erased,
+      canErase: canErase && !erased,
+      canManagePortal: canEdit && canManage && !erased,
+    };
   }
 
   async update(user: User, id: string, input: UpdateContactDto) {
@@ -167,9 +182,15 @@ export class ContactsService {
       if ((company?.id ?? null) !== row.companyId) {
         set.companyId = company?.id ?? null;
         edits.company = { from: before.company?.name ?? null, to: company?.name ?? null };
+        // Seeing a whole company's tickets was allowed for the company they were at, not the next one.
+        if (row.seesCompanyTickets) {
+          set.seesCompanyTickets = false;
+          edits.seesCompanyTickets = { from: true, to: false };
+        }
       }
     }
     if (input.userId !== undefined && input.userId !== row.userId) {
+      if (before.portal) throw new ConflictException('They sign in to the customer portal with this account. Remove their portal access first');
       const account = input.userId ? await this.account(input.userId) : null;
       set.userId = account?.id ?? null;
       edits.account = { from: before.account?.name ?? null, to: account?.name ?? null };
@@ -208,11 +229,13 @@ export class ContactsService {
   /**
    * Someone asked to be forgotten: their details go from the contact, and what they were changed
    * from and to goes from its history. The row stays, nameless, for what points at it. Database
-   * backups and files exported earlier still hold them.
+   * backups and files exported earlier still hold them. An account that was only theirs as a
+   * customer is emptied too; its id is returned, for its sessions to be ended.
    */
-  async erase(user: User, id: string) {
+  async erase(user: User, id: string): Promise<string | null> {
     await this.authorizationService.authorize(ContactPolicy, 'erase', user);
-    await this.db.transaction(async (tx) => {
+    const before = await this.row(id);
+    return this.db.transaction(async (tx) => {
       const erased = await tx
         .update(contacts)
         .set({
@@ -223,6 +246,7 @@ export class ContactsService {
           notes: '',
           companyId: null,
           userId: null,
+          seesCompanyTickets: false,
           custom: {},
           active: false,
           noEmail: true,
@@ -239,8 +263,15 @@ export class ContactsService {
       // What was written about them goes as well; that there was a call, and when, stays.
       await tx.update(activities).set({ title: 'Erased', notes: '' }).where(eq(activities.contactId, id));
       await this.audit(tx, id, user.id, 'erased', {});
+      const owner = before.userId ? eq(users.id, before.userId) : before.email ? eq(users.email, before.email) : null;
+      if (!owner) return null;
+      const [account] = await tx
+        .update(users)
+        .set({ name: 'Erased contact', email: sql`'erased-' || ${users.id} || '@example.invalid'`, passwordHash: null, active: false, custom: {} })
+        .where(and(owner, inOrg(users.orgId), sql`'customer' = any(${users.roles})`))
+        .returning({ id: users.id });
+      return account?.id ?? null;
     });
-    return this.findOne(user, id);
   }
 
   /** Who has this address already, and the companies its domain belongs to. */
@@ -291,8 +322,10 @@ export class ContactsService {
   }
 
   private async account(id: string) {
-    const account = await this.db.query.users.findFirst({ where: and(eq(users.id, id), inOrg(users.orgId)), columns: { id: true, name: true } });
+    const account = await this.db.query.users.findFirst({ where: and(eq(users.id, id), inOrg(users.orgId)), columns: { id: true, name: true, roles: true } });
     if (!account) throw new BadRequestException('No such account');
+    // An outsider's account is tied to a contact by giving that contact portal access, and in no other way.
+    if (isCustomer(account)) throw new BadRequestException(`${account.name} is a customer’s account. Give this contact portal access instead`);
     return account;
   }
 

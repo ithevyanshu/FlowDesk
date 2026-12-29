@@ -6,7 +6,7 @@ import type { Db } from '../database/db.js';
 import { auditLog, categories, kbArticles, kbSearchVector, problems, users } from '../database/schema.js';
 import { AccessService } from '../access/access.service.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
-import type { User } from '../users/user.js';
+import { isCustomer, type User } from '../users/user.js';
 import type { CreateArticleDto, ListArticlesQuery, UpdateArticleDto } from './kb.schemas.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -61,7 +61,10 @@ export class KbService {
     if (!this.access.can(user, 'knowledge', 'write')) filters.push(eq(kbArticles.status, 'published'));
     else if (query.status) filters.push(eq(kbArticles.status, query.status));
     else filters.push(ne(kbArticles.status, 'archived'));
-    if (query.categoryId) filters.push(eq(kbArticles.categoryId, query.categoryId));
+    // Customers aren't shown categories, which are how the desk sorts its work, nor may they filter by one.
+    const outside = isCustomer(user);
+    if (outside) filters.push(eq(kbArticles.visibility, 'customers'));
+    else if (query.categoryId) filters.push(eq(kbArticles.categoryId, query.categoryId));
     const tsq = query.q ? searchQuery(query.q) : null;
     if (query.q && !tsq) return [];
     const vector = kbSearchVector(kbArticles.title, kbArticles.body);
@@ -74,6 +77,7 @@ export class KbService {
         title: kbArticles.title,
         body: kbArticles.body,
         status: kbArticles.status,
+        visibility: kbArticles.visibility,
         category: { id: categories.id, name: categories.name },
         publishedAt: kbArticles.publishedAt,
         updatedAt: kbArticles.updatedAt,
@@ -83,7 +87,7 @@ export class KbService {
       .where(and(...filters))
       .orderBy(...(tsq ? [sql`ts_rank(${vector}, to_tsquery('english', ${tsq})) desc`] : []), desc(kbArticles.updatedAt))
       .limit(query.limit);
-    return rows.map(({ body, category, ...row }) => ({ ...row, category: category?.id ? category : null, excerpt: excerpt(body) }));
+    return rows.map(({ body, category, ...row }) => ({ ...row, category: category?.id && !outside ? category : null, excerpt: excerpt(body) }));
   }
 
   /** The article, if the user may read it; drafts look missing to requesters. */
@@ -95,6 +99,7 @@ export class KbService {
         title: kbArticles.title,
         body: kbArticles.body,
         status: kbArticles.status,
+        visibility: kbArticles.visibility,
         category: { id: categories.id, name: categories.name },
         authorName: users.name,
         custom: kbArticles.custom,
@@ -108,7 +113,13 @@ export class KbService {
       .where(and(eq(kbArticles.slug, slug), inOrg(kbArticles.orgId)));
     const canEdit = this.access.can(user, 'knowledge', 'write');
     const canRead = row && (row.status === 'published' ? this.access.can(user, 'knowledge', 'read') : canEdit);
-    if (!row || !canRead) throw new NotFoundException('Article not found');
+    // One that isn't for customers doesn't exist, as far as a customer can tell.
+    const outside = isCustomer(user);
+    if (!row || !canRead || (outside && row.visibility !== 'customers')) throw new NotFoundException('Article not found');
+    if (outside) {
+      const { id, title, body, status, publishedAt, updatedAt } = row;
+      return { id, slug: row.slug, title, body, status, publishedAt, updatedAt, category: null, canEdit: false, problem: null };
+    }
     // The problem an article's workaround came from, for people who may see problems.
     const [problem] = this.access.can(user, 'problems', 'read')
       ? await this.db.select({ number: problems.number, title: problems.title }).from(problems).where(eq(problems.articleId, row.id))
@@ -131,12 +142,13 @@ export class KbService {
           body: input.body,
           categoryId: input.categoryId ?? null,
           status,
+          visibility: input.visibility,
           authorId: user.id,
           publishedAt: status === 'published' ? new Date() : null,
           custom,
         })
         .returning({ id: kbArticles.id });
-      await this.audit(tx, article.id, user.id, 'created', { title: { from: null, to: input.title }, status: { from: null, to: status } });
+      await this.audit(tx, article.id, user.id, 'created', { title: { from: null, to: input.title }, status: { from: null, to: status }, ...(input.visibility && { visibility: { from: null, to: input.visibility } }) });
     });
     return this.get(user, slug);
   }
@@ -166,6 +178,10 @@ export class KbService {
       changes.status = { from: article.status, to: input.status };
       // First published stays the publication date when an article is republished.
       if (input.status === 'published' && !article.publishedAt) set.publishedAt = new Date();
+    }
+    if (input.visibility && input.visibility !== article.visibility) {
+      set.visibility = input.visibility;
+      changes.visibility = { from: article.visibility, to: input.visibility };
     }
     const custom = this.fields.prepare('knowledge', {
       values: this.fields.valuesOf('knowledge', { ...article, ...input }),

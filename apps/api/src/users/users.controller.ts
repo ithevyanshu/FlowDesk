@@ -3,6 +3,7 @@ import { CurrentUser, SignInService } from '@nestjs/authentication';
 import { changePasswordSchema, type ChangePasswordDto } from '../auth/auth.schemas.js';
 import { AuthorizationService, Can } from '@nestjs/authorization';
 import { AccessService } from '../access/access.service.js';
+import { OpenToCustomers } from '../access/customer-access.js';
 import { FieldsService } from '../fields/fields.service.js';
 import { CredentialsService } from '../auth/credentials.service.js';
 import type { User } from './user.js';
@@ -36,9 +37,10 @@ export class UsersController {
   ) {}
 
   @Get('me')
+  @OpenToCustomers()
   @Can.Anyone()
   me(@CurrentUser() user: User) {
-    return { ...user, access: this.accessService.summaryFor(user) };
+    return this.accessService.session(user);
   }
 
   /** Each person sets their own availability: shown to the desk when assigning work. */
@@ -54,6 +56,7 @@ export class UsersController {
    * knew (the admin's temporary one, or a leaked one) stops working everywhere at once.
    */
   @Post('me/password')
+  @OpenToCustomers()
   @HttpCode(200)
   @Can.Anyone()
   @RateLimit('signin')
@@ -64,7 +67,7 @@ export class UsersController {
     await this.credentialsService.setPassword(user.id, body.newPassword, { temporary: false });
     await this.signInService.signOutEverywhere(user.id);
     await this.signInService.signIn(user.id, { method: 'password' });
-    return { ...user, passwordChangeRequired: false, access: this.accessService.summaryFor(user) };
+    return this.accessService.session({ ...user, passwordChangeRequired: false });
   }
 
   @Get('users')

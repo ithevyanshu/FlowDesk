@@ -1,5 +1,8 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { PasswordHasher } from '@nestjs/authentication';
+import { InjectDrizzle } from '@nestjs/drizzle';
+import { maySignIn } from '../crm/portal-access.js';
+import type { Db } from '../database/db.js';
 import type { Role, User } from '../users/user.js';
 import { UsersRepository } from '../users/users.repository.js';
 
@@ -8,6 +11,7 @@ export class CredentialsService {
   constructor(
     private readonly usersRepository: UsersRepository,
     private readonly passwordHasher: PasswordHasher,
+    @InjectDrizzle() private readonly db: Db,
   ) {}
 
   /** `temporary`: an admin chose the password, so the user is asked to replace it. */
@@ -32,6 +36,7 @@ export class CredentialsService {
     if (!valid || !found?.passwordHash) {
       return null;
     }
+    if (!(await maySignIn(this.db, found.user))) return null;
     if (this.passwordHasher.needsRehash(found.passwordHash)) {
       await this.usersRepository.updatePasswordHash(found.user.id, await this.passwordHasher.hash(password));
     }

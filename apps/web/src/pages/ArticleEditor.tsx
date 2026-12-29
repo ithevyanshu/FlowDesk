@@ -4,6 +4,7 @@ import { api, ApiError, KB_STATUS_LABEL, type Category, type KbArticle, type KbS
 import { Markdown } from '../Markdown'
 import { readCustom, useFields } from '../fields'
 import { CustomInputs } from '../FieldInputs'
+import { CustomersToo, readVisibility } from '../CustomerVisibility'
 
 /** Writes a new article (/kb/new) or edits one (/kb/:slug/edit). Staff only. */
 export default function ArticleEditor() {
@@ -36,6 +37,7 @@ export default function ArticleEditor() {
       body: body.trim(),
       ...(rules.show('category') && { categoryId: String(form.get('categoryId')) || null }),
       status: String(form.get('status')) as KbStatus,
+      ...readVisibility(event.currentTarget),
       custom: readCustom(form, rules.custom),
     }
     setBusy(true)
@@ -100,11 +102,12 @@ export default function ArticleEditor() {
           <select name="status" defaultValue={article?.status ?? 'draft'} onChange={(e) => setStatus(e.target.value as KbStatus)}>
             {(Object.keys(KB_STATUS_LABEL) as KbStatus[]).map((s) => (
               <option key={s} value={s}>
-                {s === 'draft' ? 'Draft: only the desk sees it' : s === 'published' ? 'Published: everyone sees it' : 'Archived: hidden from search'}
+                {s === 'draft' ? 'Draft: only the desk sees it' : s === 'published' ? 'Published: everyone here sees it' : 'Archived: hidden from search'}
               </option>
             ))}
           </select>
         </label>
+        <CustomersToo value={article?.visibility} hint="Once it’s published, in their portal. Leave it off for anything about how you work." />
         <CustomInputs fields={rules.custom} values={article?.custom} required={rules.required} />
         {error && (
           <p role="alert" className="error">

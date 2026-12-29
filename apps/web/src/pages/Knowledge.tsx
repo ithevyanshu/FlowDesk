@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { api, can, formatDate, isStaff, KB_STATUS_LABEL, type Category, type KbArticleSummary, type KbStatus, type User } from '../api'
+import { api, can, formatDate, isCustomer, isStaff, KB_STATUS_LABEL, type Category, type KbArticleSummary, type KbStatus, type User } from '../api'
+import { CustomersTag } from '../CustomerVisibility'
 import { ExportButton } from '../ExportButton'
 import { useArticles } from '../useArticles'
 import { usePaths } from '../paths'
@@ -16,9 +17,11 @@ export default function Knowledge({ user }: { user: User }) {
   const [categories, setCategories] = useState<Category[]>([])
   const articles = useArticles(q, { categoryId: category, status })
 
+  // Categories are how the desk sorts its work: customers search instead.
+  const outside = isCustomer(user)
   useEffect(() => {
-    api<Category[]>('/categories').then(setCategories)
-  }, [])
+    if (!outside) api<Category[]>('/categories').then(setCategories)
+  }, [outside])
 
   const setParam = (name: string, value: string) => {
     const next = new URLSearchParams(params)
@@ -50,14 +53,14 @@ export default function Knowledge({ user }: { user: User }) {
             setParam('q', e.target.value.trim())
           }}
         />
-        <select aria-label="Category" value={category} onChange={(e) => setParam('category', e.target.value)}>
+        {!outside && <select aria-label="Category" value={category} onChange={(e) => setParam('category', e.target.value)}>
           <option value="">All categories</option>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
-        </select>
+        </select>}
         {staff && (
           <select aria-label="Status" value={status} onChange={(e) => setParam('status', e.target.value)}>
             <option value="">Published and drafts</option>
@@ -94,10 +97,11 @@ export function ArticleList({ articles, showStatus = false }: { articles: KbArti
             <span className="article-title">
               {a.title}
               {showStatus && a.status !== 'published' && <span className={`kb-status ${a.status}`}>{KB_STATUS_LABEL[a.status]}</span>}
+              {showStatus && !paths.portal && <CustomersTag value={a.visibility} />}
             </span>
             <span className="article-excerpt">{a.excerpt}</span>
             <span className="article-meta">
-              {a.category?.name ?? 'General'}, updated {formatDate(a.updatedAt)}
+              {a.category ? `${a.category.name}, updated` : paths.portal ? 'Updated' : 'General, updated'} {formatDate(a.updatedAt)}
             </span>
           </Link>
         </li>

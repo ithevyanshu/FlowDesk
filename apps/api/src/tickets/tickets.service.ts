@@ -55,14 +55,24 @@ import { CatalogService } from '../catalog/catalog.service.js';
 import { RoutingService } from '../routing/routing.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { SlaService, slaState } from '../sla/sla.service.js';
-import { isStaff, type User } from '../users/user.js';
+import { isCustomer, isStaff, type User } from '../users/user.js';
+import {
+  checkCustomerQuery,
+  checkCustomerTicket,
+  rowForCustomer,
+  ticketForCustomer,
+} from './customer-view.js';
 import { ACTIVE_STATUSES, slaFlagged } from '../sla/sla-flags.js';
 import { AccessService } from '../access/access.service.js';
 import { FieldsService } from '../fields/fields.service.js';
 import { OPEN_SUBTASK } from '../subtasks/subtask-workflow.js';
 import { nextNumber } from '../tenancy/numbers.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
-import { customFilterFields, filterSql, type FilterFields } from '../conditions/conditions.js';
+import {
+  customFilterFields,
+  filterSql,
+  type FilterFields,
+} from '../conditions/conditions.js';
 import {
   TICKET_FIELDS,
   tableFor,
@@ -131,8 +141,10 @@ const TICKET_SORTS = {
 } as const;
 
 /** A name looked up by id, as a value a filter compares (works in the list's count query too). */
-const nameOf = (table: typeof users | typeof groups | typeof categories, id: AnyColumn) =>
-  sql`(select ${table.name} from ${table} where ${table.id} = ${id})`;
+const nameOf = (
+  table: typeof users | typeof groups | typeof categories,
+  id: AnyColumn,
+) => sql`(select ${table.name} from ${table} where ${table.id} = ${id})`;
 
 /** Fields a ticket list's condition filter offers, by the keys the web app's columns use. */
 export const TICKET_FILTERS: FilterFields = {
@@ -153,10 +165,16 @@ export const TICKET_FILTERS: FilterFields = {
 
 /** What people who may see companies, and contacts, filter on besides. */
 const COMPANY_FILTER: FilterFields = {
-  company: { kind: 'text', expr: sql`(select ${companies.name} from ${companies} where ${companies.id} = ${tickets.companyId})` },
+  company: {
+    kind: 'text',
+    expr: sql`(select ${companies.name} from ${companies} where ${companies.id} = ${tickets.companyId})`,
+  },
 };
 const CONTACT_FILTER: FilterFields = {
-  contact: { kind: 'text', expr: sql`(select ${contacts.name} from ${contacts} where ${contacts.id} = ${tickets.contactId})` },
+  contact: {
+    kind: 'text',
+    expr: sql`(select ${contacts.name} from ${contacts} where ${contacts.id} = ${tickets.contactId})`,
+  },
 };
 
 /**
@@ -211,6 +229,8 @@ export class TicketsService {
       user,
       input.type,
     );
+    const outside = isCustomer(user);
+    if (outside) checkCustomerTicket(input);
     const requesterId = input.requesterId ?? user.id;
     let requesterRow: Pick<User, 'id' | 'email' | 'roles'> = user;
     if (requesterId !== user.id) {
@@ -238,7 +258,7 @@ export class TicketsService {
           inOrg(catalogItems.orgId),
         ),
       });
-      if (!item?.active)
+      if (!item?.active || (outside && item.visibility !== 'customers'))
         throw new BadRequestException('Catalog item not found');
       const missing = item.formFields
         .filter((f) => f.required && isBlank(input.formData?.[f.key]))
@@ -261,17 +281,20 @@ export class TicketsService {
       if (!category?.active)
         throw new BadRequestException('Category not found');
     }
-    const custom = this.fields.prepare(tableFor(input.type), {
-      values: {
-        title: input.title,
-        description: input.description,
-        priority: priority ?? 'P3',
-        category: categoryId ?? null,
-      },
-      custom: input.custom,
-      state: 'new',
-      scope: 'create',
-    });
+    // Customers aren't shown the desk's columns, so they can't be made to fill them in.
+    const custom = outside
+      ? {}
+      : this.fields.prepare(tableFor(input.type), {
+          values: {
+            title: input.title,
+            description: input.description,
+            priority: priority ?? 'P3',
+            category: categoryId ?? null,
+          },
+          custom: input.custom,
+          state: 'new',
+          scope: 'create',
+        });
 
     // Requests with an approval chain wait in Pending approval. Everything else is
     // routed now (New -> Assigned by the system); unrouted tickets wait for triage.
@@ -335,15 +358,13 @@ export class TicketsService {
         );
       if (waiting) {
         // A snapshot of the chain: later catalog edits don't change requests in flight.
-        await tx
-          .insert(approvals)
-          .values(
-            chain.map((a, i) => ({
-              ticketId: ticket.id,
-              approverId: a.id,
-              step: i + 1,
-            })),
-          );
+        await tx.insert(approvals).values(
+          chain.map((a, i) => ({
+            ticketId: ticket.id,
+            approverId: a.id,
+            step: i + 1,
+          })),
+        );
         await this.audit(tx, ticket.id, null, 'approval_requested', {
           status: { from: 'new', to: 'pending_approval' },
           approvers: { from: null, to: chain.map((a) => a.name) },
@@ -430,13 +451,15 @@ export class TicketsService {
   }
 
   async findAll(user: User, query: ListTicketsQuery) {
+    const outside = isCustomer(user);
+    if (outside) checkCustomerQuery(query);
     const where = await this.listWhere(user, query);
     const result = await this.page(where, query, this.customers.sees(user));
     // The status changes this person may make to each ticket, for the task board's lanes.
     return {
       ...result,
       items: result.items.map(({ requesterId, ...item }) => ({
-        ...item,
+        ...(outside ? (rowForCustomer(item) as unknown as typeof item) : item),
         moves: availableTransitions(user, { status: item.status, requesterId }),
       })),
     };
@@ -518,7 +541,12 @@ export class TicketsService {
       ...TICKET_FILTERS,
       ...(sees.company && COMPANY_FILTER),
       ...(sees.contact && CONTACT_FILTER),
-      ...(query.type ? customFilterFields(this.fields.fields(tableFor(query.type)), tickets.custom) : {}),
+      ...(query.type
+        ? customFilterFields(
+            this.fields.fields(tableFor(query.type)),
+            tickets.custom,
+          )
+        : {}),
     });
     if (condition) filters.push(condition);
     return and(...filters)!;
@@ -698,7 +726,7 @@ export class TicketsService {
       user,
       facts,
     );
-    return {
+    const view = {
       ...fields,
       ...related,
       company: sees.company ? company : null,
@@ -749,6 +777,7 @@ export class TicketsService {
       ),
       slas: await this.slaService.forTicket(ticket.id),
     };
+    return isCustomer(user) ? ticketForCustomer(view) : view;
   }
 
   /** Moves a ticket along the workflow (workflow.ts) and records the change. */
@@ -775,12 +804,14 @@ export class TicketsService {
     }
     if (to === 'resolved') await this.checkReadyToResolve(ticket);
     // The new status's field rules apply on the way in, e.g. a field that must be filled to resolve.
-    this.fields.prepare(tableFor(ticket.type), {
-      values: this.values(ticket),
-      before: ticket.custom,
-      state: to,
-      scope: 'update',
-    });
+    // Not for customers, who close and reopen their tickets without seeing those fields.
+    if (!isCustomer(user))
+      this.fields.prepare(tableFor(ticket.type), {
+        values: this.values(ticket),
+        before: ticket.custom,
+        state: to,
+        scope: 'update',
+      });
     const now = new Date();
     // Only transitions that ask for a note keep one.
     const text = (check.rule.requires && note?.trim()) || null;
@@ -965,8 +996,14 @@ export class TicketsService {
         input.assigneeId !== undefined &&
           input.assigneeId !== ticket.assigneeId,
       ],
-      ['company', customer.companyId !== undefined && input.company !== undefined],
-      ['contact', customer.contactId !== undefined && input.contactId !== undefined],
+      [
+        'company',
+        customer.companyId !== undefined && input.company !== undefined,
+      ],
+      [
+        'contact',
+        customer.contactId !== undefined && input.contactId !== undefined,
+      ],
     ];
     const changing = asked
       .filter(([, changed]) => changed)
@@ -1218,10 +1255,7 @@ export class TicketsService {
       .from(timeEntries)
       .leftJoin(subtasks, eq(subtasks.id, timeEntries.subtaskId))
       .where(
-        or(
-          eq(timeEntries.ticketId, ticketId),
-          eq(subtasks.parentId, ticketId),
-        ),
+        or(eq(timeEntries.ticketId, ticketId), eq(subtasks.parentId, ticketId)),
       )
       .limit(1);
     return !logged;
@@ -1339,7 +1373,12 @@ export class TicketsService {
     const told = await this.withCustomers(user, entries);
     if (problems && planned && owned) return told;
     return told
-      .filter((e) => (problems || !e.action.startsWith('problem_')) && (planned || !e.action.startsWith('change_')) && (owned || !e.action.startsWith('asset_')))
+      .filter(
+        (e) =>
+          (problems || !e.action.startsWith('problem_')) &&
+          (planned || !e.action.startsWith('change_')) &&
+          (owned || !e.action.startsWith('asset_')),
+      )
       .map((e) => {
         const { because: _, ...changes } = (e.changes ?? {}) as Changes;
         return { ...e, changes: e.changes && changes };
@@ -1357,11 +1396,13 @@ export class TicketsService {
     if (!entries.some(mentions)) return entries;
     const sees = this.customers.sees(user);
     const names = await this.customers.contactNames(
-      entries.filter(mentions).flatMap((e) =>
-        [e.changes!.contact?.from, e.changes!.contact?.to].filter(
-          (id) => typeof id === 'string',
+      entries
+        .filter(mentions)
+        .flatMap((e) =>
+          [e.changes!.contact?.from, e.changes!.contact?.to].filter(
+            (id) => typeof id === 'string',
+          ),
         ),
-      ),
     );
     const name = (id: unknown) =>
       typeof id === 'string' ? (names.get(id) ?? null) : null;
@@ -1447,15 +1488,13 @@ export class TicketsService {
     action: string,
     changes?: Changes,
   ) {
-    return tx
-      .insert(auditLog)
-      .values({
-        orgId: orgId(),
-        entityType: 'ticket',
-        entityId: ticketId,
-        actorId,
-        action,
-        changes,
-      });
+    return tx.insert(auditLog).values({
+      orgId: orgId(),
+      entityType: 'ticket',
+      entityId: ticketId,
+      actorId,
+      action,
+      changes,
+    });
   }
 }

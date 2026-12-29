@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
-import { ROLES } from '../database/schema.js';
+import { INSIDE_ROLES } from '../database/schema.js';
 import { isStaff, type Role } from './user.js';
 import { normalizeEmail } from './normalize-email.js';
 
@@ -93,8 +93,8 @@ export function readImport(text: string, groupNames: string[]): { rows: ImportRo
     seen.set(email, line);
 
     const roleWords = get('roles').toLowerCase().split(/[;|]/).map((r) => r.trim()).filter(Boolean);
-    const unknown = roleWords.filter((r) => !(ROLES as readonly string[]).includes(r));
-    if (unknown.length) return bad(`Unknown role ${unknown.join(', ')}: use ${ROLES.join(', ')}`);
+    const unknown = roleWords.filter((r) => !(INSIDE_ROLES as readonly string[]).includes(r));
+    if (unknown.length) return bad(`Unknown role ${unknown.join(', ')}: use ${INSIDE_ROLES.join(', ')}`);
     const roles = (roleWords.length ? [...new Set(roleWords)] : ['requester']) as Role[];
 
     const groupName = get('group');

@@ -10,7 +10,7 @@ import { FieldsService } from '../fields/fields.service.js';
 import { nextNumber } from '../tenancy/numbers.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { sortOrder } from '../tickets/tickets.service.js';
-import type { User } from '../users/user.js';
+import { isCustomer, type User } from '../users/user.js';
 import { CompanyPolicy } from './crm.policies.js';
 import type { CreateCompanyDto, ListCompaniesQuery, SimilarCompaniesQuery, UpdateCompanyDto } from './crm.schemas.js';
 import { cleanDomain } from './domains.js';
@@ -257,8 +257,8 @@ export class CompaniesService {
   }
 
   private async person(id: string) {
-    const person = await this.db.query.users.findFirst({ where: and(eq(users.id, id), inOrg(users.orgId)), columns: { id: true, name: true, active: true } });
-    if (!person?.active) throw new BadRequestException('The owner must be an active person');
+    const person = await this.db.query.users.findFirst({ where: and(eq(users.id, id), inOrg(users.orgId)), columns: { id: true, name: true, active: true, roles: true } });
+    if (!person?.active || isCustomer(person)) throw new BadRequestException('The owner must be an active person who works here');
     return person;
   }
 

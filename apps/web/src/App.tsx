@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router'
-import { api, ApiError, can, canImport, isSales, isStaff, seesCustomers, type User } from './api'
+import { api, ApiError, can, canImport, isCustomer, isSales, isStaff, seesCustomers, type User } from './api'
 import { Logo } from './Logo'
 import SignInScene from './SignInScene'
 import { TopBar } from './TopBar'
@@ -144,15 +144,13 @@ export default function App() {
       </Lobby>
     )
 
-  return (
-    <BrowserRouter>
-      <FieldsProvider>
-        <BrandProvider>
-          <Shell user={user} setUser={setUser} />
-        </BrandProvider>
-      </FieldsProvider>
-    </BrowserRouter>
+  // Customers aren't told how the workspace's tables are set up.
+  const shell = (
+    <BrandProvider>
+      <Shell user={user} setUser={setUser} />
+    </BrandProvider>
   )
+  return <BrowserRouter>{isCustomer(user) ? shell : <FieldsProvider>{shell}</FieldsProvider>}</BrowserRouter>
 }
 
 /**
@@ -176,13 +174,13 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       <Route path="/portal" element={<Portal user={user} />} />
       {can(user, 'incidents', 'create') && <Route path="/portal/report" element={<NewTicket user={user} kind="incident" />} />}
       {can(user, 'requests', 'create') && <Route path="/portal/request" element={<NewTicket user={user} kind="request" />} />}
-      <Route path="/portal/tickets" element={<PortalTickets />} />
+      <Route path="/portal/tickets" element={<PortalTickets user={user} />} />
       {can(user, 'services', 'read') && <Route path="/portal/status" element={<ServiceStatusPage user={user} />} />}
-      <Route path="/portal/tickets/:ref" element={<PortalTicket />} />
+      <Route path="/portal/tickets/:ref" element={<PortalTicket user={user} />} />
       {can(user, 'knowledge', 'read') && <Route path="/portal/kb" element={<Knowledge user={user} />} />}
       {can(user, 'knowledge', 'read') && <Route path="/portal/kb/:slug" element={<Article />} />}
       {user.roles.includes('approver') && <Route path="/portal/approvals" element={<Approvals me={user} />} />}
-      <Route path="/account/tokens" element={<AccessTokens />} />
+      {!isCustomer(user) && <Route path="/account/tokens" element={<AccessTokens />} />}
       {!staff && (
         <>
           <Route path="/tickets" element={<Navigate to="/portal/tickets" replace />} />
@@ -316,15 +314,14 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
   )
 
   if (portal) {
-    return (
-      <ListLayoutsProvider>
+    const page = (
       <div className="shell portal-shell">
         <PortalBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />
         <main className="content portal-content">{routes}</main>
-        <VirtualAgent user={user} />
+        {!isCustomer(user) && <VirtualAgent user={user} />}
       </div>
-      </ListLayoutsProvider>
     )
+    return isCustomer(user) ? page : <ListLayoutsProvider>{page}</ListLayoutsProvider>
   }
   return (
     <ListLayoutsProvider>

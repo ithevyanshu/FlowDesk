@@ -25,11 +25,12 @@ import { Can } from '@nestjs/authorization';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { eq } from 'drizzle-orm';
 import { AccessService } from '../access/access.service.js';
+import { OpenToCustomers } from '../access/customer-access.js';
 import type { Db } from '../database/db.js';
 import { auditLog, organisations } from '../database/schema.js';
 import { provisionOrganisation } from '../tenancy/provision.js';
 import { orgId, setOrg } from '../tenancy/tenant.js';
-import { hasRole, type User } from '../users/user.js';
+import { hasRole, isCustomer, type User } from '../users/user.js';
 import { UsersRepository } from '../users/users.repository.js';
 import { signUpSchema, updateOrganisationSchema, type SignUpDto, type UpdateOrganisationDto } from './organisations.schemas.js';
 import { PlanLimitsService } from '../rate-limits/plan-limits.service.js';
@@ -107,9 +108,18 @@ export class OrganisationsController {
     return { ...user, access: this.access.summaryFor(user) };
   }
 
+  /** Customers get its name and brand, not how it's set up. */
   @Get('organisation')
+  @OpenToCustomers()
   @Can.Anyone()
-  async get() {
+  async forUser(@CurrentUser() user: User) {
+    const org = await this.get();
+    if (!isCustomer(user)) return org;
+    const { id, name, brandName, showFlowdesk, logoUrl } = org;
+    return { id, name, brandName, showFlowdesk, logoUrl };
+  }
+
+  private async get() {
     const org = await this.db.query.organisations.findFirst({ where: eq(organisations.id, orgId()) });
     if (!org) throw new NotFoundException();
     return {
@@ -129,6 +139,7 @@ export class OrganisationsController {
 
   /** The workspace's logo, for everyone in it. */
   @Get('organisation/logo')
+  @OpenToCustomers()
   @Can.Anyone()
   async logo(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const org = await this.db.query.organisations.findFirst({ where: eq(organisations.id, orgId()), columns: { logoKey: true } });

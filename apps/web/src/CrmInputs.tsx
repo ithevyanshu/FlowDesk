@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router'
-import { api, ApiError, type Page, type User } from './api'
+import { api, ApiError, isCustomer, type Page, type User } from './api'
 import { COMPANY_STATUS_LABEL, type Company, type CompanyBrief, type Contact } from './crm'
 import { CustomInputs } from './FieldInputs'
 import { readCustom, type TableField } from './fields'
@@ -73,7 +73,7 @@ export function CompanyFields({ company, show, required, custom }: { company?: C
   const [parent, setParent] = useState(company?.parent ? companyText(company.parent) : '')
   useEffect(() => {
     api<(User & { active: boolean })[]>('/users')
-      .then((u) => setPeople(u.filter((p) => p.active)))
+      .then((u) => setPeople(u.filter((p) => p.active && !isCustomer(p))))
       // Sales people don't see the directory, but can still say a company is theirs.
       .catch(() =>
         api<User>('/me')
@@ -210,7 +210,9 @@ export function ContactFields({
   const at = contact?.company ?? from
   const [company, setCompany] = useState(at ? companyText(at) : '')
   useEffect(() => {
-    api<User[]>('/users').then(setPeople).catch(() => {})
+    api<User[]>('/users')
+      .then((all) => setPeople(all.filter((p) => !isCustomer(p))))
+      .catch(() => {})
   }, [])
   const address = email.trim()
   const query = new URLSearchParams({ email: address, ...(contact && { not: contact.id }) }).toString()
@@ -263,7 +265,7 @@ export function ContactFields({
           ))}
         </p>
       )}
-      {show('account') && accounts.length > 0 && (
+      {show('account') && !contact?.portal && accounts.length > 0 && (
         <label>
           Account
           <select name="userId" key={`account:${accounts.length}`} defaultValue={contact?.account?.id ?? ''} required={required('account')}>
@@ -274,7 +276,7 @@ export function ContactFields({
               </option>
             ))}
           </select>
-          <span className="hint">If they also sign in to this workspace.</span>
+          <span className="hint">If they also work in this workspace.</span>
         </label>
       )}
       <label className="check">

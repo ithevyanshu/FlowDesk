@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { KB_STATUSES } from '../database/schema.js';
+import { KB_STATUSES, VISIBILITIES } from '../database/schema.js';
 
 const article = z.object({
   title: z.string().trim().min(5).max(150),
@@ -7,6 +7,8 @@ const article = z.object({
   body: z.string().trim().min(20).max(50_000),
   categoryId: z.uuid().nullable().optional(),
   status: z.enum(KB_STATUSES).optional(),
+  /** Internal unless it says customers may read it too. */
+  visibility: z.enum(VISIBILITIES).optional(),
   /** Values for the columns admins added, by key. */
   custom: z.record(z.string().max(60), z.unknown()).optional(),
 });

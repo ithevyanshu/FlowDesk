@@ -26,6 +26,8 @@ export interface StatusEvent {
   updateId: string;
   actorId: string;
   changed: { serviceId: string; status: ServiceStatus }[];
+  /** The same as customers see it: from notices for customers alone. None when this one isn't for them. */
+  forCustomers?: { serviceId: string; status: ServiceStatus }[];
 }
 
 /** Follow-ups on customers that are due, all to the one person who has them. */

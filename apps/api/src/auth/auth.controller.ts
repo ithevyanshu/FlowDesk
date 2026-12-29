@@ -26,7 +26,7 @@ export class AuthController {
     }
     await this.signInService.signIn(user.id, { method: 'password' });
     setOrg(user.orgId);
-    return { ...user, access: this.accessService.summaryFor(user) };
+    return this.accessService.session(user);
   }
 
   /** Ends this browser's session and clears the cookie. */

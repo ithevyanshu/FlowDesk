@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
-import { api, can, isSales, isStaff, type User } from './api'
+import { api, can, isCustomer, isSales, isStaff, type User } from './api'
 import { brandLabel, HeaderBrand, useBrand } from './brand'
 import { AccountMenu } from './TopBar'
 import { applyTheme, currentTheme, watchSystemTheme, type Theme } from './theme'
@@ -36,7 +36,7 @@ export function PortalBar({ user, onSignedOut, onChanged }: { user: User; onSign
     { to: home, label: 'Home', end: true },
     ...(can(user, 'incidents', 'create') ? [{ to: '/portal/report', label: 'Report an incident' }] : []),
     ...(can(user, 'requests', 'create') ? [{ to: '/portal/request', label: 'Request something' }] : []),
-    { to: '/portal/tickets', label: 'My tickets' },
+    { to: '/portal/tickets', label: isCustomer(user) ? 'Tickets' : 'My tickets' },
     ...(can(user, 'services', 'read') ? [{ to: '/portal/status', label: 'Service status' }] : []),
     ...(can(user, 'knowledge', 'read') ? [{ to: '/portal/kb', label: 'Help articles' }] : []),
     ...(user.roles.includes('approver') ? [{ to: '/portal/approvals', label: 'Approvals' }] : []),

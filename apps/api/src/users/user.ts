@@ -20,5 +20,8 @@ export interface User {
 export const hasRole = (user: Pick<User, 'roles'> | null | undefined, ...roles: Role[]) =>
   !!user && roles.some((role) => user.roles.includes(role));
 
+/** Someone from outside, signed in to the portal: see access/customer-access.ts for what that lets them do. */
+export const isCustomer = (user: Pick<User, 'roles'> | null | undefined) => hasRole(user, 'customer');
+
 /** Agents, managers and admins work tickets. */
 export const isStaff = (user: Pick<User, 'roles'> | null | undefined) => hasRole(user, 'agent', 'manager', 'admin');

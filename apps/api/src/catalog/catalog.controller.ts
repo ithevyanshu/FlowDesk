@@ -1,6 +1,7 @@
 import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { AuthorizationService, Can } from '@nestjs/authorization';
+import { OpenToCustomers } from '../access/customer-access.js';
 import type { User } from '../users/user.js';
 import { CatalogPolicy } from './catalog.policy.js';
 import {
@@ -22,9 +23,10 @@ export class CatalogController {
 
   /** Everyone orders from the catalog; admins may ask for all items with their chains. */
   @Get()
+  @OpenToCustomers()
   @Can.Anyone()
   async list(@CurrentUser() user: User, @Query({ schema: listCatalogSchema }) query: { all?: 'true' | 'false' }) {
-    if (query.all !== 'true') return this.catalogService.listActive();
+    if (query.all !== 'true') return this.catalogService.listActive(user);
     if (!(await this.authorizationService.can(CatalogPolicy, 'manage', user))) throw new ForbiddenException();
     return this.catalogService.listAll();
   }

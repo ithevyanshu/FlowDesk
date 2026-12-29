@@ -4,6 +4,7 @@ import { ListTable, type Column } from '../ListTable'
 import { RecordHeader } from '../Record'
 import { ExportButton } from '../ExportButton'
 import { customColumns, readCustom, useFields } from '../fields'
+import { CustomersTag, CustomersToo, readVisibility } from '../CustomerVisibility'
 import { CustomInputs } from '../FieldInputs'
 import { fromDraftFields, QuestionsEditor, toDraftFields, type DraftField } from '../QuestionsEditor'
 import {
@@ -140,6 +141,7 @@ export default function Catalog({ me }: { me: User }) {
       approverIds: draft.requiresApproval ? draft.approverIds : [],
       formFields: fromDraftFields(draft.formFields),
       active: draft.active,
+      ...readVisibility(event.currentTarget),
     }
     try {
       await api(draft.id ? `/catalog-items/${draft.id}` : '/catalog-items', { method: draft.id ? 'PATCH' : 'POST', body })
@@ -163,6 +165,7 @@ export default function Catalog({ me }: { me: User }) {
             <span>{categories.find((c) => c.id === item.categoryId)?.name ?? 'No category'}</span>
             <span>{item.formFields.length === 1 ? '1 question' : `${item.formFields.length} questions`}</span>
             {!item.active && <span>Hidden</span>}
+            <CustomersTag value={item.visibility} />
           </span>
         </>
       ),
@@ -334,6 +337,7 @@ export default function Catalog({ me }: { me: User }) {
             <input type="checkbox" checked={draft.active} onChange={(e) => set({ active: e.target.checked })} />
             Shown in the catalog
           </label>
+          <CustomersToo key={`customers:${draft.id ?? 'new'}`} value={items?.find((i) => i.id === draft.id)?.visibility} hint="They see its name, description and questions, and can ask for it." />
           {error && (
             <p role="alert" className="error">
               {error}

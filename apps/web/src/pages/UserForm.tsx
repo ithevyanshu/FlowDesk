@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { api, ApiError, AVAILABILITY_LABEL, can, isStaffRoles, ROLE_LABEL, ROLE_NOTE, ROLES, type Group, type User } from '../api'
+import { api, ApiError, AVAILABILITY_LABEL, can, isCustomer, isStaffRoles, ROLE_LABEL, ROLE_NOTE, ROLES, type Group, type User } from '../api'
 import { Notice, RecordHeader } from '../Record'
 import { readCustom, useFields } from '../fields'
 import { CustomInputs } from '../FieldInputs'
@@ -19,6 +19,7 @@ export default function UserForm({ me }: { me: User }) {
   const [busy, setBusy] = useState(false)
   const writable = can(me, 'users', 'write')
   const self = person?.id === me.id
+  const customer = !!person && isCustomer(person)
   const rules = useFields('users')
 
   useEffect(() => {
@@ -38,7 +39,7 @@ export default function UserForm({ me }: { me: User }) {
     const form = new FormData(event.currentTarget)
     const roles = ROLES.filter((r) => form.has(`role.${r}`))
     const custom = readCustom(form, rules.custom)
-    if (!roles.length) return setError('Pick at least one role.')
+    if (!roles.length && !customer) return setError('Pick at least one role.')
     setBusy(true)
     setError('')
     setNotice('')
@@ -51,7 +52,7 @@ export default function UserForm({ me }: { me: User }) {
           state: { notice: `Added ${created.name}. Share the temporary password securely; they choose their own at first sign-in.` },
         })
       } else {
-        const updated = await api<User>(`/users/${id}`, { method: 'PATCH', body: { name: form.get('name'), roles, custom } })
+        const updated = await api<User>(`/users/${id}`, { method: 'PATCH', body: { name: form.get('name'), ...(roles.length && { roles }), custom } })
         // Your own roles decide what the app shows you: start again with the new ones.
         if (self && [...roles].sort().join() !== [...(person?.roles ?? [])].sort().join()) return window.location.reload()
         setPerson((p) => (p ? { ...p, ...updated } : p))
@@ -147,6 +148,11 @@ export default function UserForm({ me }: { me: User }) {
           )}
           <fieldset className="roles">
             <legend>Roles</legend>
+            {customer && (
+              <p className="hint">
+                A customer: they can sign in to the customer portal only, and only once a contact’s page lets them. Give them a role below only if they work here. It ends their customer access.
+              </p>
+            )}
             {ROLES.map((r) => (
               <label key={r} className="check">
                 <input
@@ -204,7 +210,7 @@ export default function UserForm({ me }: { me: User }) {
               <div className="panel">
                 <h2>Account</h2>
                 <div className="stack">
-                  {person.active && (
+                  {person.active && !customer && (
                     <button className="secondary" onClick={resetPassword}>
                       Reset password
                     </button>

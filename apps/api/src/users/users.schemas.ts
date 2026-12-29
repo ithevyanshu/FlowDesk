@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { AVAILABILITY, ROLES } from '../database/schema.js';
+import { AVAILABILITY, INSIDE_ROLES } from '../database/schema.js';
 import { password } from '../auth/auth.schemas.js';
 
-const roles = z.array(z.enum(ROLES)).min(1);
+/** Not customer: that comes with portal access, from the contact's page. */
+const roles = z.array(z.enum(INSIDE_ROLES)).min(1);
 
 export const createUserSchema = z.object({
   email: z.email(),

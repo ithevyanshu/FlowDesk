@@ -109,7 +109,7 @@ export default function UsersList({ me }: { me: User }) {
         <input type="search" aria-label="Search by name or email" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void openSysId(q)} />
         <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value as '' | Role)}>
           <option value="">All roles</option>
-          {ROLES.map((r) => (
+          {[...ROLES, 'customer' as const].map((r) => (
             <option key={r} value={r}>
               {ROLE_LABEL[r]}
             </option>

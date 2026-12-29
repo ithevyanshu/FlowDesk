@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { z } from 'zod';
+import { OpenToCustomers } from '../access/customer-access.js';
 import { RateLimit } from '../rate-limits/rate-limit.decorator.js';
 import type { User } from '../users/user.js';
 import { StatusPolicy } from './status.policy.js';
@@ -26,21 +27,25 @@ export class StatusController {
   constructor(private readonly status: StatusService) {}
 
   @Get()
+  @OpenToCustomers()
   page(@CurrentUser() user: User) {
     return this.status.page(user);
   }
 
   @Get('notices/active')
+  @OpenToCustomers()
   active(@CurrentUser() user: User) {
     return this.status.active(user);
   }
 
   @Get('notices/past')
+  @OpenToCustomers()
   past(@CurrentUser() user: User, @Query({ schema: listNoticesSchema }) query: ListNoticesQuery) {
     return this.status.past(user, query);
   }
 
   @Get('notices/:id')
+  @OpenToCustomers()
   notice(@CurrentUser() user: User, @Param('id', { schema: z.uuid() }) id: string) {
     return this.status.findNotice(user, id);
   }
@@ -89,11 +94,13 @@ export class StatusController {
   }
 
   @Put('services/:id/subscription')
+  @OpenToCustomers()
   subscribe(@CurrentUser() user: User, @Param('id', { schema: z.uuid() }) id: string) {
     return this.status.subscribe(user, id, true);
   }
 
   @Delete('services/:id/subscription')
+  @OpenToCustomers()
   unsubscribe(@CurrentUser() user: User, @Param('id', { schema: z.uuid() }) id: string) {
     return this.status.subscribe(user, id, false);
   }

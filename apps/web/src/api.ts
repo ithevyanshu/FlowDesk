@@ -1,4 +1,5 @@
-export type Role = 'requester' | 'agent' | 'approver' | 'manager' | 'admin' | 'list_editor' | 'sales'
+export type Role = 'requester' | 'agent' | 'approver' | 'manager' | 'admin' | 'list_editor' | 'sales' | 'customer'
+/** The roles people here are given. Customer isn't one: it comes with portal access, on a contact's page. */
 export const ROLES: Role[] = ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor', 'sales']
 export const ROLE_LABEL: Record<Role, string> = {
   requester: 'Requester',
@@ -8,6 +9,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   admin: 'Admin',
   list_editor: 'List editor',
   sales: 'Sales',
+  customer: 'Customer',
 }
 export const ROLE_NOTE: Record<Role, string> = {
   requester: 'Raises and follows their own tickets',
@@ -17,6 +19,7 @@ export const ROLE_NOTE: Record<Role, string> = {
   admin: 'Manages people and setup',
   list_editor: 'Chooses the columns everyone sees on lists',
   sales: 'Works their own deals, with companies and contacts, once the CRM is on. No tickets',
+  customer: 'Signs in to the customer portal, and nothing else',
 }
 
 export interface User {
@@ -30,7 +33,12 @@ export interface User {
   availability?: Availability
   /** What this person's roles let them do with each table, by the access rules (from /me). */
   access?: Partial<Record<AccessTable, Record<AclOperation, boolean>>>
+  /** For a customer: whether they see everyone's tickets at their company. */
+  companyTickets?: boolean
 }
+
+/** Who sees an article, catalog item, service or notice: people here, or customers in their portal as well. */
+export type Visibility = 'internal' | 'customers'
 
 export type Availability = 'available' | 'busy' | 'away' | 'offline'
 export const AVAILABILITY_LABEL: Record<Availability, string> = { available: 'Available', busy: 'Busy', away: 'Away', offline: 'Offline' }
@@ -492,6 +500,7 @@ export interface CatalogItem {
 export interface CatalogItemAdmin extends CatalogItem {
   fulfilmentGroupId: string | null
   active: boolean
+  visibility: Visibility
   approvers: { id: string; name: string; active: boolean }[]
   /** Values of the columns admins added, by key. */
   custom?: Record<string, unknown>
@@ -553,6 +562,9 @@ export const seesCustomers = (user: User) => can(user, 'companies', 'read') || c
 /** Sales people who aren't staff too: their menu and home page are about deals, and tickets aren't theirs. */
 export const isSales = (user: User) => !isStaff(user) && user.roles.includes('sales') && can(user, 'deals', 'read')
 
+/** Someone from outside: they get the portal, without what's for the workspace's own people. */
+export const isCustomer = (user: User) => user.roles.includes('customer')
+
 export const isStaff = (user: User) => user.roles.some((r) => r === 'agent' || r === 'manager' || r === 'admin')
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -572,6 +584,7 @@ export interface KbArticleSummary {
   title: string
   excerpt: string
   status: KbStatus
+  visibility?: Visibility
   category: { id: string; name: string } | null
   publishedAt: string | null
   updatedAt: string

@@ -4,6 +4,7 @@ import {
   api,
   ApiError,
   can,
+  isCustomer,
   isStaff,
   PRIORITY_LABEL,
   type CatalogField,
@@ -31,6 +32,8 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
   const [params] = useSearchParams()
   // Requesters raise tickets from the portal; it is where they go back to.
   const portal = !isStaff(user)
+  // How urgent it is and whose queue it goes to are the desk's to say, so customers aren't asked.
+  const outside = isCustomer(user)
   const [title, setTitle] = useState(params.get('title') ?? '')
   const [categories, setCategories] = useState<Category[]>([])
   const [catalog, setCatalog] = useState<CatalogItem[]>([])
@@ -50,7 +53,7 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
   const suggestions = useArticles(title, { limit: '3' }, { delay: 400, enabled: describing })
 
   useEffect(() => {
-    api<Category[]>('/categories').then(setCategories)
+    if (!isCustomer(user)) api<Category[]>('/categories').then(setCategories)
     api<CatalogItem[]>('/catalog-items').then(setCatalog)
     if (isStaff(user)) api<(User & { active: boolean })[]>('/users').then((u) => setPeople(u.filter((p) => p.active)))
   }, [user])
@@ -72,7 +75,7 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
       description: text('description'),
       priority: text('priority'),
       requesterId: text('requesterId'),
-      custom: readCustom(form, rules.custom),
+      ...(!outside && { custom: readCustom(form, rules.custom) }),
     }
     if (kind === 'incident') {
       body.categoryId = text('categoryId')
@@ -176,7 +179,7 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
               </div>
             )}
 
-            {kind === 'incident' && rules.show('category') && (
+            {kind === 'incident' && !outside && rules.show('category') && (
               <label>
                 Category
                 {/* Keyed on the options: a default set before they load would select the first one. */}
@@ -202,7 +205,7 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
 
             <CustomInputs fields={rules.custom} required={rules.required} />
 
-            <label>
+            {!outside && <label>
               Priority
               <select name="priority" defaultValue={item?.defaultPriority ?? 'P3'}>
                 {(Object.keys(PRIORITY_LABEL) as Priority[]).map((p) => (
@@ -211,7 +214,7 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
                   </option>
                 ))}
               </select>
-            </label>
+            </label>}
 
             {error && (
               <p role="alert" className="error">

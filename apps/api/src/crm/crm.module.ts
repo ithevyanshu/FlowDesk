@@ -8,15 +8,17 @@ import { CompaniesService } from './companies.service.js';
 import { ContactsController } from './contacts.controller.js';
 import { ContactsService } from './contacts.service.js';
 import { ActivityPolicy, CompanyPolicy, ContactPolicy, DealPolicy } from './crm.policies.js';
+import { AuthModule } from '../auth/auth.module.js';
+import { PortalAccessService } from './portal-access.service.js';
 import { CustomersModule } from './customers.module.js';
 import { DealStagesService } from './deal-stages.service.js';
 import { DealsController, DealStagesController } from './deals.controller.js';
 import { DealsService } from './deals.service.js';
 
 @Module({
-  imports: [CustomersModule, BullModule.registerQueue({ name: ACTIVITIES_QUEUE })],
+  imports: [AuthModule, CustomersModule, BullModule.registerQueue({ name: ACTIVITIES_QUEUE })],
   controllers: [CompaniesController, ContactsController, DealsController, DealStagesController, ActivitiesController],
-  providers: [CompaniesService, ContactsService, DealsService, DealStagesService, ActivitiesService, ActivityReminders, ActivityReminderScheduler, CompanyPolicy, ContactPolicy, DealPolicy, ActivityPolicy],
+  providers: [CompaniesService, ContactsService, PortalAccessService, DealsService, DealStagesService, ActivitiesService, ActivityReminders, ActivityReminderScheduler, CompanyPolicy, ContactPolicy, DealPolicy, ActivityPolicy],
   exports: [CompaniesService, ContactsService, DealsService],
 })
 export class CrmModule {}

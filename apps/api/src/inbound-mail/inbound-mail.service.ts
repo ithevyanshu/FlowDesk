@@ -7,6 +7,7 @@ import { LockNotAcquiredError, Locks } from '@nestjs/locks';
 import { StorageDisk, uploadToDisk, type StoredUpload } from '@nestjs/storage';
 import { and, count, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { simpleParser, type Attachment, type ParsedMail } from 'mailparser';
+import { AccessService } from '../access/access.service.js';
 import { decryptSecret, encryptSecret } from '../assistant/secrets.js';
 import type { Db } from '../database/db.js';
 import { auditLog, emailThreads, inboundEmails, mailboxes, ticketMerges, tickets } from '../database/schema.js';
@@ -53,6 +54,7 @@ export class InboundMailService {
     private readonly comments: CommentsService,
     private readonly authorization: AuthorizationService,
     private readonly disk: StorageDisk,
+    private readonly access: AccessService,
   ) {}
 
   // ---------------------------------------------------------------- settings
@@ -322,10 +324,14 @@ export class InboundMailService {
     return n >= TICKETS_PER_HOUR;
   }
 
-  /** A requester account without a password: an admin gives them one when they want to sign in. */
+  /**
+   * An account without a password. With the CRM in use, whoever writes in from outside is a customer:
+   * whatever is done with the account later, it never opens the workspace's own side. Without it
+   * they're a requester, whom an admin gives a password when they want to sign in.
+   */
   private async addPerson(box: MailboxRow, mail: ParsedMail, email: string) {
     const name = clean(mail.from?.value[0]?.name).slice(0, 200) || email.split('@')[0];
-    const user = await this.users.create({ email, name });
+    const user = await this.users.create({ email, name, roles: [this.access.inUse('contacts') ? 'customer' : 'requester'] });
     await this.db.insert(auditLog).values({ orgId: box.orgId, entityType: 'user', entityId: user.id, actorId: null, action: 'created', changes: { source: { from: null, to: 'an email to the support mailbox' } } });
     return user;
   }

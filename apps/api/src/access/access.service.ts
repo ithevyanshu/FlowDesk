@@ -7,18 +7,21 @@ import {
   aclRules,
   approvals,
   auditLog,
+  contacts,
   CRM_TABLES,
   groupMembers,
   organisations,
   ticketAffected,
   tickets,
+  users,
   type AccessTable,
   type AclCondition,
   type AclOperation,
   type TicketType,
 } from '../database/schema.js';
 import { orgId } from '../tenancy/tenant.js';
-import type { User } from '../users/user.js';
+import { isCustomer, type User } from '../users/user.js';
+import { CUSTOMER_CAN } from './customer-access.js';
 import { ACL_FIELDS, DEFAULT_RULES, defaultRules, TABLE_CONDITIONS, type RuleSpec } from './access-defaults.js';
 import { ConfigRecorder } from '../config-sets/recorder.service.js';
 
@@ -27,6 +30,8 @@ export type RuleInput = Omit<RuleSpec, 'locked'> & { active?: boolean };
 
 /** What a rule's condition needs to know about a ticket. */
 export interface TicketFacts {
+  /** Needed for a customer: what they may read depends on their company as well. */
+  id?: string;
   type: TicketType;
   requesterId: string;
   createdById: string;
@@ -83,7 +88,8 @@ export class AccessService implements OnModuleInit {
 
   /** Rules that apply to this person for a table and operation; field undefined means record rules. */
   private matching(user: User | null | undefined, table: AccessTable, operation: AclOperation, field: string | null = null) {
-    if (!user || !this.inUse(table, user.orgId)) return [];
+    // Rules are for people here, one that names nobody ("everyone") included.
+    if (!user || isCustomer(user) || !this.inUse(table, user.orgId)) return [];
     return this.rules.filter(
       (r) =>
         r.orgId === user.orgId &&
@@ -100,12 +106,14 @@ export class AccessService implements OnModuleInit {
    * the answer; for tickets it says whether to show the list, the form or the button at all.
    */
   can(user: User | null | undefined, table: AccessTable, operation: AclOperation) {
+    if (isCustomer(user)) return !!CUSTOMER_CAN[table]?.includes(operation);
     return this.matching(user, table, operation).length > 0;
   }
 
   /** May this person do this to this ticket? */
   async canTicket(user: User | null | undefined, operation: AclOperation, ticket: TicketFacts) {
     if (!user) return false;
+    if (isCustomer(user)) return this.canCustomer(user, operation, ticket);
     const rules = this.matching(user, tableFor(ticket.type), operation);
     if (operation === 'read' && ticket.affectedIds?.includes(user.id) && rules.some((r) => r.condition === 'requested_by_me')) return true;
     return this.holds(user, rules, ticket);
@@ -129,7 +137,8 @@ export class AccessService implements OnModuleInit {
    * record. Give the ticket to check its conditions; without one, any rule that could apply counts.
    */
   async canField(user: User | null | undefined, table: AccessTable, operation: AclOperation, field: string, ticket?: TicketFacts) {
-    if (!user) return false;
+    // Without rules of its own a field follows the record, which would hand customers the desk's fields.
+    if (!user || isCustomer(user)) return false;
     const hasRules = this.rules.some((r) => r.orgId === user.orgId && r.active && r.table === table && r.operation === operation && r.field === field);
     if (!hasRules) return true;
     const rules = this.matching(user, table, operation, field);
@@ -165,6 +174,7 @@ export class AccessService implements OnModuleInit {
    * conditions of the read rules that apply to them. Null when they may read no tickets at all.
    */
   async ticketReadFilter(user: User, onlyType?: TicketType): Promise<SQL | null> {
+    if (isCustomer(user)) return and(this.customerTickets(user), onlyType ? eq(tickets.type, onlyType) : undefined)!;
     const parts: SQL[] = [];
     let groups: string[] | undefined;
     for (const type of ['incident', 'service_request'] as const) {
@@ -209,6 +219,94 @@ export class AccessService implements OnModuleInit {
       if (any.length) parts.push(and(eq(tickets.type, type), or(...any))!);
     }
     return parts.length ? and(eq(tickets.orgId, user.orgId), or(...parts))! : null;
+  }
+
+  /**
+   * The tickets a customer may read: their own; one that affects them, while it's their company's; and,
+   * when an admin lets them, every one someone at their company raised. What the desk raises about a
+   * company isn't among those: it has the company on it, but nobody there asked for it.
+   */
+  private customerTickets(user: User): SQL {
+    const theirs = (more?: SQL) =>
+      exists(
+        this.db
+          .select({ one: sql`1` })
+          .from(contacts)
+          .where(and(eq(contacts.orgId, user.orgId), eq(contacts.userId, user.id), eq(contacts.active, true), eq(contacts.companyId, tickets.companyId), more)),
+      );
+    const affected = exists(
+      this.db
+        .select({ one: sql`1` })
+        .from(ticketAffected)
+        .where(and(eq(ticketAffected.ticketId, tickets.id), eq(ticketAffected.userId, user.id))),
+    );
+    return and(
+      eq(tickets.orgId, user.orgId),
+      or(
+        eq(tickets.requesterId, user.id),
+        eq(tickets.createdById, user.id),
+        and(affected, theirs()),
+        and(this.inUse('companies', user.orgId) ? theirs(eq(contacts.seesCompanyTickets, true)) : sql`false`, this.raisedAtCompany()),
+      ),
+    )!;
+  }
+
+  /** Whether a ticket was raised by one of its company's own people, as a condition on `tickets`. */
+  private raisedAtCompany(): SQL {
+    return sql`exists (select 1 from ${contacts} c join ${users} u on u.id = ${tickets.requesterId}
+      where c.org_id = ${tickets.orgId} and c.company_id = ${tickets.companyId} and (c.user_id = u.id or c.email = u.email)
+      and not (u.roles::text[] && array['agent', 'manager', 'admin', 'sales']))`;
+  }
+
+  /** Their own tickets are theirs to reply on, close and reopen; the others are to read. */
+  private async canCustomer(user: User, operation: AclOperation, ticket: TicketFacts) {
+    if (ticket.requesterId === user.id || ticket.createdById === user.id) return true;
+    if (operation !== 'read' || !ticket.id) return false;
+    const [row] = await this.db
+      .select({ id: tickets.id })
+      .from(tickets)
+      .where(and(eq(tickets.id, ticket.id), this.customerTickets(user)));
+    return !!row;
+  }
+
+  /**
+   * Whether customers can see these tickets, and whether someone at the ticket's company raised it:
+   * what the desk must know before it brings two conversations together.
+   */
+  async customersOn(ids: string[]) {
+    const portalUser = sql`(select id from ${users} where 'customer' = any(${users.roles}::text[]))`;
+    return this.db
+      .select({
+        id: tickets.id,
+        companyId: tickets.companyId,
+        requesterId: tickets.requesterId,
+        fromCompany: sql<boolean>`${this.raisedAtCompany()}`,
+        seen: sql<boolean>`(${tickets.requesterId} in ${portalUser}
+          or exists (select 1 from ${ticketAffected} a where a.ticket_id = ${tickets.id} and a.user_id in ${portalUser})
+          or (${this.raisedAtCompany()} and exists (select 1 from ${contacts} v where v.company_id = ${tickets.companyId} and v.sees_company_tickets)))`,
+      })
+      .from(tickets)
+      .where(inArray(tickets.id, ids));
+  }
+
+  /** The company of the contact a customer's account belongs to. */
+  async companyOfCustomer(userId: string) {
+    const [contact] = await this.db
+      .select({ companyId: contacts.companyId })
+      .from(contacts)
+      .where(and(eq(contacts.orgId, orgId()), eq(contacts.userId, userId)));
+    return contact?.companyId ?? null;
+  }
+
+  /** Someone signed in, as the web app needs them. For a customer, also whether their company's tickets are shown. */
+  async session(user: User) {
+    const session = { ...user, access: this.summaryFor(user) };
+    if (!isCustomer(user)) return session;
+    const [contact] = await this.db
+      .select({ companyTickets: contacts.seesCompanyTickets })
+      .from(contacts)
+      .where(and(eq(contacts.orgId, user.orgId), eq(contacts.userId, user.id)));
+    return { ...session, companyTickets: !!contact?.companyTickets };
   }
 
   /** What this person can do with each table, for the web app to show and hide by. */

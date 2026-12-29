@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../database/db.js';
 import { changes, groupMembers, groups, serviceSubscriptions, ticketAffected, ticketComments, tickets, users } from '../database/schema.js';
 import type { ChangeEvent, NotificationEvent, StatusEvent, TicketEvent } from './notification-events.js';
@@ -36,8 +36,23 @@ export class Recipients {
   }
 
   private async forService(event: StatusEvent): Promise<Audience> {
-    const changed = event.changed.map((c) => c.serviceId);
-    const rows = await this.db.select({ id: serviceSubscriptions.userId }).from(serviceSubscriptions).where(inArray(serviceSubscriptions.serviceId, changed));
+    const subscribers = async (changed: { serviceId: string }[] | undefined, customers: boolean) =>
+      changed?.length
+        ? this.db
+            .select({ id: serviceSubscriptions.userId })
+            .from(serviceSubscriptions)
+            .innerJoin(users, eq(users.id, serviceSubscriptions.userId))
+            .where(
+              and(
+                inArray(
+                  serviceSubscriptions.serviceId,
+                  changed.map((c) => c.serviceId),
+                ),
+                sql`('customer' = any(${users.roles})) = ${customers}`,
+              ),
+            )
+        : [];
+    const rows = [...(await subscribers(event.changed, false)), ...(await subscribers(event.forCustomers, true))];
     return { ids: rows.map((r) => r.id), actor: event.actorId };
   }
 

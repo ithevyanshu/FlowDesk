@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PRIORITIES } from '../database/schema.js';
+import { PRIORITIES, VISIBILITIES } from '../database/schema.js';
 
 export const MAX_APPROVAL_STEPS = 5;
 
@@ -42,6 +42,8 @@ const item = z.object({
   approverIds: approverIds.optional(),
   formFields: formFieldsSchema.optional(),
   active: z.boolean().optional(),
+  /** Internal unless it says customers may ask for it too. */
+  visibility: z.enum(VISIBILITIES).optional(),
   /** Values for the columns admins added, by key. */
   custom: z.record(z.string().max(60), z.unknown()).optional(),
 });
