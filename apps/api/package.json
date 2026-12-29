@@ -24,7 +24,8 @@
     "db:migrate": "tsx --env-file=.env node_modules/drizzle-kit/bin.cjs migrate",
     "db:studio": "tsx --env-file=.env node_modules/drizzle-kit/bin.cjs studio",
     "db:seed": "tsx --env-file=.env src/database/seed.ts",
-    "db:samples": "tsx --env-file=.env src/database/sample-data.ts"
+    "db:samples": "tsx --env-file=.env src/database/sample-data.ts",
+    "db:samples:crm": "tsx --env-file=.env src/database/sample-crm.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.123",

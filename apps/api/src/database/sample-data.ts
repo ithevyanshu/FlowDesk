@@ -8,11 +8,9 @@
 import { PasswordHasher } from '@nestjs/authentication';
 import { asc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { normalizeEmail } from '../users/normalize-email.js';
+import { call, sampleEmail, signIn, type Cookie } from './sample-client.js';
 import * as schema from './schema.js';
 import { organisations, tickets, users, type Role } from './schema.js';
-
-const API = (process.env.SAMPLE_API_URL ?? `http://127.0.0.1:${process.env.PORT ?? 3000}`) + '/api';
 
 interface Person {
   key: string;
@@ -31,32 +29,7 @@ const PEOPLE: Person[] = [
   { key: 'kavya', name: 'Kavya Pillai', roles: ['requester'] },
   { key: 'rohan', name: 'Rohan Das', roles: ['requester'] },
 ];
-const emailOf = (p: Person) => normalizeEmail(`${p.name.toLowerCase().replace(' ', '.')}@example.com`);
-
-type Cookie = string;
-
-async function call<T = any>(cookie: Cookie | null, method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(API + path, {
-    method,
-    headers: { ...(cookie && { cookie }), ...(body !== undefined && { 'content-type': 'application/json' }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
-  return (res.status === 204 ? undefined : await res.json()) as T;
-}
-
-async function signIn(email: string, password: string): Promise<Cookie> {
-  const res = await fetch(`${API}/auth/sign-in`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  });
-  if (!res.ok) throw new Error(`Sign-in for ${email}: ${res.status} ${await res.text()}`);
-  // __Host-sid over HTTPS; plain sid when COOKIE_SECURE=false (the pilot on the LAN).
-  const sid = res.headers.getSetCookie().find((c) => /^(__Host-)?sid=/.test(c));
-  if (!sid) throw new Error(`Sign-in for ${email}: no session cookie`);
-  return sid.split(';')[0];
-}
+const emailOf = (p: Person) => sampleEmail(p.name);
 
 async function main() {
   const databaseUrl = process.env.DATABASE_URL;
