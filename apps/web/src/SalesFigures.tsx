@@ -1,6 +1,6 @@
 // How deals are going: panels for the dashboard and the sales home page.
 import type { ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link } from './nav/Link'
 import { type Page } from './api'
 import { isOverdue, type CustomerActivity } from './activities'
 import { dayText, money, type DealStage } from './deals'

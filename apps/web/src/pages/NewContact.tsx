@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
+import { Link } from '../nav/Link'
+import { useHere } from '../nav/addresses'
 import { api } from '../api'
 import type { Company, Contact } from '../crm'
 import { ContactFields, readContactForm } from '../CrmInputs'
@@ -10,6 +12,7 @@ import { useRun } from '../RecordParts'
 /** Adds a contact; `?company=ACC0001001` starts with their company filled in. */
 export default function NewContact() {
   const navigate = useNavigate()
+  const here = useHere()
   const [params] = useSearchParams()
   const from = params.get('company')
   const [company, setCompany] = useState<Company | null>(null)
@@ -29,7 +32,7 @@ export default function NewContact() {
     void run(async () => {
       const body = await readContactForm(form, rules.custom)
       const made = await api<Contact>('/contacts', { body })
-      void navigate(company ? `/crm/companies/${company.number}` : `/crm/contacts/${made.id}`)
+      void navigate(here(company ? `/crm/companies/${company.number}` : `/crm/contacts/${made.id}`))
     })
   }
   const back = company ? { to: `/crm/companies/${company.number}`, label: company.name } : { to: '/crm/contacts', label: 'Contacts' }

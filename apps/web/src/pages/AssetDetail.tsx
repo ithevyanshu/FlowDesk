@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
+import { Link } from '../nav/Link'
 import { api, ApiError, can, formatDate, type Activity, type User } from '../api'
 import { AssetFields, AssetPicker, readAsset, readAssetForm } from '../AssetInputs'
 import { ASSET_STATUS_LABEL, AssetState, classFields, RELATION_LABEL, type Asset, type AssetRelated, type AssetRelationType } from '../assets'

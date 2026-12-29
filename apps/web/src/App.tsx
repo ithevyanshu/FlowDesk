@@ -202,7 +202,7 @@ const CRM_PATHS = /^\/crm(\/|$)/
 
 function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => void }) {
   const location = useLocation()
-  const now = currentAddress(location.pathname)
+  const now = currentAddress(location.pathname, isStaff(user))
   if (now !== location.pathname) return <Navigate to={{ pathname: now, search: location.search, hash: location.hash }} replace />
   const staff = isStaff(user)
   const sales = isSales(user)
@@ -212,6 +212,23 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
   // The CRM is a workspace of its own; sales people have no other.
   const crm = sales || (staff && CRM_PATHS.test(location.pathname))
   const admin = user.roles.includes('admin')
+  // The desk has the pages about customers and deals too, so nobody working there ends up in the CRM workspace.
+  const crmPages = (at: '' | '/crm') => (
+    <>
+      {seesCustomers(user) && <Route path={`${at}/follow-ups`} element={<FollowUps me={user} />} />}
+      {can(user, 'deals', 'read') && <Route path={`${at}/pipeline`} element={<Pipeline user={user} />} />}
+      {can(user, 'deals', 'read') && <Route path={`${at}/deals`} element={<DealsList me={user} />} />}
+      {can(user, 'deals', 'create') && <Route path={`${at}/deals/new`} element={<NewDeal me={user} />} />}
+      {can(user, 'deals', 'read') && <Route path={`${at}/deals/:ref`} element={<DealDetail me={user} />} />}
+      {can(user, 'companies', 'read') && <Route path={`${at}/companies`} element={<CompaniesList me={user} />} />}
+      {can(user, 'companies', 'create') && <Route path={`${at}/companies/new`} element={<NewCompany />} />}
+      {can(user, 'companies', 'read') && <Route path={`${at}/companies/:ref`} element={<CompanyDetail me={user} />} />}
+      {can(user, 'contacts', 'read') && <Route path={`${at}/contacts`} element={<ContactsList me={user} />} />}
+      {can(user, 'contacts', 'create') && <Route path={`${at}/contacts/new`} element={<NewContact />} />}
+      {can(user, 'contacts', 'read') && <Route path={`${at}/contacts/:id`} element={<ContactDetail me={user} />} />}
+      {admin && can(user, 'deals', 'read') && <Route path={`${at}/deal-stages`} element={<DealStages />} />}
+    </>
+  )
   const routes = (
     <Routes>
       {/* Requesters land on the self-service portal, the desk on the dashboard, sales people on their deals. */}
@@ -229,6 +246,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'knowledge', 'read') && <Route path="/portal/kb/:slug" element={<Article />} />}
       {user.roles.includes('approver') && <Route path="/portal/approvals" element={<Approvals me={user} />} />}
       {!isCustomer(user) && <Route path="/account/tokens" element={<AccessTokens />} />}
+      {user.hrEnabled && <Route path="/account/details" element={<MyDetails />} />}
       {/* The HR portal. */}
       {user.hrEnabled && (
         <>
@@ -286,17 +304,8 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {desk && (
         <>
           <Route path="/search" element={<SearchResults />} />
-          {seesCustomers(user) && <Route path="/crm/follow-ups" element={<FollowUps me={user} />} />}
-          {can(user, 'deals', 'read') && <Route path="/crm/pipeline" element={<Pipeline user={user} />} />}
-          {can(user, 'deals', 'read') && <Route path="/crm/deals" element={<DealsList me={user} />} />}
-          {can(user, 'deals', 'create') && <Route path="/crm/deals/new" element={<NewDeal me={user} />} />}
-          {can(user, 'deals', 'read') && <Route path="/crm/deals/:ref" element={<DealDetail me={user} />} />}
-          {can(user, 'companies', 'read') && <Route path="/crm/companies" element={<CompaniesList me={user} />} />}
-          {can(user, 'companies', 'create') && <Route path="/crm/companies/new" element={<NewCompany />} />}
-          {can(user, 'companies', 'read') && <Route path="/crm/companies/:ref" element={<CompanyDetail me={user} />} />}
-          {can(user, 'contacts', 'read') && <Route path="/crm/contacts" element={<ContactsList me={user} />} />}
-          {can(user, 'contacts', 'create') && <Route path="/crm/contacts/new" element={<NewContact />} />}
-          {can(user, 'contacts', 'read') && <Route path="/crm/contacts/:id" element={<ContactDetail me={user} />} />}
+          {crmPages('/crm')}
+          {staff && crmPages('')}
         </>
       )}
       {staff && (
@@ -337,7 +346,6 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'assets', 'create') && <Route path="/assets/new" element={<NewAsset me={user} />} />}
       {can(user, 'assets', 'read') && <Route path="/assets/:ref" element={<AssetDetail me={user} />} />}
       {admin && can(user, 'assets', 'read') && <Route path="/asset-classes" element={<AssetClasses />} />}
-      {admin && can(user, 'deals', 'read') && <Route path="/crm/deal-stages" element={<DealStages />} />}
 
       {can(user, 'users', 'read') && <Route path="/users" element={<UsersList me={user} />} />}
       {can(user, 'users', 'create') && <Route path="/users/new" element={<UserForm me={user} />} />}

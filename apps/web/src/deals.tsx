@@ -1,4 +1,4 @@
-import { Link } from 'react-router'
+import { Link } from './nav/Link'
 import { formatDate } from './api'
 import { customFilterFields, type FilterField } from './conditions'
 import { customColumns, type TableInfo } from './fields'

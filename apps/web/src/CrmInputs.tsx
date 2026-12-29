@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { Link } from 'react-router'
+import { Link } from './nav/Link'
 import { api, ApiError, isCustomer, type Page, type User } from './api'
 import { COMPANY_STATUS_LABEL, type Company, type CompanyBrief, type Contact } from './crm'
 import { CustomInputs } from './FieldInputs'

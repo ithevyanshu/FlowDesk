@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
+import { Link } from '../nav/Link'
 import { ListFilter } from 'lucide-react'
 import { api, ApiError, can, isStaff, type Page, type User } from '../api'
 import { Board } from '../Board'

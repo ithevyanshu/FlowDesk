@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link } from './nav/Link'
 import { ChevronLeft } from 'lucide-react'
 
 export interface RelatedLink {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowDown, ArrowUp, X } from 'lucide-react'
 import { api, ROLE_LABEL, type User } from '../api'
 import { reloadMenuSections, type MenuSection, type MenuTopic } from '../nav/menuSections'
-import { currentAddress } from '../nav/addresses'
+import { menuAddress } from '../nav/addresses'
 import { pagesFor } from '../nav/modules'
 import { Notice, RecordHeader } from '../Record'
 import { useRun } from '../RecordParts'
@@ -112,7 +112,7 @@ const tidy = (address: string) => {
 
 function SectionForm({ me, value, onDone, onCancel }: { me: User; value: Section | null; onDone: (next: Section[]) => void; onCancel: () => void }) {
   const nextKey = useRef(value?.topics.length ?? 1)
-  const [topics, setTopics] = useState<(MenuTopic & { key: number })[]>(() => (value?.topics ?? [{ label: '', address: '' }]).map((t, key) => ({ ...t, address: currentAddress(t.address), key })))
+  const [topics, setTopics] = useState<(MenuTopic & { key: number })[]>(() => (value?.topics ?? [{ label: '', address: '' }]).map((t, key) => ({ ...t, address: menuAddress(t.address), key })))
   const [roles, setRoles] = useState<MenuRole[]>(value?.roles ?? [])
   const { busy, error, run } = useRun(() => {})
   const pages = pagesFor(me)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link } from './nav/Link'
 import { api, can, isStaff, STATUS_LABEL, type Page, type TicketListItem, type User } from './api'
 import { AssetState, type AssetListItem } from './assets'
 import { DealStageName, money, type Deal } from './deals'

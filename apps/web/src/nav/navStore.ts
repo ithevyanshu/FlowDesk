@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { currentAddress } from './addresses'
+import { menuAddress } from './addresses'
 
 /** A place in the app: a module, a ticket or an article. */
 export interface Entry {
@@ -40,7 +40,7 @@ export function initNav(userId: string) {
   key = k
   try {
     const saved = { ...empty, ...(JSON.parse(localStorage.getItem(k) ?? 'null') as Partial<State> | null) }
-    const moved = <T extends Entry>(entries: T[]) => entries.map((e) => ({ ...e, path: currentAddress(e.path) }))
+    const moved = <T extends Entry>(entries: T[]) => entries.map((e) => ({ ...e, path: menuAddress(e.path) }))
     state = { ...saved, favorites: moved(saved.favorites), history: moved(saved.history) }
   } catch {
     state = empty
@@ -70,7 +70,9 @@ export function toggleFavorite(entry: Entry) {
 }
 
 /** Record a visit. A later call for the same path (with a better label, once a ticket loads) updates it. */
-export function recordVisit(entry: Entry) {
+export function recordVisit(visit: Entry) {
+  // The CRM workspace shares this history, which only the desk shows.
+  const entry = { ...visit, path: menuAddress(visit.path) }
   const rest = state.history.filter((h) => h.path !== entry.path)
   const prev = state.history.find((h) => h.path === entry.path)
   if (prev && prev.label === entry.label && prev.meta === entry.meta && state.history[0]?.path === entry.path) return

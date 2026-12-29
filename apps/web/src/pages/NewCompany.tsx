@@ -1,5 +1,7 @@
 import type { FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
+import { Link } from '../nav/Link'
+import { useHere } from '../nav/addresses'
 import { api } from '../api'
 import type { Company } from '../crm'
 import { CompanyFields, readCompanyForm } from '../CrmInputs'
@@ -9,6 +11,7 @@ import { useRun } from '../RecordParts'
 
 export default function NewCompany() {
   const navigate = useNavigate()
+  const here = useHere()
   const rules = useFields('companies', 'prospect')
   const { busy, error, run } = useRun(() => {}, 'Could not add the company')
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -16,7 +19,7 @@ export default function NewCompany() {
     const form = new FormData(event.currentTarget)
     void run(async () => {
       const body = await readCompanyForm(form, rules.custom)
-      void navigate(`/crm/companies/${(await api<Company>('/companies', { body })).number}`)
+      void navigate(here(`/crm/companies/${(await api<Company>('/companies', { body })).number}`))
     })
   }
   return (

@@ -1,4 +1,4 @@
-import { Link } from 'react-router'
+import { Link } from '../nav/Link'
 import { can, isStaff, type User } from '../api'
 import { dealColumns, dealFilterFields, type Deal } from '../deals'
 import { useFields } from '../fields'

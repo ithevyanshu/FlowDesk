@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
+import { Link } from '../nav/Link'
 import { Timeline } from '../activities'
 import { api, ApiError, can, formatDate, type Activity, type Page, type User } from '../api'
 import { COMPANY_STATUS_LABEL, CompanyState, type Company, type CompanyStatus, type ContactListItem } from '../crm'

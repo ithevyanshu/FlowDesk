@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
+import { Link } from '../nav/Link'
+import { useHere } from '../nav/addresses'
 import { api } from '../api'
 import { RecordHeader } from '../Record'
 import type { SearchHit, SearchResults as Found } from '../search'
@@ -15,6 +17,7 @@ export default function SearchResults() {
 
 function Results({ q }: { q: string }) {
   const navigate = useNavigate()
+  const here = useHere()
   const [draft, setDraft] = useState(q)
   const [results, setResults] = useState<Found | null>(null)
   const [error, setError] = useState('')
@@ -32,7 +35,7 @@ function Results({ q }: { q: string }) {
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (draft.trim()) navigate(await searchTarget(draft))
+    if (draft.trim()) navigate(here(await searchTarget(draft)))
   }
 
   const count = results ? results.groups.reduce((n, g) => n + (g.total ?? g.items.length), 0) + (results.exact && !results.groups.length ? 1 : 0) : 0

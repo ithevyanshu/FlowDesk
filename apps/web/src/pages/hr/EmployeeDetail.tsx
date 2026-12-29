@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { api, ApiError, formatDate } from '../../api'
 import { describeHr, EmployeeState, formatDay, PRIVATE_FIELDS, TYPE_LABEL, useHrMe, type Correction, type Employee, type HrLogEntry, type PrivateDetails } from '../../hr'
 import { RecordHeader } from '../../Record'
@@ -16,15 +16,16 @@ import { ChecklistPanel, DeleteRecord, HandoverPanel } from './MovesPanel'
 /** The person signed in's own record. */
 export function MyDetails() {
   const me = useHrMe()
+  const inPortal = useLocation().pathname.startsWith('/hr')
   if (!me) return <p className="muted">Loading…</p>
   if (!me.number)
     return (
       <section className="narrow">
-        <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="My details" />
+        <RecordHeader back={inPortal ? { to: '/hr', label: 'HR home' } : undefined} title="My details" />
         <p className="empty">HR hasn’t added your record yet, or hasn’t linked it to this account. Ask them to.</p>
       </section>
     )
-  return <Record key={me.number} number={me.number} mine />
+  return <Record key={me.number} number={me.number} mine inPortal={inPortal} />
 }
 
 export default function EmployeeDetail() {
@@ -33,7 +34,7 @@ export default function EmployeeDetail() {
 }
 
 /** One employee. What shows follows what the API sent: a colleague gets the directory's part. */
-function Record({ number, mine }: { number: string; mine?: boolean }) {
+function Record({ number, mine, inPortal = true }: { number: string; mine?: boolean; inPortal?: boolean }) {
   const [employee, setEmployee] = useState<Employee | null>(null)
   const [log, setLog] = useState<HrLogEntry[] | null>(null)
   const [error, setError] = useState('')
@@ -69,9 +70,11 @@ function Record({ number, mine }: { number: string; mine?: boolean }) {
 
   return (
     <section className="detail">
-      <Link className="back" to="/hr/people">
-        Back to people
-      </Link>
+      {inPortal && (
+        <Link className="back" to="/hr/people">
+          Back to people
+        </Link>
+      )}
       <div className="detail-head">
         <span className="number">{employee.number}</span>
         <h1>{mine ? 'My details' : employee.name}</h1>

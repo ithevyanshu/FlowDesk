@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useNavigate } from 'react-router'
 import { api, ApiError } from './api'
+import { useHere } from './nav/addresses'
 
 /** A record a search found, and the page that opens it. */
 export interface SearchHit {
@@ -47,13 +48,14 @@ export async function findSysId(text: string): Promise<SearchHit | null> {
  */
 export function useOpenSysId() {
   const navigate = useNavigate()
+  const here = useHere()
   return useCallback(
     async (text: string) => {
       const hit = await findSysId(text).catch(() => null)
-      if (hit) navigate(hit.url)
+      if (hit) navigate(here(hit.url))
       return !!hit
     },
-    [navigate],
+    [navigate, here],
   )
 }
 

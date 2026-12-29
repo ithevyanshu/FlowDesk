@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
+import { Link } from '../nav/Link'
 import { usePaths } from '../paths'
 import { recordVisit } from '../nav/navStore'
 import { ListTable } from '../ListTable'

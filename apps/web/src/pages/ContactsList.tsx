@@ -1,4 +1,4 @@
-import { Link } from 'react-router'
+import { Link } from '../nav/Link'
 import { can, type User } from '../api'
 import { contactColumns, contactFilterFields, type ContactListItem } from '../crm'
 import { useFields } from '../fields'

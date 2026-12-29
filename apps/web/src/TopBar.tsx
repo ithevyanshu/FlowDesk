@@ -109,6 +109,7 @@ export function AccountMenu({
   onSignOut: () => void
   onChanged: (user: User) => void
 }) {
+  const { pathname } = useLocation()
   const availability = user.availability ?? 'available'
   const [error, setError] = useState('')
   // Whether someone is free to take work, and AI assistants, are for people here.
@@ -172,7 +173,7 @@ export function AccountMenu({
             {theme === 'dark' ? 'Light mode' : 'Dark mode'}
           </button>
           {user.hrEnabled && (
-            <Link role="menuitem" className="menu-item" to="/hr/me">
+            <Link role="menuitem" className="menu-item" to={pathname.startsWith('/hr') ? '/hr/me' : '/account/details'}>
               <IdCard {...ICON} />
               My details
             </Link>

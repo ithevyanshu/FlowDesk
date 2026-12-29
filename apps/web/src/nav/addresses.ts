@@ -1,13 +1,35 @@
+import { useCallback } from 'react'
+import { useLocation } from 'react-router'
+
 /** What's under the HR portal itself; everything else that was under /people is about employees. */
 const HR_SECTIONS = new Set(['me', 'leave', 'attendance', 'payslips', 'reviews', 'openings', 'candidates', 'interviews', 'tasks', 'corrections', 'checklists', 'payroll', 'setup'])
+/** The pages about customers and deals that the desk (/deals) and the CRM workspace (/crm/deals) both have. */
+const SHARED = '(pipeline|deals|deal-stages|follow-ups|companies|contacts)(?=[/?#]|$)'
+const DESK_PAGE = new RegExp(`^/${SHARED}`)
+const CRM_PAGE = new RegExp(`^/crm/${SHARED}`)
 
 /**
- * Where a page is now. The HR and CRM pages used to share the desk's addresses (/people, /deals) and
- * are now under their portal's (/hr/people, /crm/deals). Old ones are still in emails that were sent,
- * bookmarks, favorites and menu topics.
+ * Where a page is now. HR's pages moved from /people to their portal (/hr/people); old addresses are
+ * still in emails that were sent, bookmarks, favorites and menu topics. Someone without the desk has
+ * the pages about customers in the CRM workspace only.
  */
-export function currentAddress(address: string) {
+export function currentAddress(address: string, desk = true) {
   const hr = address.match(/^\/people(?=[/?#]|$)(?:\/([^/?#]+))?/)
   if (hr) return `${hr[1] && HR_SECTIONS.has(hr[1]) ? '/hr' : '/hr/people'}${address.slice('/people'.length)}`
-  return /^\/(pipeline|deals|deal-stages|follow-ups|companies|contacts)(?=[/?#]|$)/.test(address) ? `/crm${address}` : address
+  return !desk && DESK_PAGE.test(address) ? `/crm${address}` : address
+}
+
+/** The desk's own page for one of the CRM workspace's, if it has it. */
+export const deskAddress = (address: string) => (CRM_PAGE.test(address) ? address.slice('/crm'.length) : address)
+
+/** Where the desk's menu, favorites and history lead: today's address, in the desk. */
+export const menuAddress = (address: string) => deskAddress(currentAddress(address))
+
+/**
+ * Keeps a link on the side it's on. Pages both have link to each other by their CRM address, which
+ * stays as it is in the CRM workspace and becomes the desk's everywhere else.
+ */
+export function useHere() {
+  const inCrm = /^\/crm(\/|$)/.test(useLocation().pathname)
+  return useCallback((address: string) => (inCrm ? address : deskAddress(address)), [inCrm])
 }

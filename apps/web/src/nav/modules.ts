@@ -6,6 +6,7 @@ import {
   Building2,
   Contact,
   Handshake,
+  PhoneOutgoing,
   Bot,
   MessagesSquare,
   ScrollText,
@@ -51,6 +52,7 @@ import {
   Cable,
 } from 'lucide-react'
 import { can, canImport, isHr, isStaff, seesCustomers, type User } from '../api'
+import { deskAddress } from './addresses'
 import { recordVisit, type Entry } from './navStore'
 
 export interface Module extends Entry {
@@ -132,7 +134,8 @@ const hrPages = (user: User) => (user.hrEnabled ? [...HR_PAGES, ...(isHr(user) ?
 export const pagesFor = (user: User) =>
   [
     ...modulesFor(user).map((g) => ({ name: g.name, pages: g.items.map((m) => ({ to: m.path, label: m.label })) })),
-    { name: 'CRM workspace', pages: seesCustomers(user) ? crmLinks(user).filter((l) => l.to !== '/crm') : [] },
+    // Only what the desk doesn't have itself.
+    { name: 'CRM workspace', pages: seesCustomers(user) ? crmLinks(user).filter((l) => l.to !== '/crm' && deskAddress(l.to) === l.to) : [] },
     { name: 'HR portal', pages: hrPages(user) },
   ].filter((g) => g.pages.length)
 
@@ -148,9 +151,9 @@ export function modulesFor(user: User): ModuleGroup[] {
     if (shown.length) groups.push({ name, items: shown })
   }
   const newCustomers = [
-    can(user, 'deals', 'create') && { path: '/crm/deals/new', label: 'New deal', icon: BadgeDollarSign },
-    can(user, 'companies', 'create') && { path: '/crm/companies/new', label: 'New company', icon: Handshake },
-    can(user, 'contacts', 'create') && { path: '/crm/contacts/new', label: 'New contact', icon: Contact },
+    can(user, 'deals', 'create') && { path: '/deals/new', label: 'New deal', icon: BadgeDollarSign },
+    can(user, 'companies', 'create') && { path: '/companies/new', label: 'New company', icon: Handshake },
+    can(user, 'contacts', 'create') && { path: '/contacts/new', label: 'New contact', icon: Contact },
   ]
   if (!staff) {
     add('Self-service', [
@@ -176,7 +179,14 @@ export function modulesFor(user: User): ModuleGroup[] {
       can(user, 'services', 'read') && { path: '/status', label: 'Service status', icon: Activity },
       { path: '/portal', label: 'Self-service portal', icon: LayoutGrid },
     ])
-    add('Customers', [seesCustomers(user) && { path: '/crm', label: 'CRM workspace', icon: Handshake }])
+    add('Customers', [
+      can(user, 'deals', 'read') && { path: '/pipeline', label: 'Pipeline', icon: SquareKanban },
+      can(user, 'deals', 'read') && { path: '/deals', label: 'Deals', icon: BadgeDollarSign },
+      seesCustomers(user) && { path: '/follow-ups', label: 'Follow-ups', icon: PhoneOutgoing },
+      can(user, 'companies', 'read') && { path: '/companies', label: 'Companies', icon: Building2 },
+      can(user, 'contacts', 'read') && { path: '/contacts', label: 'Contacts', icon: Contact },
+      seesCustomers(user) && { path: '/crm', label: 'CRM workspace', icon: Handshake },
+    ])
     add('My work', [
       { path: '/tickets?assignee=me', label: 'Assigned to me', icon: UserCheck },
       { path: '/tickets?group=mine', label: "My groups' queue", icon: UsersRound },
@@ -206,7 +216,7 @@ export function modulesFor(user: User): ModuleGroup[] {
     admin && can(user, 'changes', 'read') && { path: '/changes/setup', label: 'Change setup', icon: CalendarCog },
     can(user, 'services', 'write') && { path: '/status/services', label: 'Services on the status page', icon: Activity },
     admin && can(user, 'assets', 'read') && { path: '/asset-classes', label: 'Asset classes', icon: Shapes },
-    admin && can(user, 'deals', 'read') && { path: '/crm/deal-stages', label: 'Deal stages', icon: Milestone },
+    admin && can(user, 'deals', 'read') && { path: '/deal-stages', label: 'Deal stages', icon: Milestone },
     can(user, 'slas', 'read') && { path: '/slas', label: 'SLA definitions', icon: Timer },
     can(user, 'slas', 'read') && { path: '/ticket-slas', label: 'Ticket SLAs', icon: Hourglass },
   ])
@@ -253,9 +263,9 @@ function describe(path: string, pathname: string, user: User): Entry | null {
   if (change) return { path: pathname, label: change[1].toUpperCase(), meta: 'Change' }
   const asset = pathname.match(/^\/assets\/([^/]+)$/i)
   if (asset) return { path: pathname, label: decodeURIComponent(asset[1]), meta: 'Asset' }
-  const company = pathname.match(/^\/crm\/companies\/(ACC\d+)$/i)
+  const company = pathname.match(/^\/companies\/(ACC\d+)$/i)
   if (company) return { path: pathname, label: company[1].toUpperCase(), meta: 'Company' }
-  const deal = pathname.match(/^\/crm\/deals\/(OPP\d+)$/i)
+  const deal = pathname.match(/^\/deals\/(OPP\d+)$/i)
   if (deal) return { path: pathname, label: deal[1].toUpperCase(), meta: 'Deal' }
   const employee = pathname.match(/^\/hr\/people\/(EMP\d+)$/i)
   if (employee) return { path: pathname, label: employee[1].toUpperCase(), meta: 'Employee' }
@@ -271,7 +281,8 @@ function describe(path: string, pathname: string, user: User): Entry | null {
 export function useRecordVisits(user: User) {
   const location = useLocation()
   useEffect(() => {
-    const entry = describe(location.pathname + location.search, location.pathname, user)
+    const pathname = deskAddress(location.pathname)
+    const entry = describe(pathname + location.search, pathname, user)
     if (entry) recordVisit(entry)
   }, [location.pathname, location.search, user])
 }

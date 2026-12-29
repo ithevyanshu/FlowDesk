@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link } from './nav/Link'
 import { CalendarDays, CheckSquare, Mail, Phone, StickyNote, type LucideIcon } from 'lucide-react'
 import { api, can, type Page, type User } from './api'
 import type { ContactListItem } from './crm'

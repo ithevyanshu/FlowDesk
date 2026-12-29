@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { Search } from 'lucide-react'
 import { api } from './api'
+import { useHere } from './nav/addresses'
 import { searchTarget, type SearchHit, type SearchResults } from './search'
 
 /**
@@ -11,6 +12,7 @@ import { searchTarget, type SearchHit, type SearchResults } from './search'
  */
 export function GlobalSearch() {
   const navigate = useNavigate()
+  const here = useHere()
   const location = useLocation()
   const input = useRef<HTMLInputElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -19,9 +21,9 @@ export function GlobalSearch() {
   const [results, setResults] = useState<SearchResults | null>(null)
   // Remember the page the dropdown opened on, so it reads as closed after navigating.
   const [openOn, setOpenOn] = useState<string | null>(null)
-  const here = location.pathname + location.search
-  const open = openOn === here
-  const setOpen = (on: boolean) => setOpenOn(on ? here : null)
+  const page = location.pathname + location.search
+  const open = openOn === page
+  const setOpen = (on: boolean) => setOpenOn(on ? page : null)
   const [active, setActive] = useState(-1)
 
   // Ctrl+K or ⌘K, anywhere: jump to the search box.
@@ -71,7 +73,7 @@ export function GlobalSearch() {
   const go = (url: string) => {
     setOpen(false)
     input.current?.blur()
-    navigate(url)
+    navigate(here(url))
   }
 
   async function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
