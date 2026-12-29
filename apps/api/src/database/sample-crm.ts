@@ -1,7 +1,7 @@
 // Loads sample customers to try the CRM with: companies, contacts, deals, follow-ups, and tickets,
 // assets and time for them. Run it after sample-data.ts, whose people do the work here. Like that
-// script it goes through the running API, turns the CRM on if it's off, and runs once: it stops if
-// its first company is already there.
+// script it goes through the running API, turns the CRM on if it's off, and adds everything once.
+// One customer can sign in to the customer portal; run it again to add that to customers loaded before.
 //
 //   pnpm db:samples:crm                                    (dev, against the API on :3000)
 //   inside the pilot's api container: npx tsx src/database/sample-crm.ts
@@ -18,6 +18,8 @@ import { users } from './schema.js';
 const WORKERS = { asha: 'Asha Rao', rahul: 'Rahul Menon', vikram: 'Vikram Shah', neha: 'Neha Iyer' };
 /** Added here: someone who only sells. */
 const SELLER = 'Sana Kapoor';
+/** The contact who signs in to the customer portal, and sees what everyone at their company raised. */
+const PORTAL = { name: 'Meera Krishnan', email: 'meera.krishnan@brightleaf.example' };
 
 const COMPANIES = [
   { key: 'brightleaf', name: 'Brightleaf Retail', status: 'customer', domain: 'brightleaf.example', industry: 'Retail', address: '14 MG Road, Bengaluru 560001', description: '42 stores across Karnataka and Kerala. Managed support for store networks and tills.', owner: 'asha' },
@@ -67,7 +69,9 @@ async function main() {
     await call(as.asha, 'PATCH', '/organisation', { crmEnabled: true });
     const { items } = await call<{ items: { name: string }[] }>(as.asha, 'GET', `/companies?q=${encodeURIComponent(COMPANIES[0].name)}`);
     if (items.some((c) => c.name === COMPANIES[0].name)) {
-      console.log('The sample customers are already here, so nothing was added. (If an earlier run stopped part way, some may be missing.)');
+      console.log('The sample customers are already here, so none were added. (If an earlier run stopped part way, some may be missing.)');
+      as.neha = await signIn(sampleEmail(WORKERS.neha), password);
+      await portal(as.asha, as.neha, ids.neha, password);
       return;
     }
     const asha = await person(WORKERS.asha);
@@ -171,6 +175,32 @@ async function main() {
 
   console.log(`Loaded ${COMPANIES.length} companies, ${CONTACTS.length} contacts, 8 deals, 10 activities, 4 tickets and 4 assets.`);
   console.log(`${SELLER} (${sampleEmail(SELLER)}, sales) signs in with SAMPLE_PASSWORD, like the other sample people.`);
+  await portal(as.asha, as.neha, ids.neha, password);
+}
+
+/** Lets one contact in to the customer portal, with two tickets of theirs: the desk's own about them don't show there. */
+async function portal(admin: Cookie, agent: Cookie, agentId: string, password: string) {
+  const { items } = await call<{ items: { id: string; email: string }[] }>(admin, 'GET', `/contacts?q=${encodeURIComponent(PORTAL.email)}`);
+  const found = items.find((c) => c.email === PORTAL.email);
+  if (!found) return console.log(`${PORTAL.name} isn’t among the contacts any more, so nobody was let in to the customer portal.`);
+  // An account without access means someone ended it: that's left as it is.
+  const { account } = await call<{ account: object | null }>(admin, 'GET', `/contacts/${found.id}`);
+  if (account) return console.log(`${PORTAL.name} already has an account for the customer portal, so it was left alone.`);
+
+  const { temporaryPassword } = await call<{ temporaryPassword: string }>(admin, 'PUT', `/contacts/${found.id}/portal`, { companyTickets: true });
+  await call(await signIn(PORTAL.email, temporaryPassword), 'POST', '/me/password', { currentPassword: temporaryPassword, newPassword: password });
+  const customer = await signIn(PORTAL.email, password);
+
+  const raise = (title: string, description: string) => call<{ number: string }>(customer, 'POST', '/tickets', { type: 'incident', title, description });
+  const say = (who: Cookie, ref: string, body: string, internal = false) => call(who, 'POST', `/tickets/${ref}/comments`, { body, internal });
+  const { number } = await raise('Card payments fail at the Indiranagar store', 'Cards are declined at two of the three tills since this morning. Cash works.');
+  await call(agent, 'PATCH', `/tickets/${number}`, { assigneeId: agentId });
+  await call(agent, 'POST', `/tickets/${number}/transitions`, { to: 'in_progress' });
+  await say(agent, number, 'Thanks, Meera. Do the two tills show an error code when a card is declined?');
+  await say(customer, number, 'Yes, both show “E-41, no connection”.');
+  await say(agent, number, 'Same switch model as the MG Road store. Check the spare before promising a visit.', true);
+  await raise('Two new starters need email accounts', 'They join the head office on Monday. I can send their names.');
+  console.log(`${PORTAL.name} (${PORTAL.email}) signs in to the customer portal with SAMPLE_PASSWORD, and has 2 tickets there.`);
 }
 
 main().catch((error) => {
