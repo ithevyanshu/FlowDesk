@@ -20,7 +20,7 @@ import {
   type TicketType,
 } from '../database/schema.js';
 import { orgId } from '../tenancy/tenant.js';
-import { isCustomer, type User } from '../users/user.js';
+import { hasRole, isCustomer, type User } from '../users/user.js';
 import { CUSTOMER_CAN } from './customer-access.js';
 import { ACL_FIELDS, DEFAULT_RULES, defaultRules, TABLE_CONDITIONS, type RuleSpec } from './access-defaults.js';
 import { ConfigRecorder } from '../config-sets/recorder.service.js';
@@ -59,6 +59,8 @@ export class AccessService implements OnModuleInit {
   private rules: AclRule[] = [];
   /** The workspaces with the CRM on. */
   private crm = new Set<string>();
+  /** The workspaces with employee records on. */
+  private hr = new Set<string>();
 
   constructor(
     @InjectDrizzle() private readonly db: Db,
@@ -69,14 +71,15 @@ export class AccessService implements OnModuleInit {
     await this.reload();
   }
 
-  /** After a workspace was made, its CRM turned on or off, or rules changed: reads every workspace's again. */
+  /** After a workspace was made, its CRM or employee records turned on or off, or rules changed: reads every workspace's again. */
   async reload() {
     const [rules, orgs] = await Promise.all([
       this.db.select().from(aclRules).orderBy(aclRules.table, aclRules.operation, aclRules.createdAt),
-      this.db.select({ id: organisations.id }).from(organisations).where(eq(organisations.crmEnabled, true)),
+      this.db.select({ id: organisations.id, crm: organisations.crmEnabled, hr: organisations.hrEnabled }).from(organisations),
     ]);
     this.rules = rules;
-    this.crm = new Set(orgs.map((o) => o.id));
+    this.crm = new Set(orgs.filter((o) => o.crm).map((o) => o.id));
+    this.hr = new Set(orgs.filter((o) => o.hr).map((o) => o.id));
   }
 
   // ---------------------------------------------------------------- checks
@@ -84,6 +87,16 @@ export class AccessService implements OnModuleInit {
   /** Whether this workspace uses the table: the CRM's are off until an admin turns the CRM on. */
   inUse(table: AccessTable, org = orgId()) {
     return !CRM_TABLES.includes(table) || this.crm.has(org);
+  }
+
+  /** Whether this person is inside a workspace that keeps employee records. What they see of one is up to EmployeesService. */
+  usesHr(user: User | null | undefined): user is User {
+    return !!user && !isCustomer(user) && this.hr.has(user.orgId);
+  }
+
+  /** HR people open every employee record. Fixed here rather than in the rules, which admins write. */
+  isHr(user: User | null | undefined) {
+    return this.usesHr(user) && hasRole(user, 'hr');
   }
 
   /** Rules that apply to this person for a table and operation; field undefined means record rules. */
@@ -255,7 +268,7 @@ export class AccessService implements OnModuleInit {
   private raisedAtCompany(): SQL {
     return sql`exists (select 1 from ${contacts} c join ${users} u on u.id = ${tickets.requesterId}
       where c.org_id = ${tickets.orgId} and c.company_id = ${tickets.companyId} and (c.user_id = u.id or c.email = u.email)
-      and not (u.roles::text[] && array['agent', 'manager', 'admin', 'sales']))`;
+      and not (u.roles::text[] && array['agent', 'manager', 'admin', 'sales', 'hr']))`;
   }
 
   /** Their own tickets are theirs to reply on, close and reopen; the others are to read. */
@@ -300,7 +313,7 @@ export class AccessService implements OnModuleInit {
 
   /** Someone signed in, as the web app needs them. For a customer, also whether their company's tickets are shown. */
   async session(user: User) {
-    const session = { ...user, access: this.summaryFor(user) };
+    const session = { ...user, access: this.summaryFor(user), hrEnabled: this.usesHr(user) };
     if (!isCustomer(user)) return session;
     const [contact] = await this.db
       .select({ companyTickets: contacts.seesCompanyTickets })

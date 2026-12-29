@@ -12,6 +12,7 @@ const COUNTERS = {
   asset: 'assetCounter',
   company: 'companyCounter',
   deal: 'dealCounter',
+  employee: 'employeeCounter',
 } as const;
 
 /**

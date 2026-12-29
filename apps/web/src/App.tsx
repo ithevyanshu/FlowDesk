@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router'
-import { api, ApiError, can, canImport, isCustomer, isSales, isStaff, seesCustomers, type User } from './api'
+import { api, ApiError, can, canImport, isCustomer, isHr, isSales, isStaff, seesCustomers, type User } from './api'
 import { Logo } from './Logo'
 import SignInScene from './SignInScene'
 import { TopBar } from './TopBar'
@@ -73,6 +73,13 @@ import Pipeline from './pages/Pipeline'
 import SalesHome from './pages/SalesHome'
 import FollowUps from './pages/FollowUps'
 import Organisation from './pages/Organisation'
+import People from './pages/hr/People'
+import EmployeeDetail, { MyDetails } from './pages/hr/EmployeeDetail'
+import NewEmployee from './pages/hr/NewEmployee'
+import ImportEmployees from './pages/hr/ImportEmployees'
+import OrgChart from './pages/hr/OrgChart'
+import CorrectionsList from './pages/hr/CorrectionsList'
+import HrSetup from './pages/hr/HrSetup'
 import Branding from './pages/Branding'
 import Agents from './pages/Agents'
 import AgentForm from './pages/AgentForm'
@@ -183,6 +190,23 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'knowledge', 'read') && <Route path="/portal/kb/:slug" element={<Article />} />}
       {user.roles.includes('approver') && <Route path="/portal/approvals" element={<Approvals me={user} />} />}
       {!isCustomer(user) && <Route path="/account/tokens" element={<AccessTokens />} />}
+      {/* In the desk or the portal, whichever this person has. */}
+      {user.hrEnabled && (
+        <>
+          <Route path="/people" element={<People />} />
+          <Route path="/people/me" element={<MyDetails />} />
+          <Route path="/people/chart" element={<OrgChart />} />
+          <Route path="/people/:ref" element={<EmployeeDetail />} />
+        </>
+      )}
+      {isHr(user) && (
+        <>
+          <Route path="/people/new" element={<NewEmployee />} />
+          <Route path="/people/import" element={<ImportEmployees />} />
+          <Route path="/people/corrections" element={<CorrectionsList />} />
+          <Route path="/people/setup" element={<HrSetup me={user} />} />
+        </>
+      )}
       {!staff && (
         <>
           <Route path="/tickets" element={<Navigate to="/portal/tickets" replace />} />

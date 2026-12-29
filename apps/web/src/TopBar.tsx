@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AgentPanelToggle } from './DeskAgentPanel'
 import { GlobalSearch } from './GlobalSearch'
 import { Link, useLocation } from 'react-router'
-import { Check, ChevronDown, KeyRound, LogOut, Menu, Moon, Plug, Sun, X } from 'lucide-react'
+import { Check, ChevronDown, IdCard, KeyRound, LogOut, Menu, Moon, Plug, Sun, X } from 'lucide-react'
 import { api, AVAILABILITY_LABEL, AVAILABILITY_NOTE, isCustomer, isStaff, type Availability, type User } from './api'
 import { brandLabel, HeaderBrand, useBrand } from './brand'
 import { NavMenus, NavPanel } from './nav/Navigator'
@@ -171,6 +171,12 @@ export function AccountMenu({
             {theme === 'dark' ? <Sun {...ICON} /> : <Moon {...ICON} />}
             {theme === 'dark' ? 'Light mode' : 'Dark mode'}
           </button>
+          {user.hrEnabled && (
+            <Link role="menuitem" className="menu-item" to="/people/me">
+              <IdCard {...ICON} />
+              My details
+            </Link>
+          )}
           <Link role="menuitem" className="menu-item" to="/account/password">
             <KeyRound {...ICON} />
             Change password

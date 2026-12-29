@@ -40,6 +40,10 @@ export const updateOrganisationSchema = z
     requireTime: z.boolean().optional(),
     /** Companies, contacts and deals, for whoever the access rules let in. */
     crmEnabled: z.boolean().optional(),
+    /** Employee records, for HR people, each employee and their managers. */
+    hrEnabled: z.boolean().optional(),
+    /** The first person with the HR role: they give it to others. Only while nobody has it. */
+    firstHrUserId: z.uuid().optional(),
     /** What deals are valued in, e.g. INR. */
     currency: z
       .string()

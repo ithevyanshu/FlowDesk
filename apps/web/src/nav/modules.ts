@@ -34,6 +34,11 @@ import {
   Shapes,
   CalendarDays,
   CalendarCog,
+  IdCard,
+  Network,
+  UserPlus,
+  ClipboardPen,
+  SlidersHorizontal,
   GitPullRequestArrow,
   LayoutGrid,
   ShieldCheck,
@@ -50,7 +55,7 @@ import {
   type LucideProps,
   Cable,
 } from 'lucide-react'
-import { can, canImport, isSales, isStaff, seesCustomers, type User } from '../api'
+import { can, canImport, isHr, isSales, isStaff, seesCustomers, type User } from '../api'
 import { recordVisit, type Entry } from './navStore'
 
 export interface Module extends Entry {
@@ -134,9 +139,19 @@ export function modulesFor(user: User): ModuleGroup[] {
     ])
     add('Knowledge', [can(user, 'knowledge', 'read') && { path: '/kb', label: 'Knowledge base', icon: BookOpen }])
   }
+  const hr = isHr(user)
   add('People', [
+    !!user.hrEnabled && { path: '/people', label: 'Directory', icon: IdCard },
+    !!user.hrEnabled && { path: '/people/chart', label: 'Organisation chart', icon: Network },
+    !!user.hrEnabled && { path: '/people/me', label: 'My details', icon: UserCheck },
     can(user, 'users', 'read') && { path: '/users', label: 'Users', icon: Users },
     can(user, 'groups', 'read') && { path: '/groups', label: 'Groups', icon: UsersRound },
+  ])
+  add('HR', [
+    hr && { path: '/people/new', label: 'Add employee', icon: UserPlus },
+    hr && { path: '/people/import', label: 'Import employees', icon: Upload },
+    hr && { path: '/people/corrections', label: 'Corrections', icon: ClipboardPen },
+    hr && { path: '/people/setup', label: 'HR setup', icon: SlidersHorizontal },
   ])
   add('Service setup', [
     (staff || can(user, 'categories', 'write')) && { path: '/categories', label: 'Categories and routing', icon: Tags },
@@ -190,6 +205,8 @@ function describe(path: string, pathname: string, user: User): Entry | null {
   if (company) return { path: pathname, label: company[1].toUpperCase(), meta: 'Company' }
   const deal = pathname.match(/^\/deals\/(OPP\d+)$/i)
   if (deal) return { path: pathname, label: deal[1].toUpperCase(), meta: 'Deal' }
+  const employee = pathname.match(/^\/people\/(EMP\d+)$/i)
+  if (employee) return { path: pathname, label: employee[1].toUpperCase(), meta: 'Employee' }
   const article = pathname.match(/^\/kb\/([^/]+)$/)
   if (article) {
     const words = decodeURIComponent(article[1]).replace(/-/g, ' ')

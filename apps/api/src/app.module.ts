@@ -13,6 +13,7 @@ import { ListsModule } from './lists/lists.module.js';
 import { FieldsModule } from './fields/fields.module.js';
 import { SubtasksModule } from './subtasks/subtasks.module.js';
 import { AssetsModule } from './assets/assets.module.js';
+import { HrModule } from './hr/hr.module.js';
 import { CrmModule } from './crm/crm.module.js';
 import { ChangesModule } from './changes/changes.module.js';
 import { ProblemsModule } from './problems/problems.module.js';
@@ -106,6 +107,7 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     ChangesModule,
     AssetsModule,
     CrmModule,
+    HrModule,
     TimeModule,
     StatusModule,
     InboundMailModule,

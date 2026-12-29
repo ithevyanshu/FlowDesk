@@ -49,7 +49,7 @@ Open http://localhost:5173 and sign in with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PAS
 ## Sign-in and roles
 
 - Email + password; sessions are `HttpOnly` cookies stored in PostgreSQL. Cross-site writes are refused.
-- Roles: `requester`, `agent`, `approver`, `manager`, `admin`, `list_editor`, `sales` (a user can have several). Every route is closed unless it declares a policy (`@Can(...)`) or is `@Public()`.
+- Roles: `requester`, `agent`, `approver`, `manager`, `admin`, `list_editor`, `sales` (a user can have several), and two that admins can't give: `customer`, which comes with portal access, and `hr`, given by HR. Every route is closed unless it declares a policy (`@Can(...)`) or is `@Public()`.
 - Organisations sign up from the homepage (`POST /api/signup`): each gets its own workspace with the starter groups, SLAs, catalog and articles, and its first admin. `SIGNUP=closed` stops new workspaces. Inside a workspace, admins create users (`POST /api/users`).
 - Signed-out visitors get the public site (`apps/web/src/site/`): the homepage, Self-hosting, Help, Terms and Privacy. Terms and Privacy are plain-language drafts: fill in the operator's name, address, country, contact email and providers (`OPERATOR` in `site/paths.ts`, and the marked spots in `Site.tsx`) and have a lawyer review them before going live. The homepage's screenshots in `apps/web/public/screens/` are of the sample data.
 - **Adding SSO later:** `@nestjs/authentication` has a built-in OpenID Connect flow (Entra ID, Google, Okta). It creates the same session through `SignInService`, so `SessionAuth` and every policy stay unchanged. External accounts link to users through the `user_identities` table; `users.password_hash` is nullable for SSO-only accounts.
@@ -646,6 +646,61 @@ A contact can be let in to a portal of their own, to raise and follow tickets. N
 An email address has one account across all workspaces. Someone who already has an account with a password, here or in another workspace, can't be let in as a customer with the same address.
 
 `PUT /api/contacts/:id/portal` (`{ companyTickets }`), `POST …/portal/password`, `DELETE …/portal`. Articles, catalog items, services and notices take `visibility` (`internal` or `customers`). Migration `0033_customer_portal` marks everything internal. Back up before applying it to the pilot.
+
+## Employee records (HR)
+
+Who works here: a directory for everyone inside, and a record of each employee that only they and HR see in full. Off by default. The plan, and what comes later (leave, joining and leaving), is in [design/hrms-poa.md](design/hrms-poa.md).
+
+**Use made-up people until the server has HTTPS.** Without it, home addresses and bank accounts cross the network unencrypted, and the pilot has none.
+
+**Turning it on.** An admin ticks *Keep employee records (HR)* under *Platform, Workspace* and names the first person in HR. That can be done once: from then on only HR gives and takes the role, under *HR setup*. It needs `SECRETS_KEY` in the API's environment, as private details are encrypted with it. **Keep a copy of that key apart from the database backups: without it, private details can't be read again.** Turning HR off hides the records and keeps them.
+
+To try it in dev, run `pnpm --filter api db:samples`, then `pnpm --filter api db:samples:hr`: 14 made-up employees in six departments, with Kavya Nair in HR (`SAMPLE_PASSWORD`). Whoever knows that password can open every record, so don't load them where real employees will go.
+
+### Who sees what
+
+| | Everyone inside | The employee | Those above them | HR |
+| --- | --- | --- | --- | --- |
+| Name, job, department, location, manager, work email and phone | Yes | Yes | Yes | Yes |
+| Type, status, joining, probation and last day | No | Yes | Yes | Yes |
+| Date of birth, address, emergency contact, bank account, PAN, UAN | No | Yes | No | Yes |
+| History of the record, and who opened the private details | No | Yes | No | Yes |
+
+- **Admins are like everyone else here.** The access rules don't cover employee records, so no rule can open them. Admins can't give the HR role, nor reset the password of someone who has it. They can switch such an account off, except the last one. If an admin resets another employee's password, it shows in that employee's history.
+- **Customers** see none of it, and AI assistants and access tokens can't reach it.
+- People who have left, or haven't started yet, are out of the directory. HR still finds them, and managers see new team members before their first day.
+- HR opening someone's private details is written in the history; so is which detail changed, but never its value.
+- Someone with the server can still get in: they hold the key. Choose who that is with care.
+
+### Working with it
+
+- **People** (`/people`) searches and filters the directory; *Organisation chart* shows who reports to whom. Reporting lines can't loop.
+- **My details** (in the account menu) is a person's own record. They can't change it: they say what's wrong, and HR changes it and answers under *Corrections*.
+- **An employee isn't an account.** Someone can have a record before they have an account and after it's switched off. Linking an account lets whoever signs in with it see the whole record, so check it's the right one.
+- **Leaving.** HR sets the status to *Has left*, with the last working day. The account isn't switched off by this: an admin does that.
+- **Import** takes a CSV file of up to 1,000 people and about 90 KB, checked first, all or none. Columns: `name` (the only one needed), `work_email`, `work_phone`, `job_title`, `department`, `location`, `manager` (a work email or `EMP` number, in this file or already here), `type`, `joined_on`, `probation_ends_on`, `date_of_birth`, `home_address`, `emergency_name`, `emergency_relation`, `emergency_phone`, `bank_holder`, `bank_name`, `bank_account`, `bank_ifsc`, `pan`, `uan`. New departments are added. People whose work email is on a record are left alone. Delete the file afterwards.
+
+Employee records are kept out of clones, pulls, config sets, exports, global search and AI. A cloned workspace starts with HR off and nobody in it, and a workspace holding employee records can't be refreshed from a clone. Nothing deletes a record yet: retention is phase 3 of the plan.
+
+### If nobody in HR can sign in
+
+The last active person in HR can't be removed or switched off, but they can lose their password, and admins can't reset it. Someone with access to the server gives another person the role:
+
+```powershell
+pnpm --filter api hr:give someone@example.com
+```
+
+On the pilot, run it inside the API container:
+
+```powershell
+docker exec flowdesk-pilot-api-1 node dist/hr/give-hr-role.js someone@example.com
+```
+
+It's written in *HR setup, Changes here* as done on the server. Two people in HR avoids this.
+
+### For developers
+
+Everything is in `src/hr/`, under `/api/hr`. `EmployeesService.open()` decides how much of a record someone gets, and `HrPolicy.use` and `HrPolicy.manage` guard the routes. `hr-tables.spec.ts` fails if a table about employees is added without deciding whether it's cloned, or if code outside `src/hr` reads one; `test/hr.e2e-spec.ts` tries every route as an admin, a manager, a colleague, an agent and signed out. Migration `0035_hr_people` adds the tables and the role. Back up before applying it to the pilot.
 
 ## Merging duplicate tickets
 

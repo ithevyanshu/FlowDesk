@@ -77,7 +77,7 @@ pnpm dev:api
 pnpm dev:web
 ```
 
-Open http://localhost:5173 and sign in with `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` from `apps/api/.env`. To fill it with sample people and tickets, set `SAMPLE_PASSWORD` there and run `pnpm --filter api db:samples`. Then `pnpm --filter api db:samples:crm` turns the CRM on and adds sample customers, deals and follow-ups.
+Open http://localhost:5173 and sign in with `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` from `apps/api/.env`. To fill it with sample people and tickets, set `SAMPLE_PASSWORD` there and run `pnpm --filter api db:samples`. Then `pnpm --filter api db:samples:crm` turns the CRM on and adds sample customers, deals and follow-ups, and `pnpm --filter api db:samples:hr` turns employee records on and adds made-up employees.
 
 | Command | What it does |
 | --- | --- |

@@ -608,6 +608,7 @@ export class CloneService {
         const keep = await this.adjust(t.name, row, {
           test,
           existing: target.existing,
+          undo: target.sameIds,
           orgPatch: target.orgPatch,
           agentKeys: target.agentKeys,
           putFile,
@@ -686,6 +687,8 @@ export class CloneService {
     ctx: {
       test: boolean;
       existing: boolean;
+      /** A backup put back where it came from. */
+      undo: boolean;
       orgPatch: Row;
       agentKeys: Map<string, Row>;
       putFile: (key: string) => Promise<string | null>;
@@ -697,6 +700,8 @@ export class CloneService {
         const now = new Date().toISOString();
         if (!ctx.existing) row.createdAt = now;
         row.updatedAt = now;
+        // Employee records stay where they were: whoever wants them here turns them on.
+        if (!ctx.undo) Object.assign(row, { hrEnabled: false, employeeCounter: 1000 });
         // A kept logo stays where it is; else the clone's comes in under a new key.
         if (!('logoKey' in ctx.orgPatch))
           row.logoKey = row.logoKey
@@ -706,6 +711,11 @@ export class CloneService {
         return true;
       }
       case 'users':
+        // The HR role is given by HR here, and never arrives in a file.
+        if (!ctx.undo && Array.isArray(row.roles)) {
+          const roles = row.roles.filter((r) => r !== 'hr');
+          row.roles = roles.length ? roles : ['requester'];
+        }
         if (ctx.test)
           Object.assign(row, {
             passwordHash: null,

@@ -1,0 +1,196 @@
+// Employee records: what the HR pages share. The API decides how much of a record comes back.
+import { useEffect, useId, useState } from 'react'
+import { api, ApiError, type Page } from './api'
+import { useLookup } from './CrmInputs'
+
+export type EmploymentType = 'permanent' | 'fixed_term' | 'intern' | 'contractor'
+export type EmployeeStatus = 'active' | 'notice' | 'left'
+export const TYPE_LABEL: Record<EmploymentType, string> = { permanent: 'Permanent', fixed_term: 'Fixed term', intern: 'Intern', contractor: 'Contractor' }
+export const EMPLOYEE_STATUS_LABEL: Record<EmployeeStatus, string> = { active: 'Working here', notice: 'On notice', left: 'Has left' }
+const STATE_CLASS: Record<EmployeeStatus, string> = { active: 'resolved', notice: 'on_hold', left: 'sub-cancelled' }
+
+export interface PersonRef {
+  id: string
+  number: string
+  name: string
+}
+export interface EmployeeListItem extends PersonRef {
+  jobTitle: string
+  location: string
+  workEmail: string | null
+  workPhone: string
+  department: { id: string; name: string } | null
+  manager: PersonRef | null
+  /** These come only to the employee, the people above them and HR. */
+  type?: EmploymentType
+  status?: EmployeeStatus
+  joinedOn?: string | null
+  probationEndsOn?: string | null
+  lastWorkingDay?: string | null
+}
+export interface Employee extends EmployeeListItem {
+  reports: (PersonRef & { jobTitle: string })[]
+  account?: { id: string; name: string; email: string; active: boolean } | null
+  self: boolean
+  seesPrivate: boolean
+  canEdit: boolean
+  updatedAt?: string
+}
+export interface HrMe {
+  hr: boolean
+  number: string | null
+  team: number
+  openCorrections: number
+}
+export interface Department {
+  id: string
+  name: string
+  people: number
+}
+export interface HrLogEntry {
+  id: string
+  actor: string
+  action: string
+  changes: Record<string, { from: unknown; to: unknown }>
+  createdAt: string
+}
+export interface Correction {
+  id: string
+  message: string
+  state: 'open' | 'done' | 'declined'
+  reply: string | null
+  createdAt: string
+  decidedAt: string | null
+  decidedBy: string | null
+  employee: { number: string; name: string }
+}
+
+export type PrivateDetails = Partial<Record<(typeof PRIVATE_FIELDS)[number]['key'], string>>
+export const PRIVATE_FIELDS = [
+  { key: 'dateOfBirth', label: 'Date of birth', type: 'date' },
+  { key: 'homeAddress', label: 'Home address', long: true },
+  { key: 'emergencyName', label: 'Emergency contact' },
+  { key: 'emergencyRelation', label: 'Their relation' },
+  { key: 'emergencyPhone', label: 'Their phone', type: 'tel' },
+  { key: 'bankHolder', label: 'Name on the bank account' },
+  { key: 'bankName', label: 'Bank and branch' },
+  { key: 'bankAccount', label: 'Account number' },
+  { key: 'bankIfsc', label: 'IFSC' },
+  { key: 'pan', label: 'PAN' },
+  { key: 'uan', label: 'UAN' },
+] as const satisfies readonly { key: string; label: string; type?: string; long?: boolean }[]
+
+const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
+export const formatDay = (d: string | null | undefined) => (d ? day.format(new Date(`${d}T00:00:00Z`)) : null)
+
+export const EmployeeState = ({ status }: { status: EmployeeStatus }) => <span className={`state ${STATE_CLASS[status]}`}>{EMPLOYEE_STATUS_LABEL[status]}</span>
+
+/** Who the person signed in is in the records. */
+export function useHrMe() {
+  const [me, setMe] = useState<HrMe | null>(null)
+  useEffect(() => {
+    api<HrMe>('/hr/me')
+      .then(setMe)
+      .catch(() => {})
+  }, [])
+  return me
+}
+
+export const personText = (p: { name: string; number: string }) => `${p.name} (${p.number})`
+const PICKED = /(?:^|\()(EMP\d{7,})\)?\s*$/i
+
+/** Picks a colleague by name or number: suggestions come as you type. */
+export function EmployeePicker({ label, name, initial, exclude, hint }: { label: string; name: string; initial?: PersonRef | null; exclude?: string; hint?: string }) {
+  const list = useId()
+  const [value, setValue] = useState(initial ? personText(initial) : '')
+  const q = PICKED.test(value) ? '' : value.trim()
+  const found = useLookup(q, () => api<Page<EmployeeListItem>>(`/hr/employees?pageSize=10&q=${encodeURIComponent(q)}`).then((p) => p.items), [])
+  return (
+    <label>
+      {label}
+      <input name={name} list={list} value={value} onChange={(e) => setValue(e.target.value)} placeholder="Name or number" autoComplete="off" maxLength={230} />
+      <datalist id={list}>
+        {found
+          .filter((p) => p.number !== exclude)
+          .map((p) => (
+            <option key={p.id} value={personText(p)} />
+          ))}
+      </datalist>
+      {hint && <span className="hint">{hint}</span>}
+    </label>
+  )
+}
+
+/** The number of the person typed or picked: a name works when only one person has it. */
+export async function readEmployee(text: string): Promise<string | null> {
+  const typed = text.trim()
+  if (!typed) return null
+  const picked = PICKED.exec(typed)?.[1]
+  if (picked) return picked.toUpperCase()
+  const { items } = await api<Page<EmployeeListItem>>(`/hr/employees?pageSize=10&q=${encodeURIComponent(typed)}`)
+  const same = items.filter((p) => p.name.toLowerCase() === typed.toLowerCase())
+  if (same.length === 1) return same[0].number
+  throw new ApiError(400, same.length ? `More than one person is called “${typed}”: pick one from the list` : `Nobody here is called “${typed}”: pick someone from the list`)
+}
+
+const FIELD_LABEL: Record<string, string> = {
+  name: 'name',
+  workEmail: 'work email',
+  workPhone: 'work phone',
+  jobTitle: 'job title',
+  departmentId: 'department',
+  location: 'location',
+  managerId: 'manager',
+  userId: 'account',
+  type: 'type',
+  status: 'status',
+  joinedOn: 'joining date',
+  probationEndsOn: 'end of probation',
+  lastWorkingDay: 'last working day',
+  ...Object.fromEntries(PRIVATE_FIELDS.map((f) => [f.key, f.key === 'pan' || f.key === 'uan' || f.key === 'bankIfsc' ? f.label : f.label.toLowerCase()])),
+}
+
+/** An entry of the HR log in words, after the name of who did it. */
+export function describeHr({ action, changes }: HrLogEntry): string {
+  const text = (key: string, value: unknown) => {
+    if (value === null || value === undefined || value === '') return 'nothing'
+    if (key === 'status') return EMPLOYEE_STATUS_LABEL[value as EmployeeStatus].toLowerCase()
+    if (key === 'type') return TYPE_LABEL[value as EmploymentType].toLowerCase()
+    return /^\d{4}-\d\d-\d\d$/.test(String(value)) ? formatDay(String(value))! : String(value)
+  }
+  const one = Object.values(changes)[0]
+  switch (action) {
+    case 'created':
+      return 'added the record'
+    case 'updated':
+      return `changed ${Object.entries(changes)
+        .map(([k, v]) => `${FIELD_LABEL[k] ?? k} ${text(k, v.from) === 'nothing' ? '' : `from ${text(k, v.from)} `}to ${text(k, v.to)}`)
+        .join(', ')}`
+    case 'private_opened':
+      return 'opened the private details'
+    case 'private_changed':
+      return `changed private details: ${Object.keys(changes)
+        .map((k) => FIELD_LABEL[k] ?? k)
+        .join(', ')}`
+    case 'password_reset':
+      return 'reset the password of their account'
+    case 'correction_done':
+      return 'made a correction they asked for'
+    case 'correction_declined':
+      return 'declined a correction they asked for'
+    case 'hr_first':
+      return `turned employee records on and gave ${String(one?.to)} the HR role`
+    case 'hr_given':
+      return `gave ${String(one?.to)} the HR role`
+    case 'hr_taken':
+      return `took the HR role from ${String(one?.from)}`
+    case 'department_added':
+      return `added the department ${String(one?.to)}`
+    case 'department_renamed':
+      return `renamed the department ${String(one?.from)} to ${String(one?.to)}`
+    case 'department_removed':
+      return `removed the department ${String(one?.from)}`
+    default:
+      return action.replaceAll('_', ' ')
+  }
+}

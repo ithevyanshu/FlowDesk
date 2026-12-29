@@ -35,6 +35,8 @@ import { UsersRepository } from '../users/users.repository.js';
 import { signUpSchema, updateOrganisationSchema, type SignUpDto, type UpdateOrganisationDto } from './organisations.schemas.js';
 import { PlanLimitsService } from '../rate-limits/plan-limits.service.js';
 import { LIMIT_KEYS, LIMIT_LABELS, PLAN_LIMITS } from '../rate-limits/plans.js';
+import { HrPeopleService } from '../hr/hr-people.service.js';
+import { backupKey } from '../cloning/clone-file.js';
 import { RateLimit } from '../rate-limits/rate-limit.decorator.js';
 
 /** Sign-up is open unless the operator closes it: SIGNUP=closed. */
@@ -61,6 +63,7 @@ export class OrganisationsController {
     private readonly access: AccessService,
     private readonly disk: StorageDisk,
     private readonly plans: PlanLimitsService,
+    private readonly hrPeople: HrPeopleService,
   ) {}
 
   private readonly logger = new Logger(OrganisationsController.name);
@@ -131,10 +134,19 @@ export class OrganisationsController {
       showFlowdesk: org.showFlowdesk,
       requireTime: org.requireTime,
       crmEnabled: org.crmEnabled,
+      hrEnabled: org.hrEnabled,
       currency: org.currency,
       /** Changes whenever the logo does, so browsers never show an old one. */
       logoUrl: org.logoKey ? `/api/organisation/logo?v=${org.updatedAt.getTime()}` : null,
     };
+  }
+
+  /** Who has the HR role, for the switch: with nobody, an admin names the first. */
+  @Get('organisation/hr-people')
+  @Can.Anyone()
+  async hrPeopleHere(@CurrentUser() user: User) {
+    if (!hasRole(user, 'admin')) throw new ForbiddenException('Only admins change the workspace');
+    return this.hrPeople.holders();
   }
 
   /** The workspace's logo, for everyone in it. */
@@ -226,23 +238,29 @@ export class OrganisationsController {
   /** Admins rename the workspace or change what kind it is. */
   @Patch('organisation')
   @Can.Anyone()
-  async update(@CurrentUser() user: User, @Body({ schema: updateOrganisationSchema }) body: UpdateOrganisationDto) {
+  async update(@CurrentUser() user: User, @Body({ schema: updateOrganisationSchema }) { firstHrUserId, ...body }: UpdateOrganisationDto) {
     if (!hasRole(user, 'admin')) throw new ForbiddenException('Only admins change the workspace');
     const before = await this.get();
     const changes: Record<string, { from: unknown; to: unknown }> = {};
-    for (const key of ['name', 'kind', 'brandName', 'showFlowdesk', 'requireTime', 'crmEnabled', 'currency'] as const) {
+    for (const key of ['name', 'kind', 'brandName', 'showFlowdesk', 'requireTime', 'crmEnabled', 'hrEnabled', 'currency'] as const) {
       if (body[key] !== undefined && body[key] !== before[key]) changes[key] = { from: before[key], to: body[key] };
     }
-    if (!Object.keys(changes).length) return before;
+    if (changes.hrEnabled?.to) {
+      if (!backupKey()) throw new BadRequestException('Set SECRETS_KEY on this server first: employees’ private details are stored encrypted with it');
+      if (!firstHrUserId && !(await this.hrPeople.holders()).some((p) => p.active)) throw new BadRequestException('Choose who works in HR. They open the records and give others the HR role; admins can’t.');
+    }
+    if (!Object.keys(changes).length && !firstHrUserId) return before;
     await this.db.transaction(async (tx) => {
+      if (firstHrUserId) await this.hrPeople.nameFirst(tx, user, firstHrUserId);
+      if (!Object.keys(changes).length) return;
       await tx
         .update(organisations)
         .set({ ...body, updatedAt: new Date() })
         .where(eq(organisations.id, orgId()));
       await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'organisation', entityId: orgId(), actorId: user.id, action: 'updated', changes });
     });
-    // Who has access to companies, contacts and deals turns on it.
-    if (changes.crmEnabled) await this.access.reload();
+    // Who has access to companies, contacts, deals and employee records turns on these.
+    if (changes.crmEnabled || changes.hrEnabled) await this.access.reload();
     return this.get();
   }
 }

@@ -6,7 +6,7 @@ import { CustomInputs } from './FieldInputs'
 import { readCustom, type TableField } from './fields'
 
 /** Runs `load` a moment after typing stops, and drops answers that come back late. */
-function useLookup<T>(key: string, load: () => Promise<T>, none: T): T {
+export function useLookup<T>(key: string, load: () => Promise<T>, none: T): T {
   const [found, setFound] = useState<{ key: string; value: T } | null>(null)
   useEffect(() => {
     if (!key) return

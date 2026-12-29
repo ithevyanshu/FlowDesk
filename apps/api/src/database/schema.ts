@@ -37,8 +37,10 @@ const updatedAt = () =>
  * list_editor chooses the columns everyone sees on each list; sales works deals, and no tickets (isStaff).
  * customer is someone from outside with a contact here: never together with another role, given only
  * from the contact's page, and with access fixed in code (access/customer-access.ts), not by rules.
+ * hr works employee records: given only by someone who has it already (hr/hr-people.service.ts), never
+ * by an admin, and with access fixed in code too (hr/hr-access.service.ts).
  */
-export const ROLES = ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor', 'sales', 'customer'] as const;
+export const ROLES = ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor', 'sales', 'customer', 'hr'] as const;
 export type Role = (typeof ROLES)[number];
 /** The roles an admin gives people here, and that access rules name. */
 export const INSIDE_ROLES = ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor', 'sales'] as const satisfies readonly Role[];
@@ -172,6 +174,7 @@ export const organisations = pgTable('organisations', {
   assetCounter: integer('asset_counter').notNull().default(1000),
   companyCounter: integer('company_counter').notNull().default(1000),
   dealCounter: integer('deal_counter').notNull().default(1000),
+  employeeCounter: integer('employee_counter').notNull().default(1000),
   /** The workspace's own logo, on the attachments disk; null shows FlowDesk's. */
   logoKey: text('logo_key'),
   /** The name shown beside the logo in the header; null uses the workspace name. */
@@ -188,6 +191,8 @@ export const organisations = pgTable('organisations', {
   requireTime: boolean('require_time').notNull().default(false),
   /** Companies and contacts. Off, nobody has access to them, whatever the rules say; the records stay. */
   crmEnabled: boolean('crm_enabled').notNull().default(false),
+  /** Employee records. Off, nobody can open them, HR people included; the records stay. */
+  hrEnabled: boolean('hr_enabled').notNull().default(false),
   /** What every deal's value is in (ISO 4217). Changing it relabels amounts; nothing is converted. */
   currency: text('currency').notNull().default('INR'),
   createdAt: createdAt(),
@@ -1746,4 +1751,121 @@ export const emailThreads = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.orgId, t.messageId] }), index().on(t.ticketId)],
+);
+
+// ---------------------------------------------------------------- HR
+// Employee records are closed to everyone but HR people, the employee and (in part) their managers.
+// Only src/hr may read these tables (hr/hr-tables.spec.ts), and a clone leaves them behind.
+
+/** How a company is divided up. Not a group: groups route tickets, and one person can be in several. */
+export const departments = pgTable(
+  'departments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    name: text('name').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('departments_org_name_uq').on(t.orgId, sql`lower(${t.name})`)],
+);
+
+export const EMPLOYMENT_TYPES = ['permanent', 'fixed_term', 'intern', 'contractor'] as const;
+export type EmploymentType = (typeof EMPLOYMENT_TYPES)[number];
+export const employmentTypeEnum = pgEnum('employment_type', EMPLOYMENT_TYPES);
+/** notice: they've resigned or been told, and still work here. */
+export const EMPLOYEE_STATUSES = ['active', 'notice', 'left'] as const;
+export type EmployeeStatus = (typeof EMPLOYEE_STATUSES)[number];
+export const employeeStatusEnum = pgEnum('employee_status', EMPLOYEE_STATUSES);
+
+/** Someone who works for the company. They may be here before their account is made, and stay after it's switched off. */
+export const employees = pgTable(
+  'employees',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    /** EMP0001001: counted per workspace (organisations.employee_counter). */
+    number: text('number').notNull(),
+    name: text('name').notNull(),
+    /** Stored normalized, like an account's. */
+    workEmail: text('work_email'),
+    workPhone: text('work_phone').notNull().default(''),
+    jobTitle: text('job_title').notNull().default(''),
+    departmentId: uuid('department_id').references(() => departments.id),
+    location: text('location').notNull().default(''),
+    /** Who they report to. HR access rests on it, so a loop is refused (EmployeesService). */
+    managerId: uuid('manager_id').references((): AnyPgColumn => employees.id),
+    /** Their account: what lets them see their own record. */
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    type: employmentTypeEnum('type').notNull().default('permanent'),
+    status: employeeStatusEnum('status').notNull().default('active'),
+    joinedOn: date('joined_on'),
+    probationEndsOn: date('probation_ends_on'),
+    lastWorkingDay: date('last_working_day'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('employees_org_number_uq').on(t.orgId, t.number),
+    uniqueIndex('employees_org_email_uq').on(t.orgId, t.workEmail),
+    uniqueIndex('employees_user_uq').on(t.userId),
+    index().on(t.managerId),
+    index().on(t.departmentId),
+  ],
+);
+
+/** Date of birth, home address, emergency contact, bank account, PAN and UAN: one encrypted value (SECRETS_KEY). */
+export const employeePrivate = pgTable('employee_private', {
+  employeeId: uuid('employee_id')
+    .primaryKey()
+    .references(() => employees.id, { onDelete: 'cascade' }),
+  orgId: orgId(),
+  data: text('data').notNull(),
+  updatedAt: updatedAt(),
+});
+
+export const CORRECTION_STATES = ['open', 'done', 'declined'] as const;
+export type CorrectionState = (typeof CORRECTION_STATES)[number];
+export const correctionStateEnum = pgEnum('correction_state', CORRECTION_STATES);
+
+/** What an employee says is wrong in their record. What they wrote may be private, so it's encrypted too. */
+export const employeeCorrections = pgTable(
+  'employee_corrections',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id, { onDelete: 'cascade' }),
+    message: text('message').notNull(),
+    state: correctionStateEnum('state').notNull().default('open'),
+    /** HR's answer, encrypted as well. */
+    reply: text('reply'),
+    decidedById: uuid('decided_by_id').references(() => users.id, { onDelete: 'set null' }),
+    decidedAt: at('decided_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.orgId, t.state), index().on(t.employeeId)],
+);
+
+/**
+ * What was done with employee records: edits, who opened private details, who was given the hr role.
+ * Apart from audit_log, which clones carry and more people read. Private values are never in it,
+ * only which ones changed.
+ */
+export const hrLog = pgTable(
+  'hr_log',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    /** The employee it's about; null for the hr role and departments. */
+    employeeId: uuid('employee_id').references(() => employees.id, { onDelete: 'cascade' }),
+    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Their name then, so the log still says who after an account is gone. */
+    actorName: text('actor_name').notNull(),
+    action: text('action').notNull(),
+    changes: jsonb('changes').$type<Record<string, { from: unknown; to: unknown }>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.employeeId, t.createdAt), index().on(t.orgId, t.createdAt)],
 );

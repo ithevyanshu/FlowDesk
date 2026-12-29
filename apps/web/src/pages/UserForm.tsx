@@ -38,6 +38,7 @@ export default function UserForm({ me }: { me: User }) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const roles = ROLES.filter((r) => form.has(`role.${r}`))
+    const kept = person?.roles.includes('hr') ? [...roles, 'hr' as const] : roles
     const custom = readCustom(form, rules.custom)
     if (!roles.length && !customer) return setError('Pick at least one role.')
     setBusy(true)
@@ -54,7 +55,7 @@ export default function UserForm({ me }: { me: User }) {
       } else {
         const updated = await api<User>(`/users/${id}`, { method: 'PATCH', body: { name: form.get('name'), ...(roles.length && { roles }), custom } })
         // Your own roles decide what the app shows you: start again with the new ones.
-        if (self && [...roles].sort().join() !== [...(person?.roles ?? [])].sort().join()) return window.location.reload()
+        if (self && [...kept].sort().join() !== [...(person?.roles ?? [])].sort().join()) return window.location.reload()
         setPerson((p) => (p ? { ...p, ...updated } : p))
         setNotice('Saved.')
       }
@@ -153,6 +154,7 @@ export default function UserForm({ me }: { me: User }) {
                 A customer: they can sign in to the customer portal only, and only once a contact’s page lets them. Give them a role below only if they work here. It ends their customer access.
               </p>
             )}
+            {person?.roles.includes('hr') && <p className="hint">They also have the HR role. Only someone in HR gives it, takes it away, or resets this person’s password.</p>}
             {ROLES.map((r) => (
               <label key={r} className="check">
                 <input
@@ -210,7 +212,7 @@ export default function UserForm({ me }: { me: User }) {
               <div className="panel">
                 <h2>Account</h2>
                 <div className="stack">
-                  {person.active && !customer && (
+                  {person.active && !customer && (!person.roles.includes('hr') || me.roles.includes('hr')) && (
                     <button className="secondary" onClick={resetPassword}>
                       Reset password
                     </button>

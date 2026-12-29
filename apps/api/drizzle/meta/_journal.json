@@ -246,6 +246,13 @@
       "when": 1798535112173,
       "tag": "0034_direct_pull",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798557319374,
+      "tag": "0035_hr_people",
+      "breakpoints": true
     }
   ]
 }

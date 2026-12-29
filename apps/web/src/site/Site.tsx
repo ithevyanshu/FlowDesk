@@ -410,6 +410,7 @@ function Privacy() {
         <li>What you write and attach in tickets, comments, subtasks, articles and the workspace’s other records, such as assets, changes and time logged.</li>
         <li>Emails to a workspace’s support address, if it connects one: the text and files become a ticket or a reply, and we list who sent what, and when.</li>
         <li>Customers, if a workspace keeps them: the names, emails, phone numbers, job titles and employers of people it deals with, notes about them, and its calls, meetings and deals with them.</li>
+        <li>Employees, if a workspace keeps their records: job, department, manager and work contact details; employment type, status and dates; and private details, which are date of birth, home address, emergency contact, bank account, PAN and UAN. Private details are stored encrypted.</li>
         <li>Conversations with AI agents, if a workspace adds one: the messages and what the agent looked up or did.</li>
         <li>A history of changes, so every record shows who did what and when.</li>
         <li>Sign-in sessions, held in a cookie that only keeps you signed in. No advertising or tracking cookies. Your browser also remembers choices such as the theme and your recent pages.</li>
@@ -419,6 +420,11 @@ function Privacy() {
       <h2>If you’re a customer or contact of a workspace</h2>
       <p>
         An organisation using FlowDesk may keep your details without you having an account here. It decides what it keeps and why, so ask it first. It can correct your details, or erase them from its customer records for good. That doesn’t change tickets that mention you, so ask about those too. If it gives you a customer portal, you see your own tickets there, your company’s if it allows that, and nothing it hasn’t chosen to show customers.
+      </p>
+
+      <h2>If your employer keeps your record here</h2>
+      <p>
+        Colleagues see your name, job, department, location, manager and work contact details. The people you report to also see your employment type, status and dates. Only you and the people your employer puts in HR can open your private details, and your record shows you each time HR does. You can see all of it under My details, and ask HR there to correct it. If HR entered someone as your emergency contact, tell them.
       </p>
 
       <h2>Why</h2>
@@ -436,7 +442,7 @@ function Privacy() {
       <p>You can also connect an AI assistant of your own with an access token. It then receives what it asks for, as you, until the token expires or you remove it.</p>
 
       <h2>How long</h2>
-      <p>While your workspace exists, apart from these, which are deleted sooner:</p>
+      <p>While your workspace exists, employee records included, apart from these, which are deleted sooner:</p>
       <ul>
         <li>AI conversations: 90 days after they start.</li>
         <li>The list of emails received: a year, while the mailbox stays connected. Tickets made from them stay.</li>

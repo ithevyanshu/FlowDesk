@@ -1433,3 +1433,28 @@ span.filter-join { padding-left: 4px; }
 .portal-access h2, .portal-access p { margin: 0; }
 .portal-whose { margin: 12px 0 0; }
 .portal-access code { overflow-wrap: anywhere; user-select: all; }
+
+/* Employee records */
+.table-scroll:has(> .people-table) { overflow-x: auto; }
+.people-table { min-width: 720px; }
+.people-table .date, .people-table .state { white-space: nowrap; }
+.detail-grid article > section { margin-top: 20px; }
+.detail-grid.solo { grid-template-columns: minmax(0, 1fr); max-width: 880px; }
+.detail-grid article dl.facts dd { overflow-wrap: anywhere; }
+.private-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px; align-items: start; }
+.private-form .row { grid-column: 1 / -1; display: flex; gap: 8px; }
+.hr-setup { margin-bottom: 16px; }
+.hr-setup h2 { margin: 0; }
+.corrections { list-style: none; margin: 16px 0; padding: 0; display: grid; gap: 12px; }
+.corrections > li { display: grid; gap: 8px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.corrections p { margin: 0; }
+.corrections .noteform { padding: 0; border: 0; background: none; }
+.org-tree, .org-tree ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.org-tree ul { margin: 4px 0 4px 8px; padding-left: 16px; border-left: 1px solid var(--line-strong); }
+.org-tree summary, .org-leaf { padding: 8px; border-radius: 8px; }
+.org-tree summary { cursor: pointer; }
+.org-tree summary:hover { background: var(--raised); }
+.org-leaf { padding-left: 24px; }
+.org-person { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+.org-count { margin-left: 12px; }
+@media (max-width: 1120px) { .portal-nav { gap: 0; } .portal-nav a { padding: 0 8px; } .portal-nav a.active::after { left: 8px; right: 8px; } }

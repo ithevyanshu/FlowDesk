@@ -25,7 +25,9 @@
     "db:studio": "tsx --env-file=.env node_modules/drizzle-kit/bin.cjs studio",
     "db:seed": "tsx --env-file=.env src/database/seed.ts",
     "db:samples": "tsx --env-file=.env src/database/sample-data.ts",
-    "db:samples:crm": "tsx --env-file=.env src/database/sample-crm.ts"
+    "db:samples:crm": "tsx --env-file=.env src/database/sample-crm.ts",
+    "db:samples:hr": "tsx --env-file=.env src/database/sample-hr.ts",
+    "hr:give": "tsx --env-file=.env src/hr/give-hr-role.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.123",

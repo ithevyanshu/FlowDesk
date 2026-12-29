@@ -37,6 +37,7 @@ import {
   transferLinks,
   users,
 } from '../database/schema.js';
+import { HrPeopleService } from '../hr/hr-people.service.js';
 import { normalizeEmail } from '../users/normalize-email.js';
 import {
   backupKey,
@@ -87,6 +88,7 @@ export class CloneRefreshService {
     @InjectDrizzle() private readonly db: Db,
     private readonly disk: StorageDisk,
     private readonly clones: CloneService,
+    private readonly hrPeople: HrPeopleService,
   ) {}
 
   async backups(org: string) {
@@ -155,7 +157,12 @@ export class CloneRefreshService {
       }
     await this.clones.checkPeople(payload, [], org, new Set(keptEmails.keys()));
 
-    const orgPatch: Row = { name: current.name, createdAt: current.createdAt };
+    const orgPatch: Row = {
+      name: current.name,
+      createdAt: current.createdAt,
+      hrEnabled: current.hrEnabled,
+      employeeCounter: current.employeeCounter,
+    };
     if (options.keepBranding)
       Object.assign(orgPatch, {
         logoKey: current.logoKey,
@@ -377,6 +384,12 @@ export class CloneRefreshService {
     if (confirm.trim() !== current.name.trim())
       throw new BadRequestException(
         `Type the workspace’s name, ${current.name}, to confirm`,
+      );
+    // A refresh replaces the accounts employee records belong to, HR's own included, and no clone
+    // carries the records back.
+    if (await this.hrPeople.hasRecords(org))
+      throw new ConflictException(
+        'This workspace holds employee records, which a refresh would cut off from their accounts. Refresh a workspace without them.',
       );
     return current;
   }

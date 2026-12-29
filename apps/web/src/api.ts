@@ -1,5 +1,5 @@
-export type Role = 'requester' | 'agent' | 'approver' | 'manager' | 'admin' | 'list_editor' | 'sales' | 'customer'
-/** The roles people here are given. Customer isn't one: it comes with portal access, on a contact's page. */
+export type Role = 'requester' | 'agent' | 'approver' | 'manager' | 'admin' | 'list_editor' | 'sales' | 'customer' | 'hr'
+/** The roles admins give people here. Customer comes with portal access, on a contact's page, and HR from someone in HR. */
 export const ROLES: Role[] = ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor', 'sales']
 export const ROLE_LABEL: Record<Role, string> = {
   requester: 'Requester',
@@ -10,6 +10,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   list_editor: 'List editor',
   sales: 'Sales',
   customer: 'Customer',
+  hr: 'HR',
 }
 export const ROLE_NOTE: Record<Role, string> = {
   requester: 'Raises and follows their own tickets',
@@ -20,6 +21,7 @@ export const ROLE_NOTE: Record<Role, string> = {
   list_editor: 'Chooses the columns everyone sees on lists',
   sales: 'Works their own deals, with companies and contacts, once the CRM is on. No tickets',
   customer: 'Signs in to the customer portal, and nothing else',
+  hr: 'Opens every employee record. Given by HR, not by admins',
 }
 
 export interface User {
@@ -33,6 +35,8 @@ export interface User {
   availability?: Availability
   /** What this person's roles let them do with each table, by the access rules (from /me). */
   access?: Partial<Record<AccessTable, Record<AclOperation, boolean>>>
+  /** The workspace keeps employee records: this person has the directory, and their own record. */
+  hrEnabled?: boolean
   /** For a customer: whether they see everyone's tickets at their company. */
   companyTickets?: boolean
 }
@@ -561,6 +565,9 @@ export const PRIORITY_LABEL: Record<Priority, string> = {
 export const seesCustomers = (user: User) => can(user, 'companies', 'read') || can(user, 'contacts', 'read') || can(user, 'deals', 'read')
 /** Sales people who aren't staff too: their menu and home page are about deals, and tickets aren't theirs. */
 export const isSales = (user: User) => !isStaff(user) && user.roles.includes('sales') && can(user, 'deals', 'read')
+
+/** Works with every employee record. */
+export const isHr = (user: User) => !!user.hrEnabled && user.roles.includes('hr')
 
 /** Someone from outside: they get the portal, without what's for the workspace's own people. */
 export const isCustomer = (user: User) => user.roles.includes('customer')

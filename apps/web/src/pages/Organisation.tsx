@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, ApiError, type User } from '../api'
+import { api, ApiError, isCustomer, type User } from '../api'
 import { useTables } from '../fields'
 import MailboxSettings from '../MailboxSettings'
 import { Notice, RecordHeader } from '../Record'
@@ -11,6 +11,7 @@ interface Organisation {
   createdAt: string
   requireTime: boolean
   crmEnabled: boolean
+  hrEnabled: boolean
   currency: string
 }
 
@@ -59,6 +60,33 @@ function PlanLimits() {
   )
 }
 
+/** Who works in HR, asked when employee records are turned on and nobody has the role. */
+function FirstHr() {
+  const [people, setPeople] = useState<(User & { active: boolean })[] | null>(null)
+  const [holders, setHolders] = useState<{ id: string; name: string }[] | null>(null)
+  useEffect(() => {
+    Promise.all([api<(User & { active: boolean })[]>('/users'), api<{ id: string; name: string }[]>('/organisation/hr-people')])
+      .then(([all, hr]) => (setPeople(all.filter((p) => p.active && !isCustomer(p))), setHolders(hr)))
+      .catch(() => setHolders([]))
+  }, [])
+  if (!holders) return null
+  if (holders.length) return <p className="muted small">In HR: {holders.map((h) => h.name).join(', ')}.</p>
+  return (
+    <label>
+      Who works in HR
+      <select name="firstHrUserId" required defaultValue="">
+        <option value="">Choose a person</option>
+        {people?.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name} ({p.email})
+          </option>
+        ))}
+      </select>
+      <span className="hint">You choose the first one only, and once. They open every record and give others the role, so pick whoever runs HR rather than IT.</span>
+    </label>
+  )
+}
+
 /** This workspace: its name and whether a company or one person runs it. Admins only. */
 export default function OrganisationPage({ onAccessChanged }: { onAccessChanged: (user: User) => void }) {
   const { reload: reloadTables } = useTables()
@@ -66,10 +94,11 @@ export default function OrganisationPage({ onAccessChanged }: { onAccessChanged:
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [hrOn, setHrOn] = useState(false)
 
   useEffect(() => {
     api<Organisation>('/organisation')
-      .then(setOrg)
+      .then((o) => (setOrg(o), setHrOn(o.hrEnabled)))
       .catch(() => setError('Could not load the workspace'))
   }, [])
 
@@ -80,12 +109,12 @@ export default function OrganisationPage({ onAccessChanged }: { onAccessChanged:
     setError('')
     setNotice('')
     try {
-      const body = { name: String(form.get('name')).trim(), kind: form.get('kind'), requireTime: form.has('requireTime'), crmEnabled: form.has('crmEnabled'), currency: form.get('currency') ?? undefined }
+      const body = { name: String(form.get('name')).trim(), kind: form.get('kind'), requireTime: form.has('requireTime'), crmEnabled: form.has('crmEnabled'), hrEnabled: hrOn, firstHrUserId: (hrOn && form.get('firstHrUserId')) || undefined, currency: form.get('currency') ?? undefined }
       const saved = await api<Organisation>('/organisation', { method: 'PATCH', body })
       setOrg(saved)
       setNotice('Saved.')
       // The menu follows what this person may open, which the switch just changed.
-      if (saved.crmEnabled !== org?.crmEnabled) {
+      if (saved.crmEnabled !== org?.crmEnabled || saved.hrEnabled !== org?.hrEnabled) {
         reloadTables()
         onAccessChanged(await api<User>('/me'))
       }
@@ -141,6 +170,16 @@ export default function OrganisationPage({ onAccessChanged }: { onAccessChanged:
               <span className="hint">Changing it doesn’t convert the amounts deals have already.</span>
             </label>
           )}
+          <label className="check">
+            <input type="checkbox" checked={hrOn} onChange={(e) => setHrOn(e.target.checked)} />
+            <span>
+              Keep employee records (HR)
+              <span className="hint">
+                Everyone here gets a directory and their own record. Only people with the HR role open the rest: admins don’t, and can’t give that role. Turning it off hides the records and keeps them.
+              </span>
+            </span>
+          </label>
+          {hrOn && !org.hrEnabled && <FirstHr />}
           <p className="muted small">
             Everything in this workspace stays in it: people in other workspaces on this server can’t see your tickets, people or settings. Read the <a href="/privacy">privacy notice</a>.
           </p>

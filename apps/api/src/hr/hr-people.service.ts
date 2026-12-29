@@ -1,0 +1,127 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectDrizzle } from '@nestjs/drizzle';
+import { and, asc, eq, sql } from 'drizzle-orm';
+import type { Db } from '../database/db.js';
+import { employees, hrLog, organisations, users } from '../database/schema.js';
+import { inOrg, orgId } from '../tenancy/tenant.js';
+import { hasRole, isCustomer, type Role, type User } from '../users/user.js';
+
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+export type HrActor = Pick<User, 'id' | 'name'>;
+type Changes = Record<string, { from: unknown; to: unknown }>;
+
+export const logHr = (tx: Pick<Db, 'insert'>, actor: HrActor, action: string, employeeId: string | null, changes: Changes = {}) =>
+  tx.insert(hrLog).values({ orgId: orgId(), actorId: actor.id, actorName: actor.name, action, employeeId, changes });
+
+/**
+ * Who has the hr role, and what keeps an admin from getting it: an admin gives every other role,
+ * resets passwords and switches accounts off, and each of those would be a way in to employee
+ * records. So the role comes only from someone who has it, the first one is named when the module
+ * is turned on and only while there are no records, and an HR person's password is reset by HR.
+ */
+@Injectable()
+export class HrPeopleService {
+  constructor(@InjectDrizzle() private readonly db: Db) {}
+
+  holders() {
+    return this.db
+      .select({ id: users.id, name: users.name, email: users.email, active: users.active })
+      .from(users)
+      .where(and(inOrg(users.orgId), sql`'hr' = any(${users.roles})`))
+      .orderBy(asc(users.name));
+  }
+
+  async hasRecords(org = orgId()) {
+    const [row] = await this.db.select({ id: employees.id }).from(employees).where(eq(employees.orgId, org)).limit(1);
+    return !!row;
+  }
+
+  /** The first HR person, when the module is turned on. */
+  async nameFirst(tx: Tx, actor: HrActor, userId: string) {
+    await this.lock(tx);
+    const [holder] = await tx.select({ id: users.id }).from(users).where(and(inOrg(users.orgId), sql`'hr' = any(${users.roles})`)).limit(1);
+    if (holder) throw new ConflictException('Someone has the HR role already. They choose who else gets it.');
+    const [record] = await tx.select({ id: employees.id }).from(employees).where(inOrg(employees.orgId)).limit(1);
+    if (record) throw new ForbiddenException('There are employee records here, so an admin can’t choose who opens them. Whoever runs the server can: see “If nobody in HR can sign in” in the guide.');
+    await this.add(tx, actor, userId, 'hr_first');
+  }
+
+  async give(actor: HrActor, userId: string) {
+    await this.db.transaction(async (tx) => {
+      await this.lock(tx);
+      await this.add(tx, actor, userId, 'hr_given');
+    });
+    return this.holders();
+  }
+
+  async take(actor: HrActor, userId: string) {
+    await this.db.transaction(async (tx) => {
+      await this.lock(tx);
+      const person = await this.person(tx, userId);
+      if (!person.roles.includes('hr')) throw new NotFoundException('They don’t have the HR role');
+      await this.checkNotLast(tx, userId);
+      const left = person.roles.filter((r) => r !== 'hr');
+      await tx.update(users).set({ roles: left.length ? left : ['requester'] }).where(eq(users.id, userId));
+      await logHr(tx, actor, 'hr_taken', null, { person: { from: person.name, to: null } });
+    });
+    return this.holders();
+  }
+
+  /**
+   * Before someone's account is changed on the Users page. Returns the roles to save: the form an
+   * admin fills in has no HR role, so saving it must neither take it away nor give it.
+   */
+  async checkAccountChange(actor: User, userId: string, change: { roles?: Role[]; active?: boolean; password?: unknown }) {
+    const [person] = await this.db
+      .select({ roles: users.roles })
+      .from(users)
+      .where(and(eq(users.id, userId), inOrg(users.orgId)));
+    if (!person || !hasRole(person, 'hr')) return change.roles;
+    if (change.password && actor.id !== userId && !hasRole(actor, 'hr'))
+      throw new ForbiddenException('They work in HR, so only someone else in HR can reset their password. Otherwise an admin could sign in as them.');
+    if (change.active === false) await this.checkNotLast(this.db, userId);
+    return change.roles && [...change.roles, 'hr' as const];
+  }
+
+  /** So an employee, and HR, can see that someone else could have signed in as them. */
+  async passwordReset(actor: User, userId: string) {
+    const [employee] = await this.db
+      .select({ id: employees.id })
+      .from(employees)
+      .where(and(eq(employees.userId, userId), inOrg(employees.orgId)));
+    if (employee && actor.id !== userId) await logHr(this.db, actor, 'password_reset', employee.id);
+  }
+
+  private async add(tx: Tx, actor: HrActor, userId: string, action: string) {
+    const person = await this.person(tx, userId);
+    if (isCustomer(person) || !person.active) throw new BadRequestException('Choose someone who works here and can sign in');
+    if (person.roles.includes('hr')) throw new ConflictException(`${person.name} has the HR role already`);
+    await tx.update(users).set({ roles: [...person.roles, 'hr'] }).where(eq(users.id, userId));
+    await logHr(tx, actor, action, null, { person: { from: null, to: person.name } });
+  }
+
+  private async person(tx: Pick<Db, 'select'>, id: string) {
+    const [person] = await tx
+      .select({ name: users.name, roles: users.roles, active: users.active })
+      .from(users)
+      .where(and(eq(users.id, id), inOrg(users.orgId)));
+    if (!person) throw new NotFoundException('No such person');
+    return person;
+  }
+
+  private async checkNotLast(tx: Pick<Db, 'select'>, userId: string) {
+    const [other] = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(and(inOrg(users.orgId), eq(users.active, true), sql`${users.id} <> ${userId}`, sql`'hr' = any(${users.roles})`))
+      .limit(1);
+    if (!other) throw new BadRequestException('They’re the only one in HR who can sign in. HR gives someone else the role first.');
+  }
+
+  /** One change to who has the role, or to the reporting lines, at a time. */
+  private lock(tx: Tx) {
+    return lockHr(tx);
+  }
+}
+
+export const lockHr = (tx: Tx) => tx.select({ id: organisations.id }).from(organisations).where(eq(organisations.id, orgId())).for('update');

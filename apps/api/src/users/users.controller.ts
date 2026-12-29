@@ -22,6 +22,7 @@ import {
   updateMeSchema,
   type UpdateMeDto,
 } from './users.schemas.js';
+import { HrPeopleService } from '../hr/hr-people.service.js';
 import { RateLimit } from '../rate-limits/rate-limit.decorator.js';
 
 @Controller()
@@ -34,6 +35,7 @@ export class UsersController {
     private readonly accessService: AccessService,
     private readonly authorizationService: AuthorizationService,
     private readonly fields: FieldsService,
+    private readonly hrPeople: HrPeopleService,
   ) {}
 
   @Get('me')
@@ -48,7 +50,7 @@ export class UsersController {
   @Can.Anyone()
   async updateMe(@CurrentUser() user: User, @Body({ schema: updateMeSchema }) body: UpdateMeDto) {
     const updated = await this.usersRepository.update(user.id, { availability: body.availability });
-    return { ...updated, access: this.accessService.summaryFor(user) };
+    return { ...updated, access: this.accessService.summaryFor(user), hrEnabled: this.accessService.usesHr(user) };
   }
 
   /**
@@ -105,11 +107,13 @@ export class UsersController {
   @Post('users/:id/reset-password')
   @HttpCode(200)
   @Can(UserPolicy, 'manage')
-  async resetPassword(@Param('id', { schema: idSchema }) id: string) {
+  async resetPassword(@CurrentUser() me: User, @Param('id', { schema: idSchema }) id: string) {
     if (!(await this.usersRepository.update(id, {}))) throw new NotFoundException();
+    await this.hrPeople.checkAccountChange(me, id, { password: true });
     const password = temporaryPassword();
     await this.credentialsService.setPassword(id, password, { temporary: true });
     await this.signInService.signOutEverywhere(id);
+    await this.hrPeople.passwordReset(me, id);
     return { temporaryPassword: password };
   }
 
@@ -125,12 +129,14 @@ export class UsersController {
     const before = await this.usersRepository.customOf(id);
     if (!before) throw new NotFoundException();
     const custom = this.fields.prepare('users', { values: this.fields.valuesOf('users', changes), custom: input, before, scope: 'update' });
-    const user = await this.usersRepository.update(id, { ...changes, ...(input && { custom }) });
+    const roles = await this.hrPeople.checkAccountChange(me, id, { ...changes, password });
+    const user = await this.usersRepository.update(id, { ...changes, roles, ...(input && { custom }) });
     if (!user) throw new NotFoundException();
     if (password) {
       // A reset: the old password and every session using it stop working.
       await this.credentialsService.setPassword(id, password, { temporary: true });
       await this.signInService.signOutEverywhere(id);
+      await this.hrPeople.passwordReset(me, id);
     }
     return user;
   }

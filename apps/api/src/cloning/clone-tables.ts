@@ -341,4 +341,10 @@ export const NOT_CLONED = [
   'email_threads',
   // Timers running at the moment: they're the person's, here and now.
   'timers',
+  // Employee records stay where HR keeps them.
+  'departments',
+  'employees',
+  'employee_private',
+  'employee_corrections',
+  'hr_log',
 ];

@@ -547,4 +547,60 @@ describe('Cloning (e2e)', () => {
     expect(await disk.exists(kept[0].key)).toBe(false);
     expect(await rowsLeft()).toBe(0);
   });
+
+  it('leaves employee records and the HR role behind, and won’t refresh a workspace that has them', async () => {
+    process.env.SECRETS_KEY = 's'.repeat(64);
+    const as = (method: 'get' | 'patch' | 'post', path: string, body?: object) =>
+      http()[method](`/api${path}`).set('Cookie', source).send(body);
+    const me = (await as('get', '/me').expect(200)).body as { id: string };
+    await as('patch', '/organisation', {
+      hrEnabled: true,
+      firstHrUserId: me.id,
+    }).expect(200);
+    await as('post', '/hr/employees', { name: `Pat ${tag}` }).expect(201);
+    for (const mode of ['test', 'move'] as const) {
+      const name = `HR copy ${mode} ${tag}`;
+      if (mode === 'move') process.env.TRANSFER_KEY = 't'.repeat(64);
+      const file = await exportClone(mode);
+      if (mode === 'move')
+        await db.execute(
+          sql`update users set email = 'moved-' || email where email like ${'%' + tag + '%'}`,
+        );
+      await restore(await signInAdmin(app), file, {
+        name,
+        trust: 'true',
+        ...(mode === 'test' && {
+          adminName: 'Ada',
+          adminEmail: `ada-hr-${tag}@example.com`,
+          adminPassword: 'ada-password-1234',
+        }),
+      }).expect(201);
+      const { rows } = await db.execute<Record<string, unknown>>(
+        sql`select o.hr_enabled, o.employee_counter,
+          (select count(*)::int from employees e where e.org_id = o.id) as employees,
+          (select count(*)::int from users u where u.org_id = o.id and 'hr' = any(u.roles)) as hr,
+          (select count(*)::int from users u where u.org_id = o.id) > 1 as people
+          from organisations o where o.name = ${name}`,
+      );
+      expect(rows).toEqual([
+        {
+          hr_enabled: false,
+          employee_counter: 1000,
+          employees: 0,
+          hr: 0,
+          people: true,
+        },
+      ]);
+      if (mode === 'test') {
+        const refused = await http()
+          .post('/api/clones/refresh')
+          .set('Cookie', source)
+          .attach('file', file, 'w.flowdesk-clone')
+          .field('confirm', `Source ${tag}`)
+          .field('trust', 'true')
+          .expect(409);
+        expect(refused.body.message).toMatch(/employee records/);
+      }
+    }
+  });
 });
