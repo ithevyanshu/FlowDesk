@@ -211,7 +211,7 @@ You'll get an email when someone replies, and when the ticket is resolved. If th
 
 ## Still not working?
 
-Raise a ticket in the **Network** category. Include the network or VPN name, the error message, and where you are (office, floor, or home).`,
+Raise a ticket. Include the network or VPN name, the error message, and where you are (office, floor, or home).`,
   },
   {
     slug: 'printer-shows-offline',
@@ -226,7 +226,7 @@ Raise a ticket in the **Network** category. Include the network or VPN name, the
 
 ## Still offline?
 
-Raise a ticket in the **Hardware** category with the printer's name and location, and a photo of any message on its screen.`,
+Raise a ticket with the printer's name and location, and a photo of any message on its screen.`,
   },
   {
     slug: 'email-or-calendar-not-syncing',
@@ -241,6 +241,6 @@ Raise a ticket in the **Hardware** category with the printer's name and location
 
 ## Still not syncing?
 
-Raise a ticket in the **Email & Collaboration** category. Say which app and device you use, and whether the web version works.`,
+Raise a ticket. Say which app and device you use, and whether the web version works.`,
   },
 ];
