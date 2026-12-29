@@ -9,7 +9,7 @@ export default function MyTasks() {
   const { data, error, reload } = useLoad<ChecklistTask[]>('/hr/tasks')
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Joining and leaving tasks" related={me?.hr ? [{ to: '/people/checklists', label: 'Checklists' }] : []} />
+      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Joining and leaving tasks" related={me?.hr ? [{ to: '/hr/checklists', label: 'Checklists' }] : []} />
       {error && <p className="error">{error}</p>}
       {data &&
         (data.length ? (

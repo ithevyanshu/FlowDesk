@@ -81,7 +81,7 @@ export function CustomerDeals({ query, add }: { query: { company: string } | { c
         <ul className="link-list">
           {deals.items.map((d) => (
             <li key={d.id}>
-              <Link to={`/deals/${d.number}`}>{d.number}</Link>
+              <Link to={`/crm/deals/${d.number}`}>{d.number}</Link>
               <span className="link-title">{d.title}</span>
               {d.value !== null && <span>{money(d.value, d.currency)}</span>}
               <DealStageName stage={d.stage} />
@@ -91,7 +91,7 @@ export function CustomerDeals({ query, add }: { query: { company: string } | { c
       ) : (
         <p className="muted small">None yet.</p>
       )}
-      {deals.total > deals.items.length && <Link to={`/deals?${q}&kind=`}>All {deals.total} deals</Link>}
+      {deals.total > deals.items.length && <Link to={`/crm/deals?${q}&kind=`}>All {deals.total} deals</Link>}
     </section>
   )
 }
@@ -177,7 +177,7 @@ function CustomerTime({ company }: { company: string }) {
 export function CompanyWork({ me, company }: { me: User; company: string }) {
   return (
     <>
-      {can(me, 'deals', 'read') && <CustomerDeals query={{ company }} add={can(me, 'deals', 'create') ? `/deals/new?company=${company}` : undefined} />}
+      {can(me, 'deals', 'read') && <CustomerDeals query={{ company }} add={can(me, 'deals', 'create') ? `/crm/deals/new?company=${company}` : undefined} />}
       {(can(me, 'incidents', 'read') || can(me, 'requests', 'read')) && <CustomerTickets query={{ company }} raise={can(me, 'incidents', 'create') ? `/incidents/new?company=${company}` : undefined} />}
       {can(me, 'assets', 'read') && <CustomerAssets company={company} />}
       {isStaff(me) && <CustomerTime company={company} />}

@@ -79,7 +79,7 @@ export default function AssetDetail({ me }: { me: User }) {
               <div>
                 <dt>Company</dt>
                 <dd>
-                  <Link to={`/companies/${asset.company.number}`}>{asset.company.name}</Link>
+                  <Link to={`/crm/companies/${asset.company.number}`}>{asset.company.name}</Link>
                 </dd>
               </div>
             )}

@@ -47,21 +47,21 @@ export default function CompanyDetail({ me }: { me: User }) {
     }
   }, [ref, version, seesContacts])
   useEffect(() => {
-    if (company) recordVisit({ path: `/companies/${company.number}`, label: company.name, meta: company.number })
+    if (company) recordVisit({ path: `/crm/companies/${company.number}`, label: company.name, meta: company.number })
   }, [company])
 
   if (error)
     return (
       <section>
         <p className="error">{error}</p>
-        <Link to="/companies">Back to companies</Link>
+        <Link to="/crm/companies">Back to companies</Link>
       </section>
     )
   if (!company || (ref.toUpperCase() !== company.number && ref !== company.id)) return <p className="muted">Loading…</p>
 
   return (
     <section className="detail">
-      <Link className="back" to="/companies">
+      <Link className="back" to="/crm/companies">
         Back to companies
       </Link>
       <div className="detail-head">
@@ -71,7 +71,7 @@ export default function CompanyDetail({ me }: { me: User }) {
           <CompanyState status={company.status} />
           {company.parent && (
             <span className="muted">
-              Part of <Link to={`/companies/${company.parent.number}`}>{company.parent.name}</Link>
+              Part of <Link to={`/crm/companies/${company.parent.number}`}>{company.parent.name}</Link>
             </span>
           )}
         </div>
@@ -105,7 +105,7 @@ export default function CompanyDetail({ me }: { me: User }) {
               <div className="related-list-head">
                 <h2 id="contacts-title">Contacts</h2>
                 {can(me, 'contacts', 'create') && (
-                  <Link className="button secondary small" to={`/contacts/new?company=${company.number}`}>
+                  <Link className="button secondary small" to={`/crm/contacts/new?company=${company.number}`}>
                     Add contact
                   </Link>
                 )}
@@ -114,7 +114,7 @@ export default function CompanyDetail({ me }: { me: User }) {
                 <ul className="link-list">
                   {contacts.items.map((c) => (
                     <li key={c.id}>
-                      <Link to={`/contacts/${c.id}`}>{c.name}</Link>
+                      <Link to={`/crm/contacts/${c.id}`}>{c.name}</Link>
                       <span className="link-title">{c.jobTitle}</span>
                       <span className="muted">{c.email || c.phone}</span>
                     </li>
@@ -123,7 +123,7 @@ export default function CompanyDetail({ me }: { me: User }) {
               ) : (
                 <p className="muted small">Nobody recorded there yet.</p>
               )}
-              {contacts.total > contacts.items.length && <Link to={`/contacts?company=${company.number}`}>All {contacts.total} contacts</Link>}
+              {contacts.total > contacts.items.length && <Link to={`/crm/contacts?company=${company.number}`}>All {contacts.total} contacts</Link>}
             </section>
           )}
           {company.parts.length > 0 && (
@@ -134,7 +134,7 @@ export default function CompanyDetail({ me }: { me: User }) {
               <ul className="link-list">
                 {company.parts.map((c) => (
                   <li key={c.id}>
-                    <Link to={`/companies/${c.number}`}>{c.number}</Link>
+                    <Link to={`/crm/companies/${c.number}`}>{c.number}</Link>
                     <span className="link-title">{c.name}</span>
                     <CompanyState status={c.status} />
                   </li>

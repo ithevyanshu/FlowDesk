@@ -16,17 +16,17 @@ export default function NewCompany() {
     const form = new FormData(event.currentTarget)
     void run(async () => {
       const body = await readCompanyForm(form, rules.custom)
-      void navigate(`/companies/${(await api<Company>('/companies', { body })).number}`)
+      void navigate(`/crm/companies/${(await api<Company>('/companies', { body })).number}`)
     })
   }
   return (
     <section className="narrow">
-      <RecordHeader back={{ to: '/companies', label: 'Companies' }} title="New company" meta="To add many at once, import a file." />
+      <RecordHeader back={{ to: '/crm/companies', label: 'Companies' }} title="New company" meta="To add many at once, import a file." />
       <form className="form" onSubmit={submit}>
         <CompanyFields show={rules.show} required={rules.required} custom={rules.custom} />
         <Notice error={error} />
         <div className="actions">
-          <Link className="button secondary" to="/companies">
+          <Link className="button secondary" to="/crm/companies">
             Cancel
           </Link>
           <button type="submit" disabled={busy}>

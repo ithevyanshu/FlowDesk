@@ -41,7 +41,7 @@ export default function ImportEmployees() {
 
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/people', label: 'People' }} title="Import employees" />
+      <RecordHeader back={{ to: '/hr/people', label: 'People' }} title="Import employees" />
       <div className="form import">
         <p className="muted">
           A CSV file with a header row. Only <code>name</code> is needed. Write dates as <code>2026-04-30</code>, and a manager as their work email or employee number. People whose work email is on a record already are left as they are, and someone whose work email matches a FlowDesk account is linked to it.{' '}
@@ -88,7 +88,7 @@ export default function ImportEmployees() {
         )}
         {done && (
           <p role="status" className="notice">
-            Added {people(done.created.length)}. <Link to="/people">See everyone</Link>. If the file has private details in it, delete it from your computer now.
+            Added {people(done.created.length)}. <Link to="/hr/people">See everyone</Link>. If the file has private details in it, delete it from your computer now.
           </p>
         )}
         <div className="actions">

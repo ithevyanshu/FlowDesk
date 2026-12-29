@@ -66,63 +66,63 @@ export const crmLinks = (user: User) => [
   { to: '/crm', label: 'Home', end: true },
   ...(can(user, 'deals', 'read')
     ? [
-        { to: '/pipeline', label: 'Pipeline' },
-        { to: '/deals', label: 'Deals' },
+        { to: '/crm/pipeline', label: 'Pipeline' },
+        { to: '/crm/deals', label: 'Deals' },
       ]
     : []),
-  { to: '/follow-ups', label: 'Follow-ups' },
+  { to: '/crm/follow-ups', label: 'Follow-ups' },
   { to: '/crm/requests', label: 'Customer requests' },
-  ...(can(user, 'companies', 'read') ? [{ to: '/companies', label: 'Companies' }] : []),
-  ...(can(user, 'contacts', 'read') ? [{ to: '/contacts', label: 'Contacts' }] : []),
+  ...(can(user, 'companies', 'read') ? [{ to: '/crm/companies', label: 'Companies' }] : []),
+  ...(can(user, 'contacts', 'read') ? [{ to: '/crm/contacts', label: 'Contacts' }] : []),
 ]
 
 /** The HR portal's pages that are for everyone with an employee record, or a team. */
 export const HR_PAGES = [
-  { to: '/people', label: 'Directory' },
-  { to: '/people/chart', label: 'Organisation chart' },
-  { to: '/people/me', label: 'My details' },
-  { to: '/people/leave', label: 'My leave' },
-  { to: '/people/leave/team', label: 'Leave requests' },
-  { to: '/people/attendance', label: 'My attendance' },
-  { to: '/people/attendance/team', label: 'Team attendance' },
-  { to: '/people/payslips', label: 'My payslips' },
-  { to: '/people/reviews', label: 'Reviews' },
-  { to: '/people/openings', label: 'Openings' },
-  { to: '/people/interviews', label: 'My interviews' },
-  { to: '/people/tasks', label: 'Joining and leaving tasks' },
+  { to: '/hr/people', label: 'Directory' },
+  { to: '/hr/people/chart', label: 'Organisation chart' },
+  { to: '/hr/me', label: 'My details' },
+  { to: '/hr/leave', label: 'My leave' },
+  { to: '/hr/leave/team', label: 'Leave requests' },
+  { to: '/hr/attendance', label: 'My attendance' },
+  { to: '/hr/attendance/team', label: 'Team attendance' },
+  { to: '/hr/payslips', label: 'My payslips' },
+  { to: '/hr/reviews', label: 'Reviews' },
+  { to: '/hr/openings', label: 'Openings' },
+  { to: '/hr/interviews', label: 'My interviews' },
+  { to: '/hr/tasks', label: 'Joining and leaving tasks' },
 ]
 /** What only HR works with, by what it's about. */
 export const HR_WORK = [
   {
     name: 'Employees',
     pages: [
-      { to: '/people/new', label: 'Add employee' },
-      { to: '/people/import', label: 'Import employees' },
-      { to: '/people/corrections', label: 'Corrections' },
-      { to: '/people/checklists', label: 'Checklists' },
+      { to: '/hr/people/new', label: 'Add employee' },
+      { to: '/hr/people/import', label: 'Import employees' },
+      { to: '/hr/corrections', label: 'Corrections' },
+      { to: '/hr/checklists', label: 'Checklists' },
     ],
   },
   {
     name: 'Leave and attendance',
     pages: [
-      { to: '/people/leave/report', label: 'Leave report' },
-      { to: '/people/leave/setup', label: 'Leave setup' },
-      { to: '/people/attendance/setup', label: 'Attendance setup' },
+      { to: '/hr/leave/report', label: 'Leave report' },
+      { to: '/hr/leave/setup', label: 'Leave setup' },
+      { to: '/hr/attendance/setup', label: 'Attendance setup' },
     ],
   },
   {
     name: 'Pay',
     pages: [
-      { to: '/people/payroll', label: 'Payroll' },
-      { to: '/people/payroll/inputs', label: 'Payroll file' },
-      { to: '/people/payroll/setup', label: 'Payroll setup' },
+      { to: '/hr/payroll', label: 'Payroll' },
+      { to: '/hr/payroll/inputs', label: 'Payroll file' },
+      { to: '/hr/payroll/setup', label: 'Payroll setup' },
     ],
   },
   {
     name: 'Reviews and settings',
     pages: [
-      { to: '/people/reviews/rounds', label: 'Review rounds' },
-      { to: '/people/setup', label: 'HR setup' },
+      { to: '/hr/reviews/rounds', label: 'Review rounds' },
+      { to: '/hr/setup', label: 'HR setup' },
     ],
   },
 ]
@@ -148,9 +148,9 @@ export function modulesFor(user: User): ModuleGroup[] {
     if (shown.length) groups.push({ name, items: shown })
   }
   const newCustomers = [
-    can(user, 'deals', 'create') && { path: '/deals/new', label: 'New deal', icon: BadgeDollarSign },
-    can(user, 'companies', 'create') && { path: '/companies/new', label: 'New company', icon: Handshake },
-    can(user, 'contacts', 'create') && { path: '/contacts/new', label: 'New contact', icon: Contact },
+    can(user, 'deals', 'create') && { path: '/crm/deals/new', label: 'New deal', icon: BadgeDollarSign },
+    can(user, 'companies', 'create') && { path: '/crm/companies/new', label: 'New company', icon: Handshake },
+    can(user, 'contacts', 'create') && { path: '/crm/contacts/new', label: 'New contact', icon: Contact },
   ]
   if (!staff) {
     add('Self-service', [
@@ -206,7 +206,7 @@ export function modulesFor(user: User): ModuleGroup[] {
     admin && can(user, 'changes', 'read') && { path: '/changes/setup', label: 'Change setup', icon: CalendarCog },
     can(user, 'services', 'write') && { path: '/status/services', label: 'Services on the status page', icon: Activity },
     admin && can(user, 'assets', 'read') && { path: '/asset-classes', label: 'Asset classes', icon: Shapes },
-    admin && can(user, 'deals', 'read') && { path: '/deal-stages', label: 'Deal stages', icon: Milestone },
+    admin && can(user, 'deals', 'read') && { path: '/crm/deal-stages', label: 'Deal stages', icon: Milestone },
     can(user, 'slas', 'read') && { path: '/slas', label: 'SLA definitions', icon: Timer },
     can(user, 'slas', 'read') && { path: '/ticket-slas', label: 'Ticket SLAs', icon: Hourglass },
   ])
@@ -253,11 +253,11 @@ function describe(path: string, pathname: string, user: User): Entry | null {
   if (change) return { path: pathname, label: change[1].toUpperCase(), meta: 'Change' }
   const asset = pathname.match(/^\/assets\/([^/]+)$/i)
   if (asset) return { path: pathname, label: decodeURIComponent(asset[1]), meta: 'Asset' }
-  const company = pathname.match(/^\/companies\/(ACC\d+)$/i)
+  const company = pathname.match(/^\/crm\/companies\/(ACC\d+)$/i)
   if (company) return { path: pathname, label: company[1].toUpperCase(), meta: 'Company' }
-  const deal = pathname.match(/^\/deals\/(OPP\d+)$/i)
+  const deal = pathname.match(/^\/crm\/deals\/(OPP\d+)$/i)
   if (deal) return { path: pathname, label: deal[1].toUpperCase(), meta: 'Deal' }
-  const employee = pathname.match(/^\/people\/(EMP\d+)$/i)
+  const employee = pathname.match(/^\/hr\/people\/(EMP\d+)$/i)
   if (employee) return { path: pathname, label: employee[1].toUpperCase(), meta: 'Employee' }
   const article = pathname.match(/^\/kb\/([^/]+)$/)
   if (article) {

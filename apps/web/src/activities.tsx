@@ -230,18 +230,18 @@ export function ActivityItem({ me, activity: a, about, onChanged, children }: { 
     )
   const facts: ReactNode[] = [
     a.deal && a.deal.number !== about?.deal && (
-      <Link key="deal" to={`/deals/${a.deal.number}`}>
+      <Link key="deal" to={`/crm/deals/${a.deal.number}`}>
         {a.deal.title}
       </Link>
     ),
     a.company && !about?.deal && a.company.number !== about?.company && (
-      <Link key="company" to={`/companies/${a.company.number}`}>
+      <Link key="company" to={`/crm/companies/${a.company.number}`}>
         {a.company.name}
       </Link>
     ),
     a.contact && a.contact.id !== about?.contact && (
       <span key="contact">
-        with <Link to={`/contacts/${a.contact.id}`}>{a.contact.name}</Link>
+        with <Link to={`/crm/contacts/${a.contact.id}`}>{a.contact.name}</Link>
       </span>
     ),
     <span key="owner">{a.owner?.name ?? 'Nobody’s'}</span>,

@@ -38,21 +38,21 @@ export default function DealDetail({ me }: { me: User }) {
     }
   }, [ref, version])
   useEffect(() => {
-    if (deal) recordVisit({ path: `/deals/${deal.number}`, label: deal.title, meta: deal.number })
+    if (deal) recordVisit({ path: `/crm/deals/${deal.number}`, label: deal.title, meta: deal.number })
   }, [deal])
 
   if (error)
     return (
       <section>
         <p className="error">{error}</p>
-        <Link to="/deals">Back to deals</Link>
+        <Link to="/crm/deals">Back to deals</Link>
       </section>
     )
   if (!deal || !setup || (ref.toUpperCase() !== deal.number && ref !== deal.id)) return <p className="muted">Loading…</p>
 
   return (
     <section className="detail">
-      <Link className="back" to="/deals">
+      <Link className="back" to="/crm/deals">
         Back to deals
       </Link>
       <div className="detail-head">
@@ -82,14 +82,14 @@ export default function DealDetail({ me }: { me: User }) {
               <div>
                 <dt>Company</dt>
                 <dd>
-                  <Link to={`/companies/${deal.company.number}`}>{deal.company.name}</Link>
+                  <Link to={`/crm/companies/${deal.company.number}`}>{deal.company.name}</Link>
                 </dd>
               </div>
             )}
             {deal.contact && (
               <div>
                 <dt>Contact</dt>
-                <dd>{can(me, 'contacts', 'read') ? <Link to={`/contacts/${deal.contact.id}`}>{deal.contact.name}</Link> : deal.contact.name}</dd>
+                <dd>{can(me, 'contacts', 'read') ? <Link to={`/crm/contacts/${deal.contact.id}`}>{deal.contact.name}</Link> : deal.contact.name}</dd>
               </div>
             )}
             {deal.lostReason && <Fact label="Lost because" value={deal.lostReason} />}

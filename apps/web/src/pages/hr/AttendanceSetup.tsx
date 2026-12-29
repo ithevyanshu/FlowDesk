@@ -19,7 +19,7 @@ export default function AttendanceSetup() {
   const { busy, error: failed, run } = useRun(reload)
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/people/attendance/team', label: 'Team attendance' }} title="Attendance setup" related={[{ to: '/people/leave/setup', label: 'Working days and holidays' }]} />
+      <RecordHeader back={{ to: '/hr/attendance/team', label: 'Team attendance' }} title="Attendance setup" related={[{ to: '/hr/leave/setup', label: 'Working days and holidays' }]} />
       {error && <p className="error">{error}</p>}
       {data && (
         <section className="form hr-setup" aria-labelledby="attendance-rules">

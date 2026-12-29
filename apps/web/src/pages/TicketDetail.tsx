@@ -199,7 +199,7 @@ export default function TicketDetail({ user }: { user: User }) {
               <div>
                 <dt>Company</dt>
                 <dd>
-                  <Link to={`/companies/${ticket.company.number}`}>{ticket.company.name}</Link>
+                  <Link to={`/crm/companies/${ticket.company.number}`}>{ticket.company.name}</Link>
                 </dd>
               </div>
             )}
@@ -207,7 +207,7 @@ export default function TicketDetail({ user }: { user: User }) {
               <div>
                 <dt>Contact</dt>
                 <dd>
-                  <Link to={`/contacts/${ticket.contact.id}`}>{ticket.contact.name}</Link>
+                  <Link to={`/crm/contacts/${ticket.contact.id}`}>{ticket.contact.name}</Link>
                 </dd>
               </div>
             )}

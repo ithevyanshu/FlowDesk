@@ -160,8 +160,8 @@ describe('CRM (e2e)', () => {
   it('is found by search, by number, name, email and Sys ID', async () => {
     const at = await company(`Findable ${run}`);
     const person = await contact(`Finda Person ${run}`, { email: `finda-${run}@example.com`, company: at.number });
-    expect((await get(`/search?q=${at.number.toLowerCase()}`)).body.exact).toMatchObject({ url: `/companies/${at.number}` });
-    expect((await get(`/search/sys-id/${person.id}`)).body).toMatchObject({ url: `/contacts/${person.id}`, detail: `Findable ${run}` });
+    expect((await get(`/search?q=${at.number.toLowerCase()}`)).body.exact).toMatchObject({ url: `/crm/companies/${at.number}` });
+    expect((await get(`/search/sys-id/${person.id}`)).body).toMatchObject({ url: `/crm/contacts/${person.id}`, detail: `Findable ${run}` });
     const { body } = await get(`/search?q=finda-${run}`).expect(200);
     expect(body.groups.find((g: { type: string }) => g.type === 'contacts').items[0].id).toBe(person.id);
   });

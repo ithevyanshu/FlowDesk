@@ -32,7 +32,7 @@ export default function DealStages() {
         title="Deal stages"
         meta="The steps a deal goes through, in the order the pipeline shows them. A new deal starts in the first open one."
         related={[
-          { to: '/pipeline', label: 'Pipeline' },
+          { to: '/crm/pipeline', label: 'Pipeline' },
           { to: '/tables/deals', label: 'Fields on every deal' },
           { to: '/organisation', label: 'Currency' },
         ]}

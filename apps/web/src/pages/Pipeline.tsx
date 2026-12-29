@@ -101,7 +101,7 @@ export default function Pipeline({ user }: { user: User }) {
   const open = stages.filter((s) => s.kind === 'open')
   const count = open.reduce((n, s) => n + s.count, 0)
   const value = open.reduce((n, s) => n + Number(s.value), 0)
-  const listOf = (stage: string) => `/deals?${new URLSearchParams({ kind: '', stage, ...(owner && { owner }), ...(filter && { filter }) })}`
+  const listOf = (stage: string) => `/crm/deals?${new URLSearchParams({ kind: '', stage, ...(owner && { owner }), ...(filter && { filter }) })}`
   return (
     <section className="board-page">
       <RecordHeader
@@ -109,14 +109,14 @@ export default function Pipeline({ user }: { user: User }) {
         meta={data ? `${count} open ${count === 1 ? 'deal' : 'deals'} worth ${money(value, data.summary.currency)}` : undefined}
         actions={
           can(user, 'deals', 'create') && (
-            <Link className="button" to="/deals/new">
+            <Link className="button" to="/crm/deals/new">
               New deal
             </Link>
           )
         }
         related={[
-          { to: '/deals', label: 'Deals as a list' },
-          ...(user.roles.includes('admin') ? [{ to: '/deal-stages', label: 'Deal stages' }] : []),
+          { to: '/crm/deals', label: 'Deals as a list' },
+          ...(user.roles.includes('admin') ? [{ to: '/crm/deal-stages', label: 'Deal stages' }] : []),
         ]}
       />
       <div className="filters">
@@ -174,7 +174,7 @@ export default function Pipeline({ user }: { user: User }) {
           {(card) => (
             <>
               <div className="board-card-top">
-                <Link to={`/deals/${card.number}`}>{card.number}</Link>
+                <Link to={`/crm/deals/${card.number}`}>{card.number}</Link>
                 {card.value !== null && <strong>{money(card.value, card.currency)}</strong>}
               </div>
               <p className="board-card-title">{card.title}</p>

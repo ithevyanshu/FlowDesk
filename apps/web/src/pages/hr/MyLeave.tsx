@@ -17,8 +17,8 @@ export default function MyLeave() {
         title="My leave"
         meta={data && `Leave year ${formatDay(data.year.from)} to ${formatDay(data.year.to)}`}
         related={[
-          { to: '/people/leave/team', label: me?.hr || me?.team ? 'Requests and calendar' : 'Leave calendar' },
-          { to: '/people/me', label: 'My details' },
+          { to: '/hr/leave/team', label: me?.hr || me?.team ? 'Requests and calendar' : 'Leave calendar' },
+          { to: '/hr/me', label: 'My details' },
         ]}
       />
       {error && <p className="empty">{error}</p>}

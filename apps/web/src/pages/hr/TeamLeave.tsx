@@ -20,7 +20,7 @@ export default function TeamLeave() {
       <RecordHeader
         back={{ to: '/hr', label: 'HR home' }}
         title={deciding ? 'Leave requests' : 'Leave calendar'}
-        related={[...(me?.number ? [{ to: '/people/leave', label: 'My leave' }] : []), ...(me?.hr ? [{ to: '/people/leave/setup', label: 'Leave setup' }] : [])]}
+        related={[...(me?.number ? [{ to: '/hr/leave', label: 'My leave' }] : []), ...(me?.hr ? [{ to: '/hr/leave/setup', label: 'Leave setup' }] : [])]}
       />
       {deciding && (
         <div className="filters">
@@ -40,7 +40,7 @@ export default function TeamLeave() {
           {data.map((r) => (
             <li key={r.id}>
               <p className="leave-line">
-                <Link to={`/people/${r.employee.number}`}>{r.employee.name}</Link> <strong>{spanText(r)}</strong> {r.state !== 'pending' && <LeaveState state={r.state} />}
+                <Link to={`/hr/people/${r.employee.number}`}>{r.employee.name}</Link> <strong>{spanText(r)}</strong> {r.state !== 'pending' && <LeaveState state={r.state} />}
               </p>
               <p className="muted small">
                 {r.type}, {daysText(r.days)}, {r.number}, asked {formatDate(r.createdAt)}
@@ -152,7 +152,7 @@ function LeaveCalendar() {
             {people.map((p) => (
               <tr key={p.number}>
                 <th scope="row">
-                  <Link to={`/people/${p.number}`}>{p.name}</Link>
+                  <Link to={`/hr/people/${p.number}`}>{p.name}</Link>
                 </th>
                 {days.map((d) => {
                   const l = data!.leave.find((x) => x.employee.number === p.number && x.fromDay <= d && x.toDay >= d)

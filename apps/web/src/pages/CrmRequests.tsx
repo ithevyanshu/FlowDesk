@@ -26,7 +26,7 @@ export default function CrmRequests({ me }: { me: User }) {
       <ul className="activity-list">
         {page?.items.map((a) => (
           <ActivityItem key={a.id} me={me} activity={a} onChanged={reload}>
-            {a.asked === 'sales' && !a.doneOn && a.company && can(me, 'deals', 'create') && <Link to={`/deals/new?company=${a.company.number}`}>Make a deal of it</Link>}
+            {a.asked === 'sales' && !a.doneOn && a.company && can(me, 'deals', 'create') && <Link to={`/crm/deals/new?company=${a.company.number}`}>Make a deal of it</Link>}
           </ActivityItem>
         ))}
       </ul>

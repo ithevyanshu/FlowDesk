@@ -34,7 +34,7 @@ export class FollowUpMail implements Mailable<FollowUpMailData> {
       html: layout({
         ...content,
         name: data.recipient.name,
-        button: { url: `${appUrl()}/follow-ups`, label: 'Open your follow-ups' },
+        button: { url: `${appUrl()}/crm/follow-ups`, label: 'Open your follow-ups' },
         about: 'Follow-ups on customers',
         why: 'You get this email because these are yours to do. Each is sent once, on the day it’s due.',
       }),

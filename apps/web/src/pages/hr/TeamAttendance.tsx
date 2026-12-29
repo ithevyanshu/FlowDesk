@@ -19,7 +19,7 @@ export default function TeamAttendance() {
       <RecordHeader
         back={{ to: '/hr', label: 'HR home' }}
         title="Team attendance"
-        related={[{ to: '/people/attendance', label: 'My attendance' }, ...(me?.hr ? [{ to: '/people/attendance/setup', label: 'Attendance setup' }] : [])]}
+        related={[{ to: '/hr/attendance', label: 'My attendance' }, ...(me?.hr ? [{ to: '/hr/attendance/setup', label: 'Attendance setup' }] : [])]}
       />
       {error && <p className="error">{error}</p>}
       {data && !data.on && <p className="empty">Attendance isn’t kept here{me?.hr ? ' yet. Switch it on under Attendance setup.' : '.'}</p>}
@@ -56,7 +56,7 @@ export default function TeamAttendance() {
                     {data.people.map((p) => (
                       <tr key={p.id}>
                         <td>
-                          <Link to={`/people/${p.number}?month=${month}`}>{p.name}</Link>
+                          <Link to={`/hr/people/${p.number}?month=${month}`}>{p.name}</Link>
                         </td>
                         <td className="qty">{p.present}</td>
                         <td className="qty">{hoursText(p.minutes)}</td>
@@ -93,7 +93,7 @@ function Answer({ correction: c, onDone }: { correction: Correction; onDone: () 
   return (
     <li>
       <p>
-        <Link to={`/people/${c.employee.number}`}>{c.employee.name}</Link>, {formatDay(c.day)}: {c.checkIn} to {c.checkOut}
+        <Link to={`/hr/people/${c.employee.number}`}>{c.employee.name}</Link>, {formatDay(c.day)}: {c.checkIn} to {c.checkOut}
         {!c.yours && <span className="muted"> (someone else has been asked)</span>}
       </p>
       <p className="prewrap muted">{c.reason}</p>

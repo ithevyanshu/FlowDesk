@@ -36,8 +36,8 @@ export default function Payroll() {
         back={{ to: '/hr', label: 'HR home' }}
         title="Payroll"
         related={[
-          { to: '/people/payroll/setup', label: 'Payroll setup' },
-          { to: '/people/payroll/inputs', label: 'Payroll file' },
+          { to: '/hr/payroll/setup', label: 'Payroll setup' },
+          { to: '/hr/payroll/inputs', label: 'Payroll file' },
         ]}
       />
       <p className="muted">FlowDesk works out pay from the rates you enter. It pays nobody and files nothing. Run it beside your payroll now for three months, and have an accountant check that both agree before you rely on it.</p>
@@ -46,7 +46,7 @@ export default function Payroll() {
         onSubmit={(e: FormEvent<HTMLFormElement>) => {
           e.preventDefault()
           const month = new FormData(e.currentTarget).get('month')
-          void run(async () => void navigate(`/people/payroll/${(await api<Run>('/hr/payroll/runs', { body: { month } })).id}`))
+          void run(async () => void navigate(`/hr/payroll/${(await api<Run>('/hr/payroll/runs', { body: { month } })).id}`))
         }}
       >
         <label>
@@ -66,7 +66,7 @@ export default function Payroll() {
           <ul className="link-list">
             {data.map((r) => (
               <li key={r.id}>
-                <Link to={`/people/payroll/${r.id}`}>{monthText(r.month)}</Link>
+                <Link to={`/hr/payroll/${r.id}`}>{monthText(r.month)}</Link>
                 <span className="link-title muted">
                   {r.people} {r.people === 1 ? 'person' : 'people'}, {r.state === 'draft' ? 'not finished' : `finished by ${r.finishedBy} on ${formatDate(r.finishedAt!)}`}
                 </span>
@@ -104,7 +104,7 @@ export function PayrollRun() {
   return (
     <section>
       <RecordHeader
-        back={{ to: '/people/payroll', label: 'Payroll' }}
+        back={{ to: '/hr/payroll', label: 'Payroll' }}
         title={`Pay for ${monthText(data.month)}`}
         meta={draft ? `Not finished. Worked out ${data.calculatedAt ? formatDate(data.calculatedAt) : ''}` : `Finished by ${data.finishedBy} on ${formatDate(data.finishedAt!)}`}
         actions={
@@ -155,7 +155,7 @@ export function PayrollRun() {
           {data.withoutPay.map((p, i) => (
             <span key={p.number}>
               {i > 0 && ', '}
-              <Link to={`/people/${p.number}`}>{p.name}</Link>
+              <Link to={`/hr/people/${p.number}`}>{p.name}</Link>
             </span>
           ))}
         </p>
@@ -166,7 +166,7 @@ export function PayrollRun() {
           <ul className="corrections">
             {warned.map((s) => (
               <li key={s.id}>
-                <Link to={`/people/${s.number}`}>{s.name}</Link>: {s.warnings.join('. ')}.
+                <Link to={`/hr/people/${s.number}`}>{s.name}</Link>: {s.warnings.join('. ')}.
               </li>
             ))}
           </ul>
@@ -188,7 +188,7 @@ export function PayrollRun() {
             {data.slips.map((s) => (
               <tr key={s.id}>
                 <td>
-                  <Link to={`/people/payslips/${s.id}`}>{s.name}</Link>
+                  <Link to={`/hr/payslips/${s.id}`}>{s.name}</Link>
                   <span className="meta">{s.number}</span>
                 </td>
                 <td className="qty">{s.daysPaid}</td>
@@ -233,7 +233,7 @@ export function PayrollRun() {
       </ul>
       {draft && (
         <p>
-          <button type="button" className="button danger" disabled={act.busy} onClick={() => void act.run(async () => (await api(path, { method: 'DELETE' }), void navigate('/people/payroll')))}>
+          <button type="button" className="button danger" disabled={act.busy} onClick={() => void act.run(async () => (await api(path, { method: 'DELETE' }), void navigate('/hr/payroll')))}>
             Discard this month
           </button>
         </p>

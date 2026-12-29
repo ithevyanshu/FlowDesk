@@ -71,7 +71,7 @@ export function GoalsPanel({ employee }: { employee: Employee }) {
           <ul className="link-list">
             {reviews.data.map((r) => (
               <li key={r.id}>
-                <Link to={`/people/reviews/${r.id}`}>{r.cycle}</Link>
+                <Link to={`/hr/reviews/${r.id}`}>{r.cycle}</Link>
                 <span className="link-title muted">{reviewState(r)}</span>
               </li>
             ))}

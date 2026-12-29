@@ -39,14 +39,14 @@ export default function ContactDetail({ me }: { me: User }) {
     }
   }, [id, version])
   useEffect(() => {
-    if (contact) recordVisit({ path: `/contacts/${contact.id}`, label: contact.name, meta: 'Contact' })
+    if (contact) recordVisit({ path: `/crm/contacts/${contact.id}`, label: contact.name, meta: 'Contact' })
   }, [contact])
 
   if (error)
     return (
       <section>
         <p className="error">{error}</p>
-        <Link to="/contacts">Back to contacts</Link>
+        <Link to="/crm/contacts">Back to contacts</Link>
       </section>
     )
   if (!contact || contact.id !== id) return <p className="muted">Loading…</p>
@@ -57,7 +57,7 @@ export default function ContactDetail({ me }: { me: User }) {
   }
   return (
     <section className="detail">
-      <Link className="back" to="/contacts">
+      <Link className="back" to="/crm/contacts">
         Back to contacts
       </Link>
       <div className="detail-head">
@@ -68,7 +68,7 @@ export default function ContactDetail({ me }: { me: User }) {
             <span className="muted">
               {contact.jobTitle}
               {contact.jobTitle && contact.company && ' at '}
-              {contact.company && (can(me, 'companies', 'read') ? <Link to={`/companies/${contact.company.number}`}>{contact.company.name}</Link> : contact.company.name)}
+              {contact.company && (can(me, 'companies', 'read') ? <Link to={`/crm/companies/${contact.company.number}`}>{contact.company.name}</Link> : contact.company.name)}
             </span>
           )}
         </div>

@@ -23,7 +23,7 @@ export default function PayrollSetup() {
   const [today] = useState(todayText)
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/people/payroll', label: 'Payroll' }} title="Payroll setup" />
+      <RecordHeader back={{ to: '/hr/payroll', label: 'Payroll' }} title="Payroll setup" />
       <h2>Parts of pay</h2>
       <p className="muted small">Such as basic pay, house rent allowance or a canteen deduction. PF, ESI and taxes are worked out: don’t add them here.</p>
       {parts.error && <p className="error">{parts.error}</p>}

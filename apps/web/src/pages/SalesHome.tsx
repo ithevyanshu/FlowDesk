@@ -65,7 +65,7 @@ function SalesHome({ user }: { user: User }) {
   // Sales people see their own deals; staff see everyone's.
   const own = isSales(user)
   const asked = useTodo()?.asked
-  const lateList = `/deals?${new URLSearchParams({ kind: 'open', closeBefore: today })}`
+  const lateList = `/crm/deals?${new URLSearchParams({ kind: 'open', closeBefore: today })}`
   useEffect(() => {
     let current = true
     Promise.all([api<DealSummary>('/deals/summary?kind=open'), api<Page<Deal>>(`/deals?kind=open&sort=close&pageSize=${SHOWN}`), api<Page<Deal>>(`/deals?kind=open&closeBefore=${today}&pageSize=1`), api<SalesFigures>('/deals/figures'), api<Page<CustomerActivity>>('/activities?owner=me&state=open&pageSize=6')])
@@ -83,7 +83,7 @@ function SalesHome({ user }: { user: User }) {
         title={own ? 'Your deals' : 'Deals'}
         actions={
           can(user, 'deals', 'create') && (
-            <Link className="button" to="/deals/new">
+            <Link className="button" to="/crm/deals/new">
               New deal
             </Link>
           )
@@ -94,11 +94,11 @@ function SalesHome({ user }: { user: User }) {
       {data && (
         <>
           <div className="stat-row">
-            <Link to="/deals" className="stat">
+            <Link to="/crm/deals" className="stat">
               <span className="stat-label">Open deals</span>
               <span className="stat-value">{count}</span>
             </Link>
-            <Link to="/pipeline" className="stat">
+            <Link to="/crm/pipeline" className="stat">
               <span className="stat-label">Worth</span>
               <span className="stat-value">{money(open.reduce((n, s) => n + Number(s.value), 0), data.summary.currency)}</span>
             </Link>
@@ -126,7 +126,7 @@ function SalesHome({ user }: { user: User }) {
               <ul className="link-list">
                 {data.next.items.map((d) => (
                   <li key={d.id}>
-                    <Link to={`/deals/${d.number}`}>{d.number}</Link>
+                    <Link to={`/crm/deals/${d.number}`}>{d.number}</Link>
                     <span className="link-title">
                       {d.title}
                       {d.company && <span className="muted"> for {d.company.name}</span>}
@@ -139,10 +139,10 @@ function SalesHome({ user }: { user: User }) {
               </ul>
             ) : (
               <p className="muted">
-                No open deals. {can(user, 'deals', 'create') && <Link to="/deals/new">Add the first one</Link>}
+                No open deals. {can(user, 'deals', 'create') && <Link to="/crm/deals/new">Add the first one</Link>}
               </p>
             )}
-            {data.next.total > data.next.items.length && <Link to="/deals">All {data.next.total} open deals</Link>}
+            {data.next.total > data.next.items.length && <Link to="/crm/deals">All {data.next.total} open deals</Link>}
           </section>
           {count > 0 && (
             <section className="related-list" aria-labelledby="stages-title">
@@ -161,7 +161,7 @@ function SalesHome({ user }: { user: User }) {
                   {open.map((s) => (
                     <tr key={s.id}>
                       <th scope="row">
-                        <Link to={`/deals?kind=&stage=${s.id}`}>{s.name}</Link>
+                        <Link to={`/crm/deals?kind=&stage=${s.id}`}>{s.name}</Link>
                       </th>
                       <td>{s.count}</td>
                       <td>{money(s.value, data.summary.currency)}</td>

@@ -61,7 +61,7 @@ function Record({ number, mine }: { number: string; mine?: boolean }) {
     return (
       <section>
         <p className="error">{error}</p>
-        <Link to="/people">Back to people</Link>
+        <Link to="/hr/people">Back to people</Link>
       </section>
     )
   if (!employee) return <p className="muted">Loading…</p>
@@ -69,7 +69,7 @@ function Record({ number, mine }: { number: string; mine?: boolean }) {
 
   return (
     <section className="detail">
-      <Link className="back" to="/people">
+      <Link className="back" to="/hr/people">
         Back to people
       </Link>
       <div className="detail-head">
@@ -86,7 +86,7 @@ function Record({ number, mine }: { number: string; mine?: boolean }) {
             <Fact label="Department" value={employee.department?.name} />
             <div>
               <dt>Manager</dt>
-              <dd>{employee.manager ? <Link to={`/people/${employee.manager.number}`}>{employee.manager.name}</Link> : <span className="muted">None</span>}</dd>
+              <dd>{employee.manager ? <Link to={`/hr/people/${employee.manager.number}`}>{employee.manager.name}</Link> : <span className="muted">None</span>}</dd>
             </div>
             <Fact label="Location" value={employee.location || null} />
             <div>
@@ -112,7 +112,7 @@ function Record({ number, mine }: { number: string; mine?: boolean }) {
               <ul className="link-list">
                 {employee.reports.map((p) => (
                   <li key={p.id}>
-                    <Link to={`/people/${p.number}`}>{p.name}</Link>
+                    <Link to={`/hr/people/${p.number}`}>{p.name}</Link>
                     <span className="link-title">{p.jobTitle}</span>
                   </li>
                 ))}

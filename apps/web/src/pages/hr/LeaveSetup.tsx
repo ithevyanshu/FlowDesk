@@ -45,7 +45,7 @@ export default function LeaveSetup() {
   const failed = types.error || calendars.error || settings.error
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/people/leave/team', label: 'Leave requests' }} title="Leave setup" related={[{ to: '/people/leave/report', label: 'Leave report' }]} />
+      <RecordHeader back={{ to: '/hr/leave/team', label: 'Leave requests' }} title="Leave setup" related={[{ to: '/hr/leave/report', label: 'Leave report' }]} />
       {failed && <p className="error">{failed}</p>}
       <section className="form hr-setup" aria-labelledby="leave-types">
         <h2 id="leave-types">Leave types</h2>

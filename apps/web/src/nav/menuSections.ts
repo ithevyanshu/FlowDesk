@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { api } from '../api'
+import { currentAddress } from './addresses'
 
 export interface MenuTopic {
   label: string
@@ -24,7 +25,7 @@ const set = (next: MenuSection[]) => {
 function load(userId: string) {
   loadedFor = userId
   api<MenuSection[]>('/menu-sections')
-    .then((next) => loadedFor === userId && set(next))
+    .then((next) => loadedFor === userId && set(next.map((s) => ({ ...s, topics: s.topics.map((t) => ({ ...t, address: currentAddress(t.address) })) }))))
     // The built-in menu works without them; the next menu opened tries again.
     .catch(() => loadedFor === userId && (loadedFor = ''))
 }

@@ -146,7 +146,7 @@ describe('Deals (e2e)', () => {
     await send('patch', `/deals/${theirs.number}`, { title: 'Taken' }).expect(404);
     expect((await get(`/search?q=${theirs.number}`).expect(200)).body).toMatchObject({ exact: null, groups: [] });
     await get(`/search/sys-id/${theirs.id}`).expect(404);
-    expect((await get(`/search?q=${mine.number}`).expect(200)).body.exact).toMatchObject({ table: 'deals', url: `/deals/${mine.number}` });
+    expect((await get(`/search?q=${mine.number}`).expect(200)).body.exact).toMatchObject({ table: 'deals', url: `/crm/deals/${mine.number}` });
     const csv = (await get('/export/deals?format=csv').buffer(true).parse(binary).expect(200)).body.toString();
     expect(csv).toContain(mine.number);
     expect(csv).not.toContain(theirs.number);

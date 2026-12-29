@@ -79,14 +79,14 @@ const none = <span className="muted">Not set</span>
 
 /** Every column a deal list can show. */
 export const dealColumns = (info?: TableInfo): Column<Deal>[] => [
-  { key: 'number', label: 'Number', className: 'num', render: (d) => <Link to={`/deals/${d.number}`}>{d.number}</Link> },
+  { key: 'number', label: 'Number', className: 'num', render: (d) => <Link to={`/crm/deals/${d.number}`}>{d.number}</Link> },
   { key: 'title', label: 'Title', render: (d) => d.title },
-  { key: 'company', label: 'Company', render: (d) => (d.company ? <Link to={`/companies/${d.company.number}`}>{d.company.name}</Link> : none) },
+  { key: 'company', label: 'Company', render: (d) => (d.company ? <Link to={`/crm/companies/${d.company.number}`}>{d.company.name}</Link> : none) },
   { key: 'stage', label: 'Stage', render: (d) => <DealStageName stage={d.stage} /> },
   { key: 'value', label: 'Value', className: 'num', render: (d) => (d.value === null ? none : money(d.value, d.currency)) },
   { key: 'close', label: 'Expected close', className: 'when', render: (d) => <CloseDate deal={d} /> },
   { key: 'owner', label: 'Owner', render: (d) => d.owner?.name ?? <span className="muted">Nobody</span> },
-  { key: 'contact', label: 'Contact', render: (d) => (d.contact ? <Link to={`/contacts/${d.contact.id}`}>{d.contact.name}</Link> : none), default: false },
+  { key: 'contact', label: 'Contact', render: (d) => (d.contact ? <Link to={`/crm/contacts/${d.contact.id}`}>{d.contact.name}</Link> : none), default: false },
   { key: 'probability', label: 'Chance of winning', className: 'num', render: (d) => `${d.stage.probability}%`, default: false },
   { key: 'closed', label: 'Closed', className: 'when', render: (d) => (d.closedAt ? formatDate(d.closedAt) : none), default: false },
   { key: 'opened', label: 'Added', className: 'when', render: (d) => formatDate(d.createdAt), default: false },

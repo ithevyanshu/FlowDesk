@@ -43,7 +43,7 @@ export default function CandidatePage() {
   return (
     <section className="narrow-wide">
       <RecordHeader
-        back={full ? { to: `/people/openings/${c.opening.id}`, label: c.opening.title } : { to: '/people/interviews', label: 'My interviews' }}
+        back={full ? { to: `/hr/openings/${c.opening.id}`, label: c.opening.title } : { to: '/hr/interviews', label: 'My interviews' }}
         title={c.name}
         meta={full ? `${STAGE[c.stage]}, for ${c.opening.title}` : c.opening.title}
         actions={
@@ -82,7 +82,7 @@ export default function CandidatePage() {
       )}
       {c.employee && (
         <p>
-          Hired: <Link to={`/people/${c.employee}`}>open their employee record</Link>. Start their joining checklist there.
+          Hired: <Link to={`/hr/people/${c.employee}`}>open their employee record</Link>. Start their joining checklist there.
         </p>
       )}
       {full && c.stage !== 'hired' && <Move key={c.stage} path={path} stage={c.stage} onDone={reload} />}
@@ -142,7 +142,7 @@ export default function CandidatePage() {
           {hr && !decided && (
             <>
               {open === 'offer' && <Offer path={path} offer={c.offer} onDone={done} onCancel={() => setOpen(null)} />}
-              {open === 'hire' && <Hire path={path} startOn={c.offer?.startOn} onDone={(number) => void navigate(`/people/${number}`)} onCancel={() => setOpen(null)} />}
+              {open === 'hire' && <Hire path={path} startOn={c.offer?.startOn} onDone={(number) => void navigate(`/hr/people/${number}`)} onCancel={() => setOpen(null)} />}
               {open !== 'offer' && open !== 'hire' && (
                 <div className="leave-actions">
                   {c.offerState === 'accepted' && (
@@ -189,7 +189,7 @@ export default function CandidatePage() {
       )}
       {hr && c.stage !== 'hired' && (
         <p>
-          <button type="button" className="secondary danger" disabled={act.busy} onClick={() => window.confirm(`Delete ${c.name} for good, with their CV and everything noted?`) && void act.run(async () => (await api(path, { method: 'DELETE' }), void navigate(`/people/openings/${c.opening.id}`)))}>
+          <button type="button" className="secondary danger" disabled={act.busy} onClick={() => window.confirm(`Delete ${c.name} for good, with their CV and everything noted?`) && void act.run(async () => (await api(path, { method: 'DELETE' }), void navigate(`/hr/openings/${c.opening.id}`)))}>
             Delete this candidate
           </button>
         </p>

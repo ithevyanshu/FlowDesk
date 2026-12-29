@@ -53,7 +53,7 @@ export default function EmailLeave() {
       setBusy(false)
     }
   }
-  const signIn = <a href="/people/leave/team">sign in and open the team’s leave</a>
+  const signIn = <a href="/hr/leave/team">sign in and open the team’s leave</a>
 
   return (
     <main className="email-approval">

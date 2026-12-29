@@ -56,16 +56,16 @@ export default function People() {
         actions={
           me?.hr && (
             <>
-              <Link className="button secondary" to="/people/import">
+              <Link className="button secondary" to="/hr/people/import">
                 Import
               </Link>
-              <Link className="button" to="/people/new">
+              <Link className="button" to="/hr/people/new">
                 Add employee
               </Link>
             </>
           )
         }
-        related={[{ to: '/people/chart', label: 'Organisation chart' }, ...(me?.number ? [{ to: '/people/me', label: 'My details' }] : [])]}
+        related={[{ to: '/hr/people/chart', label: 'Organisation chart' }, ...(me?.number ? [{ to: '/hr/me', label: 'My details' }] : [])]}
       />
       <div className="filters">
         {me?.hr && !team && (
@@ -116,7 +116,7 @@ export default function People() {
               {data.items.map((p) => (
                 <tr key={p.id}>
                   <td>
-                    <Link to={`/people/${p.number}`}>{p.name}</Link>
+                    <Link to={`/hr/people/${p.number}`}>{p.name}</Link>
                     <span className="meta">{p.number}</span>
                   </td>
                   <td>
@@ -124,7 +124,7 @@ export default function People() {
                     {p.location && <span className="meta">{p.location}</span>}
                   </td>
                   <td>{p.department?.name ?? <span className="muted">None</span>}</td>
-                  <td>{p.manager ? <Link to={`/people/${p.manager.number}`}>{p.manager.name}</Link> : <span className="muted">None</span>}</td>
+                  <td>{p.manager ? <Link to={`/hr/people/${p.manager.number}`}>{p.manager.name}</Link> : <span className="muted">None</span>}</td>
                   <td>
                     {p.workEmail ? <a href={`mailto:${p.workEmail}`}>{p.workEmail}</a> : !p.workPhone && <span className="muted">Not set</span>}
                     {p.workPhone && <span className="meta">{p.workPhone}</span>}

@@ -14,17 +14,17 @@ export default function NewEmployee() {
     const form = new FormData(event.currentTarget)
     void run(async () => {
       const made = await api<Employee>('/hr/employees', { body: await readEmployeeForm(form) })
-      void navigate(`/people/${made.number}`)
+      void navigate(`/hr/people/${made.number}`)
     })
   }
   return (
     <section className="narrow">
-      <RecordHeader back={{ to: '/people', label: 'People' }} title="Add employee" meta="Private details, such as a bank account, are added on their page afterwards." related={[{ to: '/people/import', label: 'Import many from a file' }]} />
+      <RecordHeader back={{ to: '/hr/people', label: 'People' }} title="Add employee" meta="Private details, such as a bank account, are added on their page afterwards." related={[{ to: '/hr/people/import', label: 'Import many from a file' }]} />
       <form className="form" onSubmit={submit}>
         <EmployeeFields />
         <Notice error={error} />
         <div className="actions">
-          <Link className="button secondary" to="/people">
+          <Link className="button secondary" to="/hr/people">
             Cancel
           </Link>
           <button type="submit" disabled={busy}>

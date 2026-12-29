@@ -13,14 +13,14 @@ export function HrBar({ user, onSignedOut, onChanged }: { user: User; onSignedOu
   const leads = hr || !!me?.team
   const links = [
     { to: '/hr', label: 'Home', end: true },
-    { to: '/people', label: 'People', end: true },
+    { to: '/hr/people', label: 'People' },
     // Without an employee record there's nothing of their own to see.
-    ...(me?.number ? [{ to: '/people/leave', label: 'Leave' }] : leads ? [{ to: '/people/leave/team', label: 'Leave' }] : []),
-    ...(me?.number ? [{ to: '/people/attendance', label: 'Attendance' }] : leads ? [{ to: '/people/attendance/team', label: 'Attendance' }] : []),
-    ...(me?.number ? [{ to: '/people/payslips', label: 'Payslips' }] : []),
-    ...(me?.number || hr ? [{ to: '/people/reviews', label: 'Reviews' }] : []),
-    ...(leads ? [{ to: '/people/openings', label: 'Hiring' }] : []),
-    ...(hr ? [{ to: '/people/payroll', label: 'Payroll' }] : []),
+    ...(me?.number ? [{ to: '/hr/leave', label: 'Leave' }] : leads ? [{ to: '/hr/leave/team', label: 'Leave' }] : []),
+    ...(me?.number ? [{ to: '/hr/attendance', label: 'Attendance' }] : leads ? [{ to: '/hr/attendance/team', label: 'Attendance' }] : []),
+    ...(me?.number ? [{ to: '/hr/payslips', label: 'Payslips' }] : []),
+    ...(me?.number || hr ? [{ to: '/hr/reviews', label: 'Reviews' }] : []),
+    ...(leads ? [{ to: '/hr/openings', label: 'Hiring' }] : []),
+    ...(hr ? [{ to: '/hr/payroll', label: 'Payroll' }] : []),
   ]
   const away = isStaff(user) ? { to: '/', label: 'Service desk' } : isSales(user) ? { to: '/crm', label: 'CRM' } : { to: '/portal', label: 'Self-service portal' }
   return <SectionBar user={user} name="HR" home="/hr" links={links} away={[away]} onSignedOut={onSignedOut} onChanged={onChanged} />

@@ -10,6 +10,7 @@ import { HrBar } from './HrBar'
 import CrmRequests from './pages/CrmRequests'
 import Customer from './pages/customer/Customer'
 import { PinnedNav } from './nav/Navigator'
+import { currentAddress } from './nav/addresses'
 import Article from './pages/Article'
 import ArticleEditor from './pages/ArticleEditor'
 import Dashboard from './pages/Dashboard'
@@ -189,18 +190,20 @@ export default function App() {
 
 /**
  * Two shells: the desk (module menus, dashboard) for agents, managers and admins, and the
- * self-service portal (/portal/...) for everyone else. The CRM workspace (/crm, and the pages of
- * customers and deals) has a shell of its own, the only one sales people have; customers have their
- * account (/customer) beside the portal. The HR portal (/hr, and the pages under /people) has a
- * shell too, for everyone inside while HR is on. People without desk access get the
+ * self-service portal (/portal/...) for everyone else. Each other portal keeps to addresses
+ * of its own, and has its own shell: the CRM workspace (/crm), the only one sales people have; the
+ * customer's account (/customer), beside the self-service portal; and the HR portal (/hr), for
+ * everyone inside while HR is on. People without desk access get the
  * portal's routes only; their old desk links (emails, bookmarks) lead into the portal.
  * Staff can open the portal too.
  */
-const HR_PATHS = /^\/(hr|people)(\/|$)/
-const CRM_PATHS = /^\/(crm|pipeline|deals|deal-stages|follow-ups|companies|contacts)(\/|$)/
+const HR_PATHS = /^\/hr(\/|$)/
+const CRM_PATHS = /^\/crm(\/|$)/
 
 function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => void }) {
   const location = useLocation()
+  const now = currentAddress(location.pathname)
+  if (now !== location.pathname) return <Navigate to={{ pathname: now, search: location.search, hash: location.hash }} replace />
   const staff = isStaff(user)
   const sales = isSales(user)
   const desk = staff || sales
@@ -230,41 +233,41 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {user.hrEnabled && (
         <>
           <Route path="/hr" element={<HrHome user={user} />} />
-          <Route path="/people" element={<People />} />
-          <Route path="/people/me" element={<MyDetails />} />
-          <Route path="/people/chart" element={<OrgChart />} />
-          <Route path="/people/leave" element={<MyLeave />} />
-          <Route path="/people/leave/team" element={<TeamLeave />} />
-          <Route path="/people/attendance" element={<MyAttendance />} />
-          <Route path="/people/attendance/team" element={<TeamAttendance />} />
-          <Route path="/people/payslips" element={<Payslips />} />
-          <Route path="/people/payslips/:id" element={<PayslipPage />} />
-          <Route path="/people/reviews" element={<Reviews />} />
-          <Route path="/people/reviews/:id" element={<ReviewPage />} />
-          <Route path="/people/openings" element={<Hiring />} />
-          <Route path="/people/openings/:id" element={<OpeningPage />} />
-          <Route path="/people/candidates/:id" element={<CandidatePage />} />
-          <Route path="/people/interviews" element={<MyInterviews />} />
-          <Route path="/people/tasks" element={<MyTasks />} />
-          <Route path="/people/:ref" element={<EmployeeDetail />} />
+          <Route path="/hr/people" element={<People />} />
+          <Route path="/hr/me" element={<MyDetails />} />
+          <Route path="/hr/people/chart" element={<OrgChart />} />
+          <Route path="/hr/leave" element={<MyLeave />} />
+          <Route path="/hr/leave/team" element={<TeamLeave />} />
+          <Route path="/hr/attendance" element={<MyAttendance />} />
+          <Route path="/hr/attendance/team" element={<TeamAttendance />} />
+          <Route path="/hr/payslips" element={<Payslips />} />
+          <Route path="/hr/payslips/:id" element={<PayslipPage />} />
+          <Route path="/hr/reviews" element={<Reviews />} />
+          <Route path="/hr/reviews/:id" element={<ReviewPage />} />
+          <Route path="/hr/openings" element={<Hiring />} />
+          <Route path="/hr/openings/:id" element={<OpeningPage />} />
+          <Route path="/hr/candidates/:id" element={<CandidatePage />} />
+          <Route path="/hr/interviews" element={<MyInterviews />} />
+          <Route path="/hr/tasks" element={<MyTasks />} />
+          <Route path="/hr/people/:ref" element={<EmployeeDetail />} />
         </>
       )}
       {isHr(user) && (
         <>
-          <Route path="/people/new" element={<NewEmployee />} />
-          <Route path="/people/import" element={<ImportEmployees />} />
-          <Route path="/people/corrections" element={<CorrectionsList />} />
-          <Route path="/people/setup" element={<HrSetup me={user} />} />
-          <Route path="/people/payroll" element={<Payroll />} />
-          <Route path="/people/payroll/setup" element={<PayrollSetup />} />
-          <Route path="/people/payroll/:id" element={<PayrollRun />} />
-          <Route path="/people/payroll/inputs" element={<PayrollInputs />} />
-          <Route path="/people/reviews/rounds" element={<ReviewRounds />} />
-          <Route path="/people/reviews/rounds/:id" element={<ReviewRound />} />
-          <Route path="/people/attendance/setup" element={<AttendanceSetup />} />
-          <Route path="/people/checklists" element={<Checklists />} />
-          <Route path="/people/leave/setup" element={<LeaveSetup />} />
-          <Route path="/people/leave/report" element={<LeaveReport />} />
+          <Route path="/hr/people/new" element={<NewEmployee />} />
+          <Route path="/hr/people/import" element={<ImportEmployees />} />
+          <Route path="/hr/corrections" element={<CorrectionsList />} />
+          <Route path="/hr/setup" element={<HrSetup me={user} />} />
+          <Route path="/hr/payroll" element={<Payroll />} />
+          <Route path="/hr/payroll/setup" element={<PayrollSetup />} />
+          <Route path="/hr/payroll/:id" element={<PayrollRun />} />
+          <Route path="/hr/payroll/inputs" element={<PayrollInputs />} />
+          <Route path="/hr/reviews/rounds" element={<ReviewRounds />} />
+          <Route path="/hr/reviews/rounds/:id" element={<ReviewRound />} />
+          <Route path="/hr/attendance/setup" element={<AttendanceSetup />} />
+          <Route path="/hr/checklists" element={<Checklists />} />
+          <Route path="/hr/leave/setup" element={<LeaveSetup />} />
+          <Route path="/hr/leave/report" element={<LeaveReport />} />
         </>
       )}
       {!staff && (
@@ -283,17 +286,17 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {desk && (
         <>
           <Route path="/search" element={<SearchResults />} />
-          {seesCustomers(user) && <Route path="/follow-ups" element={<FollowUps me={user} />} />}
-          {can(user, 'deals', 'read') && <Route path="/pipeline" element={<Pipeline user={user} />} />}
-          {can(user, 'deals', 'read') && <Route path="/deals" element={<DealsList me={user} />} />}
-          {can(user, 'deals', 'create') && <Route path="/deals/new" element={<NewDeal me={user} />} />}
-          {can(user, 'deals', 'read') && <Route path="/deals/:ref" element={<DealDetail me={user} />} />}
-          {can(user, 'companies', 'read') && <Route path="/companies" element={<CompaniesList me={user} />} />}
-          {can(user, 'companies', 'create') && <Route path="/companies/new" element={<NewCompany />} />}
-          {can(user, 'companies', 'read') && <Route path="/companies/:ref" element={<CompanyDetail me={user} />} />}
-          {can(user, 'contacts', 'read') && <Route path="/contacts" element={<ContactsList me={user} />} />}
-          {can(user, 'contacts', 'create') && <Route path="/contacts/new" element={<NewContact />} />}
-          {can(user, 'contacts', 'read') && <Route path="/contacts/:id" element={<ContactDetail me={user} />} />}
+          {seesCustomers(user) && <Route path="/crm/follow-ups" element={<FollowUps me={user} />} />}
+          {can(user, 'deals', 'read') && <Route path="/crm/pipeline" element={<Pipeline user={user} />} />}
+          {can(user, 'deals', 'read') && <Route path="/crm/deals" element={<DealsList me={user} />} />}
+          {can(user, 'deals', 'create') && <Route path="/crm/deals/new" element={<NewDeal me={user} />} />}
+          {can(user, 'deals', 'read') && <Route path="/crm/deals/:ref" element={<DealDetail me={user} />} />}
+          {can(user, 'companies', 'read') && <Route path="/crm/companies" element={<CompaniesList me={user} />} />}
+          {can(user, 'companies', 'create') && <Route path="/crm/companies/new" element={<NewCompany />} />}
+          {can(user, 'companies', 'read') && <Route path="/crm/companies/:ref" element={<CompanyDetail me={user} />} />}
+          {can(user, 'contacts', 'read') && <Route path="/crm/contacts" element={<ContactsList me={user} />} />}
+          {can(user, 'contacts', 'create') && <Route path="/crm/contacts/new" element={<NewContact />} />}
+          {can(user, 'contacts', 'read') && <Route path="/crm/contacts/:id" element={<ContactDetail me={user} />} />}
         </>
       )}
       {staff && (
@@ -334,7 +337,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'assets', 'create') && <Route path="/assets/new" element={<NewAsset me={user} />} />}
       {can(user, 'assets', 'read') && <Route path="/assets/:ref" element={<AssetDetail me={user} />} />}
       {admin && can(user, 'assets', 'read') && <Route path="/asset-classes" element={<AssetClasses />} />}
-      {admin && can(user, 'deals', 'read') && <Route path="/deal-stages" element={<DealStages />} />}
+      {admin && can(user, 'deals', 'read') && <Route path="/crm/deal-stages" element={<DealStages />} />}
 
       {can(user, 'users', 'read') && <Route path="/users" element={<UsersList me={user} />} />}
       {can(user, 'users', 'create') && <Route path="/users/new" element={<UserForm me={user} />} />}

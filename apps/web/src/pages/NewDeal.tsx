@@ -30,10 +30,10 @@ export default function NewDeal({ me }: { me: User }) {
     const form = new FormData(event.currentTarget)
     void run(async () => {
       const made = await api<DealRecord>('/deals', { body: await readDealForm(form, rules.custom) })
-      void navigate(`/deals/${made.number}`)
+      void navigate(`/crm/deals/${made.number}`)
     })
   }
-  const back = ready?.company ? { to: `/companies/${ready.company.number}`, label: ready.company.name } : { to: '/deals', label: 'Deals' }
+  const back = ready?.company ? { to: `/crm/companies/${ready.company.number}`, label: ready.company.name } : { to: '/crm/deals', label: 'Deals' }
   return (
     <section className="narrow">
       <RecordHeader back={back} title="New deal" />

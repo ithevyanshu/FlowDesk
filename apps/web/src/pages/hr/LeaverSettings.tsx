@@ -44,7 +44,7 @@ export function LeaverSettings() {
           <ul className="link-list">
             {due.data.people.map((p) => (
               <li key={p.number}>
-                <Link to={`/people/${p.number}`}>{p.name}</Link>
+                <Link to={`/hr/people/${p.number}`}>{p.name}</Link>
                 <span className="link-title muted">Left {formatDay(p.lastWorkingDay)}</span>
               </li>
             ))}

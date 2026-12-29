@@ -12,14 +12,14 @@ export default function Payslips() {
   const { data, error } = useLoad<{ id: string; month: string; net: number }[]>('/hr/payslips/mine')
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="My payslips" related={[{ to: '/people/me', label: 'My details' }]} />
+      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="My payslips" related={[{ to: '/hr/me', label: 'My details' }]} />
       {error && <p className="error">{error}</p>}
       {data &&
         (data.length ? (
           <ul className="link-list">
             {data.map((p) => (
               <li key={p.id}>
-                <Link to={`/people/payslips/${p.id}`}>{monthText(p.month)}</Link>
+                <Link to={`/hr/payslips/${p.id}`}>{monthText(p.month)}</Link>
                 <span className="link-title muted">{money(p.net)}</span>
               </li>
             ))}
@@ -48,7 +48,7 @@ export function PayslipPage() {
   return (
     <section className="narrow-wide payslip">
       <RecordHeader
-        back={{ to: '/people/payslips', label: 'My payslips' }}
+        back={{ to: '/hr/payslips', label: 'My payslips' }}
         title={`Payslip, ${monthText(data.month)}`}
         meta={data.state === 'draft' ? 'A draft: only HR sees it' : data.finishedAt && `Made on ${formatDate(data.finishedAt)}`}
         actions={

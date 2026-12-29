@@ -27,7 +27,7 @@ export default function Reviews() {
     <ul className="link-list">
       {rows.map((r) => (
         <li key={r.id}>
-          <Link to={`/people/reviews/${r.id}`}>{named ? `${r.employee.name}, ${r.cycle}` : r.cycle}</Link>
+          <Link to={`/hr/reviews/${r.id}`}>{named ? `${r.employee.name}, ${r.cycle}` : r.cycle}</Link>
           <span className="link-title muted">{!named && !r.selfDone && !r.managerDone && !r.closed ? `Your part is due ${formatDay(r.selfDue)}` : reviewState(r)}</span>
         </li>
       ))}
@@ -35,7 +35,7 @@ export default function Reviews() {
   )
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Reviews" related={[{ to: '/people/me', label: 'My goals' }, ...(me?.hr ? [{ to: '/people/reviews/rounds', label: 'Review rounds' }] : [])]} />
+      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Reviews" related={[{ to: '/hr/me', label: 'My goals' }, ...(me?.hr ? [{ to: '/hr/reviews/rounds', label: 'Review rounds' }] : [])]} />
       {error && <p className="error">{error}</p>}
       {data && (
         <>
@@ -75,10 +75,10 @@ export function ReviewPage() {
   return (
     <section className="narrow-wide">
       <RecordHeader
-        back={{ to: '/people/reviews', label: 'Reviews' }}
+        back={{ to: '/hr/reviews', label: 'Reviews' }}
         title={`${r.employee.name}, ${r.cycle.name}`}
         meta={`About ${formatDay(r.cycle.fromDay)} to ${formatDay(r.cycle.toDay)}${r.cycle.closed ? '. This round is closed' : ''}`}
-        related={[{ to: `/people/${r.employee.number}`, label: 'Goals' }]}
+        related={[{ to: `/hr/people/${r.employee.number}`, label: 'Goals' }]}
       />
       <h2>{r.may.writeSelf ? 'Your part' : `What ${r.employee.name} wrote`}</h2>
       {r.may.writeSelf ? (

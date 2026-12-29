@@ -24,8 +24,8 @@ export default function FollowUps({ me }: { me: User }) {
         title="Follow-ups"
         meta="Calls, meetings and tasks still to do. Add them on a company, contact or deal."
         related={[
-          ...(can(me, 'deals', 'read') ? [{ to: '/deals', label: 'Deals' }] : []),
-          ...(can(me, 'companies', 'read') ? [{ to: '/companies', label: 'Companies' }] : []),
+          ...(can(me, 'deals', 'read') ? [{ to: '/crm/deals', label: 'Deals' }] : []),
+          ...(can(me, 'companies', 'read') ? [{ to: '/crm/companies', label: 'Companies' }] : []),
         ]}
       />
       <div className="tabs" role="group" aria-label="Whose follow-ups">

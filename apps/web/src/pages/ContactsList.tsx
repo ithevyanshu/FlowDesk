@@ -27,10 +27,10 @@ export default function ContactsList({ me }: { me: User }) {
       placeholder="Search name, email, phone, company or Sys ID"
       columns={contactColumns(info)}
       filterFields={contactFilterFields(info)}
-      related={can(me, 'companies', 'read') ? [{ to: '/companies', label: 'Companies' }] : []}
+      related={can(me, 'companies', 'read') ? [{ to: '/crm/companies', label: 'Companies' }] : []}
       actions={
         can(me, 'contacts', 'create') && (
-          <Link className="button" to="/contacts/new">
+          <Link className="button" to="/crm/contacts/new">
             New contact
           </Link>
         )

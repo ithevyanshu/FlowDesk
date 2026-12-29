@@ -59,7 +59,7 @@ export function ForecastPanel({ title, figures: { forecast: f, currency, quarter
           </tr>
           <tr>
             <th scope="row">
-              <Link to={`/deals?${new URLSearchParams({ kind: 'open', closeBefore: dayAfter(quarter.to) })}`}>Open and due by then, {deals(f.open.count)}</Link>
+              <Link to={`/crm/deals?${new URLSearchParams({ kind: 'open', closeBefore: dayAfter(quarter.to) })}`}>Open and due by then, {deals(f.open.count)}</Link>
             </th>
             <td>{money(f.open.weighted, currency)}</td>
           </tr>
@@ -77,13 +77,13 @@ export function ForecastPanel({ title, figures: { forecast: f, currency, quarter
 export function PipelinePanel({ title, figures: { pipeline, currency } }: { title: string; figures: SalesFigures }) {
   const max = Math.max(1, ...pipeline.stages.map((s) => Number(s.value)))
   return (
-    <Panel title={title} more={<Link to="/pipeline">Open the board</Link>}>
+    <Panel title={title} more={<Link to="/crm/pipeline">Open the board</Link>}>
       <p className="sales-figure">{money(pipeline.value, currency)}</p>
       <p className="muted small">In {deals(pipeline.count)} still open</p>
       <ul className="bar-list">
         {pipeline.stages.map((s) => (
           <li key={s.id}>
-            <Link to={`/deals?${new URLSearchParams({ kind: '', stage: s.id })}`} className="bar-row" title={`${s.name}: ${deals(s.count)}, ${money(s.value, currency)}`}>
+            <Link to={`/crm/deals?${new URLSearchParams({ kind: '', stage: s.id })}`} className="bar-row" title={`${s.name}: ${deals(s.count)}, ${money(s.value, currency)}`}>
               <span className="bar-label">
                 {s.name} <span className="muted">({s.count})</span>
               </span>
@@ -111,7 +111,7 @@ export function WinRatePanel({ title, figures: { winRate: w } }: { title: string
             {w.won > 0 && <span className="met" style={{ flexGrow: w.won }} />}
           </span>
           <p className="muted small">
-            <Link to="/deals?kind=won">{w.won} won</Link> and <Link to="/deals?kind=lost">{w.lost} lost</Link> in the last {w.days} days
+            <Link to="/crm/deals?kind=won">{w.won} won</Link> and <Link to="/crm/deals?kind=lost">{w.lost} lost</Link> in the last {w.days} days
           </p>
         </>
       )}
@@ -121,13 +121,13 @@ export function WinRatePanel({ title, figures: { winRate: w } }: { title: string
 
 export function QuietPanel({ title, figures: { quiet, currency, everyone } }: { title: string; figures: SalesFigures }) {
   return (
-    <Panel title={title} more={quiet.total > 0 && <Link to="/deals?kind=open&quiet=true">See all {quiet.total}</Link>}>
+    <Panel title={title} more={quiet.total > 0 && <Link to="/crm/deals?kind=open&quiet=true">See all {quiet.total}</Link>}>
       <p className="muted small sales-panel-note">Open, with nothing done or changed for more than {quiet.days} days.</p>
       {quiet.items.length > 0 ? (
         <ul className="recent">
           {quiet.items.map((d) => (
             <li key={d.id}>
-              <Link to={`/deals/${d.number}`} className="recent-row">
+              <Link to={`/crm/deals/${d.number}`} className="recent-row">
                 <span className="num">{d.number}</span>
                 <span className="recent-title">
                   {d.title}
@@ -148,12 +148,12 @@ export function QuietPanel({ title, figures: { quiet, currency, everyone } }: { 
 
 export function FollowUpsPanel({ title, page, everyone, empty }: { title: string; page: Page<CustomerActivity>; everyone: boolean; empty: string }) {
   return (
-    <Panel title={title} more={<Link to={everyone ? '/follow-ups?owner=all' : '/follow-ups'}>{page.total > page.items.length ? `See all ${page.total}` : 'See all'}</Link>}>
+    <Panel title={title} more={<Link to={everyone ? '/crm/follow-ups?owner=all' : '/crm/follow-ups'}>{page.total > page.items.length ? `See all ${page.total}` : 'See all'}</Link>}>
       {page.items.length > 0 ? (
         <ul className="recent">
           {page.items.map((a) => (
             <li key={a.id}>
-              <Link to={a.deal ? `/deals/${a.deal.number}` : a.company ? `/companies/${a.company.number}` : `/contacts/${a.contact?.id}`} className="recent-row follow-up-row">
+              <Link to={a.deal ? `/crm/deals/${a.deal.number}` : a.company ? `/crm/companies/${a.company.number}` : `/crm/contacts/${a.contact?.id}`} className="recent-row follow-up-row">
                 <span className="recent-title">
                   {a.title}
                   <span className="muted"> {everyone ? (a.owner?.name ?? 'Nobody’s') : (a.deal?.title ?? a.company?.name ?? a.contact?.name)}</span>

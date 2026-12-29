@@ -29,10 +29,10 @@ export default function NewContact() {
     void run(async () => {
       const body = await readContactForm(form, rules.custom)
       const made = await api<Contact>('/contacts', { body })
-      void navigate(company ? `/companies/${company.number}` : `/contacts/${made.id}`)
+      void navigate(company ? `/crm/companies/${company.number}` : `/crm/contacts/${made.id}`)
     })
   }
-  const back = company ? { to: `/companies/${company.number}`, label: company.name } : { to: '/contacts', label: 'Contacts' }
+  const back = company ? { to: `/crm/companies/${company.number}`, label: company.name } : { to: '/crm/contacts', label: 'Contacts' }
   return (
     <section className="narrow">
       <RecordHeader back={back} title="New contact" meta="To add many at once, import a file." />

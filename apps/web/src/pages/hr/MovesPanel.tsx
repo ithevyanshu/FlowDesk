@@ -65,7 +65,7 @@ export function ChecklistPanel({ employee }: { employee: Employee }) {
             </form>
           ) : (
             templates.data && (
-              <p className="muted small">{templates.data.length ? 'Give them a joining date or a last working day to start a checklist.' : <Link to="/people/checklists">Set up checklists for joiners and leavers</Link>}</p>
+              <p className="muted small">{templates.data.length ? 'Give them a joining date or a last working day to start a checklist.' : <Link to="/hr/checklists">Set up checklists for joiners and leavers</Link>}</p>
             )
           )}
           <ErrorLine>{error}</ErrorLine>
@@ -139,7 +139,7 @@ export function HandoverPanel({ employee, onSaved }: { employee: Employee; onSav
 /** Only for someone who has left. There's no way back, so it asks for their number. */
 export function DeleteRecord({ employee }: { employee: Employee }) {
   const navigate = useNavigate()
-  const { busy, error, run } = useRun(() => void navigate('/people?status=left'))
+  const { busy, error, run } = useRun(() => void navigate('/hr/people?status=left'))
   return (
     <details className="leave-card">
       <summary>Delete this record</summary>

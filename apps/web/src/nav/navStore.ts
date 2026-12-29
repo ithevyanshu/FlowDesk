@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { currentAddress } from './addresses'
 
 /** A place in the app: a module, a ticket or an article. */
 export interface Entry {
@@ -38,7 +39,9 @@ export function initNav(userId: string) {
   if (k === key) return
   key = k
   try {
-    state = { ...empty, ...(JSON.parse(localStorage.getItem(k) ?? 'null') as Partial<State> | null) }
+    const saved = { ...empty, ...(JSON.parse(localStorage.getItem(k) ?? 'null') as Partial<State> | null) }
+    const moved = <T extends Entry>(entries: T[]) => entries.map((e) => ({ ...e, path: currentAddress(e.path) }))
+    state = { ...saved, favorites: moved(saved.favorites), history: moved(saved.history) }
   } catch {
     state = empty
   }

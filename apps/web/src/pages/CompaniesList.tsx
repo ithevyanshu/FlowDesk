@@ -29,10 +29,10 @@ export default function CompaniesList({ me }: { me: User }) {
       placeholder="Search name, number, domain or Sys ID"
       columns={companyColumns(info)}
       filterFields={companyFilterFields(info)}
-      related={can(me, 'contacts', 'read') ? [{ to: '/contacts', label: 'Contacts' }] : []}
+      related={can(me, 'contacts', 'read') ? [{ to: '/crm/contacts', label: 'Contacts' }] : []}
       actions={
         can(me, 'companies', 'create') && (
-          <Link className="button" to="/companies/new">
+          <Link className="button" to="/crm/companies/new">
             New company
           </Link>
         )

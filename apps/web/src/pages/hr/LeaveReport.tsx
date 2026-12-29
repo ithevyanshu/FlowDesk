@@ -18,7 +18,7 @@ export default function LeaveReport() {
   return (
     <section>
       <RecordHeader
-        back={{ to: '/people/leave/team', label: 'Leave requests' }}
+        back={{ to: '/hr/leave/team', label: 'Leave requests' }}
         title="Leave report"
         meta={data && `${formatDay(data.from)} to ${formatDay(data.to)}`}
         actions={
@@ -56,7 +56,7 @@ export default function LeaveReport() {
               {data.rows.map((r) => (
                 <tr key={`${r.number}:${r.type}`}>
                   <td>
-                    <Link to={`/people/${r.number}`}>{r.name}</Link>
+                    <Link to={`/hr/people/${r.number}`}>{r.name}</Link>
                     <span className="meta">{r.number}</span>
                   </td>
                   <td>{r.type}</td>

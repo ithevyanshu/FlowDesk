@@ -30,20 +30,20 @@ export default function Hiring() {
   const [adding, setAdding] = useState(false)
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Openings" related={[{ to: '/people/interviews', label: 'My interviews' }]} />
+      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Openings" related={[{ to: '/hr/interviews', label: 'My interviews' }]} />
       {error && <p className="error">{error}</p>}
       {data?.length === 0 && !adding && <p className="empty">{me?.hr ? 'No openings yet.' : 'You aren’t hiring for anything. HR adds openings and says who hires for each.'}</p>}
       <ul className="link-list">
         {data?.map((o) => (
           <li key={o.id}>
-            <Link to={`/people/openings/${o.id}`}>{o.title}</Link>
+            <Link to={`/hr/openings/${o.id}`}>{o.title}</Link>
             <span className="link-title muted">{[o.number, o.state !== 'open' && OPENING[o.state], o.department, `${o.active} to decide about`, `${o.hired} of ${o.positions} hired`].filter(Boolean).join(', ')}</span>
           </li>
         ))}
       </ul>
       {me?.hr &&
         (adding ? (
-          <OpeningForm onDone={(o) => void navigate(`/people/openings/${o.id}`)} onCancel={() => setAdding(false)} />
+          <OpeningForm onDone={(o) => void navigate(`/hr/openings/${o.id}`)} onCancel={() => setAdding(false)} />
         ) : (
           <button type="button" onClick={() => setAdding(true)}>
             Add an opening
@@ -187,7 +187,7 @@ export function OpeningPage() {
   return (
     <section className="narrow-wide">
       <RecordHeader
-        back={{ to: '/people/openings', label: 'Openings' }}
+        back={{ to: '/hr/openings', label: 'Openings' }}
         title={o.title}
         meta={[o.number, OPENING[o.state], o.department, o.location, TYPE_LABEL[o.type], o.hiringManager && `${o.hiringManager.name} hires`].filter(Boolean).join(', ')}
         actions={
@@ -213,7 +213,7 @@ export function OpeningPage() {
             <ul className="link-list">
               {of.map((c) => (
                 <li key={c.id}>
-                  <Link to={`/people/candidates/${c.id}`}>{c.name}</Link>
+                  <Link to={`/hr/candidates/${c.id}`}>{c.name}</Link>
                   <span className="link-title muted">Added {formatDate(c.createdAt)}</span>
                 </li>
               ))}
@@ -282,13 +282,13 @@ export function MyInterviews() {
   const [now] = useState(() => Date.now())
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="My interviews" related={[{ to: '/people/openings', label: 'Openings' }]} />
+      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="My interviews" related={[{ to: '/hr/openings', label: 'Openings' }]} />
       {error && <p className="error">{error}</p>}
       {data?.length === 0 && <p className="empty">None. You get an email when you’re asked to interview someone.</p>}
       <ul className="link-list">
         {data?.map((i) => (
           <li key={i.id}>
-            <Link to={`/people/candidates/${i.candidate.id}`}>
+            <Link to={`/hr/candidates/${i.candidate.id}`}>
               {i.candidate.name}, {i.opening}
             </Link>
             <span className="link-title muted">

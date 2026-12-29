@@ -172,7 +172,7 @@ export function AccountMenu({
             {theme === 'dark' ? 'Light mode' : 'Dark mode'}
           </button>
           {user.hrEnabled && (
-            <Link role="menuitem" className="menu-item" to="/people/me">
+            <Link role="menuitem" className="menu-item" to="/hr/me">
               <IdCard {...ICON} />
               My details
             </Link>

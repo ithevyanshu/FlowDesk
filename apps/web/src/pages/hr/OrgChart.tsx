@@ -32,7 +32,7 @@ export default function OrgChart() {
   const loose = tops.filter((p) => !under.has(p.id))
   return (
     <section>
-      <RecordHeader back={{ to: '/people', label: 'People' }} title="Organisation chart" meta={people ? `${people.length} ${people.length === 1 ? 'person' : 'people'}` : undefined} />
+      <RecordHeader back={{ to: '/hr/people', label: 'People' }} title="Organisation chart" meta={people ? `${people.length} ${people.length === 1 ? 'person' : 'people'}` : undefined} />
       {error && <p className="error">{error}</p>}
       {!people && !error && <p className="muted">Loading…</p>}
       {people?.length === 0 && <p className="empty">Nobody has been added yet.</p>}
@@ -61,7 +61,7 @@ function Branch({ person, under, depth }: { person: Node; under: Map<string | nu
   const team = under.get(person.id) ?? []
   const who = (
     <span className="org-person">
-      <Link to={`/people/${person.number}`}>{person.name}</Link>
+      <Link to={`/hr/people/${person.number}`}>{person.name}</Link>
       <span className="muted small">{[person.jobTitle, person.department].filter(Boolean).join(', ')}</span>
     </span>
   )

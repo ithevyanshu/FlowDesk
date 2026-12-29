@@ -18,7 +18,7 @@ export default function HrHome({ user }: { user: User }) {
         meta="Your leave, attendance, pay and reviews, and the people you work with."
         actions={
           me?.number && (
-            <Link className="button" to="/people/leave">
+            <Link className="button" to="/hr/leave">
               Ask for leave
             </Link>
           )
@@ -28,10 +28,10 @@ export default function HrHome({ user }: { user: User }) {
       {me?.number && <Mine />}
       {me && !me.number && <p className="empty">You don’t have an employee record here{isHr(user) ? '' : ', so there’s no leave or payslips to show. Ask HR to add one'}.</p>}
       <div className="portal-ask hr-links">
-        {me?.number && <Card to="/people/me" title="My details" note="What HR has on you. Say so if something’s wrong." />}
-        <Card to="/people" title="People" note="Find someone, their job and how to reach them." />
-        <Card to="/people/chart" title="Organisation chart" note="Who reports to whom." />
-        <Card to="/people/leave/team" title={me?.hr || me?.team ? 'Leave requests and calendar' : 'Leave calendar'} note={me?.hr || me?.team ? 'Answer requests, and see who’s away.' : 'Holidays, and your days off.'} />
+        {me?.number && <Card to="/hr/me" title="My details" note="What HR has on you. Say so if something’s wrong." />}
+        <Card to="/hr/people" title="People" note="Find someone, their job and how to reach them." />
+        <Card to="/hr/people/chart" title="Organisation chart" note="Who reports to whom." />
+        <Card to="/hr/leave/team" title={me?.hr || me?.team ? 'Leave requests and calendar' : 'Leave calendar'} note={me?.hr || me?.team ? 'Answer requests, and see who’s away.' : 'Holidays, and your days off.'} />
       </div>
       {isHr(user) && (
         <>
@@ -83,15 +83,15 @@ function Waiting({ me }: { me: HrMe }) {
     <>
       {(leave > 0 || tasks > 0 || me.openCorrections > 0 || unsaid > 0) && (
         <div className="stat-row">
-          {leave > 0 && <Stat to="/people/leave/team" label="Leave requests to answer" count={leave} />}
-          {tasks > 0 && <Stat to="/people/tasks" label="Joining and leaving tasks" count={tasks} />}
-          {me.openCorrections > 0 && <Stat to="/people/corrections" label="Corrections to make" count={me.openCorrections} />}
-          {unsaid > 0 && <Stat to="/people/interviews" label="Interviews to write up" count={unsaid} />}
+          {leave > 0 && <Stat to="/hr/leave/team" label="Leave requests to answer" count={leave} />}
+          {tasks > 0 && <Stat to="/hr/tasks" label="Joining and leaving tasks" count={tasks} />}
+          {me.openCorrections > 0 && <Stat to="/hr/corrections" label="Corrections to make" count={me.openCorrections} />}
+          {unsaid > 0 && <Stat to="/hr/interviews" label="Interviews to write up" count={unsaid} />}
         </div>
       )}
       {next && (
         <p className="notice">
-          You’re interviewing <Link to={`/people/candidates/${next.candidate.id}`}>{next.candidate.name}</Link> on {formatDate(next.startsAt)}.
+          You’re interviewing <Link to={`/hr/candidates/${next.candidate.id}`}>{next.candidate.name}</Link> on {formatDate(next.startsAt)}.
         </p>
       )}
     </>
@@ -109,7 +109,7 @@ function Mine() {
       <div className="panel">
         <div className="panel-head">
           <h2>Leave left</h2>
-          <Link to="/people/leave">My leave</Link>
+          <Link to="/hr/leave">My leave</Link>
         </div>
         {leave.error && <p className="error">{leave.error}</p>}
         {counted &&
@@ -148,7 +148,7 @@ function Mine() {
       <div className="panel">
         <div className="panel-head">
           <h2>Payslips</h2>
-          <Link to="/people/payslips">All payslips</Link>
+          <Link to="/hr/payslips">All payslips</Link>
         </div>
         {slips.error && <p className="error">{slips.error}</p>}
         {slips.data &&
@@ -156,7 +156,7 @@ function Mine() {
             <ul className="customer-list">
               {slips.data.slice(0, 3).map((s) => (
                 <li key={s.id}>
-                  <Link to={`/people/payslips/${s.id}`}>{monthText(s.month)}</Link>
+                  <Link to={`/hr/payslips/${s.id}`}>{monthText(s.month)}</Link>
                 </li>
               ))}
             </ul>

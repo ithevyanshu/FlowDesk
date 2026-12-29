@@ -99,7 +99,7 @@ export function CompanyFields({ company, show, required, custom }: { company?: C
           {like.map((c, i) => (
             <span key={c.id}>
               {i > 0 && ', '}
-              <Link to={`/companies/${c.number}`}>{c.name}</Link>
+              <Link to={`/crm/companies/${c.number}`}>{c.name}</Link>
             </span>
           ))}
         </p>
@@ -236,7 +236,7 @@ export function ContactFields({
           {like.contacts.map((c, i) => (
             <span key={c.id}>
               {i > 0 && ', '}
-              <Link to={`/contacts/${c.id}`}>{c.name}</Link>
+              <Link to={`/crm/contacts/${c.id}`}>{c.name}</Link>
               {c.companyName && ` at ${c.companyName}`}
             </span>
           ))}

@@ -32,13 +32,13 @@ export default function ReviewRounds() {
   const [adding, setAdding] = useState(false)
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/people/reviews', label: 'Reviews' }} title="Review rounds" />
+      <RecordHeader back={{ to: '/hr/reviews', label: 'Reviews' }} title="Review rounds" />
       {error && <p className="error">{error}</p>}
       {data?.length === 0 && !adding && <p className="empty">No rounds yet. Check each person’s manager first: that’s who writes their review.</p>}
       <ul className="link-list">
         {data?.map((r) => (
           <li key={r.id}>
-            <Link to={`/people/reviews/rounds/${r.id}`}>{r.name}</Link>
+            <Link to={`/hr/reviews/rounds/${r.id}`}>{r.name}</Link>
             <span className="link-title muted">
               {r.closedAt ? 'Closed. ' : ''}
               {r.selfDone} of {r.people} wrote their part, {r.managerDone} finished by the manager
@@ -131,7 +131,7 @@ export function ReviewRound() {
   return (
     <section className="narrow-wide">
       <RecordHeader
-        back={{ to: '/people/reviews/rounds', label: 'Review rounds' }}
+        back={{ to: '/hr/reviews/rounds', label: 'Review rounds' }}
         title={data.name}
         meta={`People by ${formatDay(data.selfDue)}, managers by ${formatDay(data.managerDue)}`}
         actions={
@@ -146,7 +146,7 @@ export function ReviewRound() {
       <ul className="link-list">
         {data.reviews.map((r) => (
           <li key={r.id}>
-            <Link to={`/people/reviews/${r.id}`}>{r.employee.name}</Link>
+            <Link to={`/hr/reviews/${r.id}`}>{r.employee.name}</Link>
             <span className="link-title muted">{reviewState({ ...r, selfDue: data.selfDue, managerDue: data.managerDue, closed: !!data.closedAt })}</span>
           </li>
         ))}

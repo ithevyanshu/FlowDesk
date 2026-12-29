@@ -80,7 +80,7 @@ const none = <span className="muted">Not set</span>
 
 /** Every column a company list can show. */
 export const companyColumns = (info?: TableInfo): Column<CompanyListItem>[] => [
-  { key: 'number', label: 'Number', className: 'num', render: (c) => <Link to={`/companies/${c.number}`}>{c.number}</Link> },
+  { key: 'number', label: 'Number', className: 'num', render: (c) => <Link to={`/crm/companies/${c.number}`}>{c.number}</Link> },
   { key: 'name', label: 'Name', render: (c) => c.name },
   { key: 'status', label: 'Status', render: (c) => <CompanyState status={c.status} /> },
   { key: 'industry', label: 'Industry', render: (c) => c.industry || none },
@@ -120,11 +120,11 @@ export const contactColumns = (info?: TableInfo): Column<ContactListItem>[] => [
     label: 'Name',
     render: (c) => (
       <>
-        <Link to={`/contacts/${c.id}`}>{c.name}</Link> <ContactState contact={c} />
+        <Link to={`/crm/contacts/${c.id}`}>{c.name}</Link> <ContactState contact={c} />
       </>
     ),
   },
-  { key: 'company', label: 'Company', render: (c) => (c.company ? <Link to={`/companies/${c.company.number}`}>{c.company.name}</Link> : <span className="muted">None</span>) },
+  { key: 'company', label: 'Company', render: (c) => (c.company ? <Link to={`/crm/companies/${c.company.number}`}>{c.company.name}</Link> : <span className="muted">None</span>) },
   { key: 'job_title', label: 'Job title', render: (c) => c.jobTitle || none },
   { key: 'email', label: 'Email', render: (c) => c.email || none },
   { key: 'phone', label: 'Phone', render: (c) => c.phone || none },

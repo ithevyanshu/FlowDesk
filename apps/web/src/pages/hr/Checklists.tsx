@@ -33,7 +33,7 @@ export default function Checklists() {
   const done = () => (setOpen(null), templates.reload())
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/people/tasks', label: 'Tasks' }} title="Checklists" />
+      <RecordHeader back={{ to: '/hr/tasks', label: 'Tasks' }} title="Checklists" />
       <p className="muted">Start one from an employee’s page. HR, the manager and the employee get their tasks; IT’s become subtasks of one request on the service desk. Changing a checklist here doesn’t change the ones already started.</p>
       {(templates.error || groups.error) && <p className="error">{templates.error || groups.error}</p>}
       {templates.data?.length === 0 && open !== 'new' && (

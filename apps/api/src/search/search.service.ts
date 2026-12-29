@@ -63,9 +63,9 @@ const SUBTASK_NUMBER = /^TASK\d{7,}$/i;
 const PROBLEM_NUMBER = /^PRB\d{7,}$/i;
 const CHANGE_NUMBER = /^CHG\d{7,}$/i;
 const assetHit = (a: { id: string; tag: string; name: string }) => ({ table: 'assets', id: a.id, number: a.tag, title: a.name, url: `/assets/${a.tag}` });
-const companyHit = (c: { id: string; number: string; name: string }) => ({ table: 'companies', id: c.id, number: c.number, title: c.name, url: `/companies/${c.number}` });
-const contactHit = (c: { id: string; name: string; company: { name: string } | null }) => ({ table: 'contacts', id: c.id, title: c.name, detail: c.company?.name, url: `/contacts/${c.id}` });
-const dealHit = (d: { id: string; number: string; title: string; stage: { name: string } }) => ({ table: 'deals', id: d.id, number: d.number, title: d.title, detail: d.stage.name, url: `/deals/${d.number}` });
+const companyHit = (c: { id: string; number: string; name: string }) => ({ table: 'companies', id: c.id, number: c.number, title: c.name, url: `/crm/companies/${c.number}` });
+const contactHit = (c: { id: string; name: string; company: { name: string } | null }) => ({ table: 'contacts', id: c.id, title: c.name, detail: c.company?.name, url: `/crm/contacts/${c.id}` });
+const dealHit = (d: { id: string; number: string; title: string; stage: { name: string } }) => ({ table: 'deals', id: d.id, number: d.number, title: d.title, detail: d.stage.name, url: `/crm/deals/${d.number}` });
 const likeContains = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 export const isSysId = (text: string) => UUID.test(text.trim());
@@ -292,19 +292,19 @@ export class SearchService {
   private async companyHits(user: User, q: string, limit: number): Promise<SearchGroup | null> {
     const page = await quietly(() => this.companies.findAll(user, { q, page: 1, pageSize: limit }));
     if (!page) return null;
-    return { type: 'companies', label: 'Companies', total: page.total, more: `/companies?status=&q=${encodeURIComponent(q)}`, items: page.items.map(companyHit) };
+    return { type: 'companies', label: 'Companies', total: page.total, more: `/crm/companies?status=&q=${encodeURIComponent(q)}`, items: page.items.map(companyHit) };
   }
 
   private async dealHits(user: User, q: string, limit: number): Promise<SearchGroup | null> {
     const page = await quietly(() => this.deals.findAll(user, { q, page: 1, pageSize: limit }));
     if (!page) return null;
-    return { type: 'deals', label: 'Deals', total: page.total, more: `/deals?kind=&q=${encodeURIComponent(q)}`, items: page.items.map(dealHit) };
+    return { type: 'deals', label: 'Deals', total: page.total, more: `/crm/deals?kind=&q=${encodeURIComponent(q)}`, items: page.items.map(dealHit) };
   }
 
   private async contactHits(user: User, q: string, limit: number): Promise<SearchGroup | null> {
     const page = await quietly(() => this.contacts.findAll(user, { q, page: 1, pageSize: limit }));
     if (!page) return null;
-    return { type: 'contacts', label: 'Contacts', total: page.total, more: `/contacts?active=&q=${encodeURIComponent(q)}`, items: page.items.map(contactHit) };
+    return { type: 'contacts', label: 'Contacts', total: page.total, more: `/crm/contacts?active=&q=${encodeURIComponent(q)}`, items: page.items.map(contactHit) };
   }
 
   private async articleHits(user: User, q: string, limit: number): Promise<SearchGroup | null> {

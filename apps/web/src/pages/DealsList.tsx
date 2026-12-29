@@ -35,12 +35,12 @@ export default function DealsList({ me }: { me: User }) {
       columns={dealColumns(info)}
       filterFields={dealFilterFields(info)}
       related={[
-        { to: '/pipeline', label: 'Pipeline' },
-        ...(can(me, 'companies', 'read') ? [{ to: '/companies', label: 'Companies' }] : []),
+        { to: '/crm/pipeline', label: 'Pipeline' },
+        ...(can(me, 'companies', 'read') ? [{ to: '/crm/companies', label: 'Companies' }] : []),
       ]}
       actions={
         can(me, 'deals', 'create') && (
-          <Link className="button" to="/deals/new">
+          <Link className="button" to="/crm/deals/new">
             New deal
           </Link>
         )

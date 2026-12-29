@@ -42,7 +42,7 @@ export default function CorrectionsList() {
           {items.map((c) => (
             <li key={c.id}>
               <p>
-                <Link to={`/people/${c.employee.number}`}>{c.employee.name}</Link> <span className="muted small">{formatDate(c.createdAt)}</span>
+                <Link to={`/hr/people/${c.employee.number}`}>{c.employee.name}</Link> <span className="muted small">{formatDate(c.createdAt)}</span>
               </p>
               <p className="prewrap">{c.message}</p>
               {c.state === 'open' ? (

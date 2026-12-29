@@ -151,7 +151,7 @@ describe('Activities and sales figures (e2e)', () => {
     expect(mail.subject).toBe('2 follow-ups due');
     expect(mail.text).toContain(`Late ${run}`);
     expect(mail.text).toContain(`Due ${run}`);
-    expect(mail.text).toContain('/follow-ups');
+    expect(mail.text).toContain('/crm/follow-ups');
     for (const word of ['Later', 'Finished', 'Own']) expect(mail.text).not.toContain(`${word} ${run}`);
 
     await reminders.remind(morning);

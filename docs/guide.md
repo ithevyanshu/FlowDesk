@@ -580,8 +580,8 @@ Access rules cover the `assets` table: staff read, create and change them by def
 
 To try it with sample customers in dev, run `pnpm --filter api db:samples`, then `pnpm --filter api db:samples:crm`: it turns the CRM on and adds companies, contacts, deals, follow-ups, tickets, time and assets, with someone in the Sales role. Meera Krishnan at Brightleaf Retail can sign in to the customer portal (`meera.krishnan@brightleaf.example`, with `SAMPLE_PASSWORD`). Each part is added once, and every customer's address ends in `.example`, so none can be real.
 
-- **Companies** (`/companies`) are numbered `ACC0001001`, with a status (prospect, customer, former customer), a website, email domains, an industry, an owner, an address and the company they're part of. Domains are stored bare (`acme.com`), and public ones such as gmail.com are refused (`src/crm/domains.ts`).
-- **Contacts** (`/contacts`) are people at a company. They can't sign in unless you give them the customer portal (below); one who also works here may be linked to their account. "Asked not to be emailed" and "not to be called" are notes for the desk: FlowDesk doesn't email contacts yet. Someone who changes jobs is marked as having left.
+- **Companies** (`/crm/companies`) are numbered `ACC0001001`, with a status (prospect, customer, former customer), a website, email domains, an industry, an owner, an address and the company they're part of. Domains are stored bare (`acme.com`), and public ones such as gmail.com are refused (`src/crm/domains.ts`).
+- **Contacts** (`/crm/contacts`) are people at a company. They can't sign in unless you give them the customer portal (below); one who also works here may be linked to their account. "Asked not to be emailed" and "not to be called" are notes for the desk: FlowDesk doesn't email contacts yet. Someone who changes jobs is marked as having left.
 - **Duplicates** are warned about, never refused: a company with the same name or a shared domain, a contact with the same email. A new contact's address also suggests the company its domain belongs to.
 - **Erasing.** An admin can erase a contact's personal data for good, from the record and its history. The row stays, nameless. Database backups, files exported earlier, and anything typed about them elsewhere (a ticket, a company's description) aren't touched, except activities with them, whose titles and notes are wiped.
 
@@ -607,10 +607,10 @@ With the CRM on, a ticket may be for a company and one of its contacts. Tickets 
 ### Deals and the pipeline
 
 - **Sales people** have the `sales` role. On its own it gives a menu of deals, companies and contacts, a home page of their open deals, and nothing of the desk: no tickets, assets, time, reports or directory. They read, create and change companies and contacts, and work the deals they own. Someone who is also an agent, manager or admin keeps the desk's menu and home page. Give someone Requester as well for them to raise their own tickets in the portal.
-- **Deals** (`/deals`) are numbered `OPP0001001`, always with a company, and may have a contact there, a value, an expected close date and a description. By default managers and admins see every deal, sales people only their own (someone else's answers 404), and agents none. Those rules are ordinary access rules on the `deals` table, with the condition *Owned by them*, so an admin can change them.
+- **Deals** (`/crm/deals`) are numbered `OPP0001001`, always with a company, and may have a contact there, a value, an expected close date and a description. By default managers and admins see every deal, sales people only their own (someone else's answers 404), and agents none. Those rules are ordinary access rules on the `deals` table, with the condition *Owned by them*, so an admin can change them.
 - **Owners.** Whoever adds a deal owns it. Only someone who may change every deal can hand one to somebody else, and only to an active person who can see deals.
-- **Stages** (`/deal-stages`, admins) are New, Qualified, Proposal, Negotiation, Won and Lost to start with. Each has a chance of winning and is open, won or lost, which can't be changed later. A stage with deals in it, or the last of its kind, can't be deleted.
-- **Pipeline** (`/pipeline`) shows a lane for each stage with its number of deals and their value. Drag a card, or use its *Move to…* menu. It loads up to 100 open deals, those due soonest first, and the latest 20 that were won or lost; a lane with more links to the list.
+- **Stages** (`/crm/deal-stages`, admins) are New, Qualified, Proposal, Negotiation, Won and Lost to start with. Each has a chance of winning and is open, won or lost, which can't be changed later. A stage with deals in it, or the last of its kind, can't be deleted.
+- **Pipeline** (`/crm/pipeline`) shows a lane for each stage with its number of deals and their value. Drag a card, or use its *Move to…* menu. It loads up to 100 open deals, those due soonest first, and the latest 20 that were won or lost; a lane with more links to the list.
 - **Losing a deal** needs a reason. Opening it again clears the reason and the day it closed. Winning one doesn't change the company's status: do that on the company.
 - **Money.** Values are exact decimals in one currency per workspace (*Platform, Workspace*; INR unless changed). Changing the currency relabels the amounts and converts nothing.
 
@@ -624,7 +624,7 @@ An **activity** is a call, meeting, email, note or task: done on a day, or still
 
 - **Who sees one** follows the record it's on: whoever may see the deal, or else the company, or else the contact. Someone else's deal hides its activities everywhere, the company's page included. Whoever may change the record can add to it. The activity's owner, whoever added it, and managers and admins can change or delete it.
 - **Owners.** Only an active person who can see the record can be given one. When a deal gets a new owner, what the old one still had to do on it goes along.
-- **Follow-ups** (`/follow-ups`) lists what's still to do, overdue first: yours, or everyone's that you can see.
+- **Follow-ups** (`/crm/follow-ups`) lists what's still to do, overdue first: yours, or everyone's that you can see.
 - **Reminders.** Every 15 minutes from 08:00 (`REPORT_TIME_ZONE`), a job emails each person what has become due, all in one email and once for each activity. Changing its day or owner reminds again. Nobody is emailed about something they set themselves for today or earlier. `FOLLOW_UP_REMINDERS=off` stops the job.
 
 `GET`/`POST /api/activities`, `PATCH`/`DELETE /api/activities/:id`, `GET /api/activities/owners`. The list takes `deal=`, `company=`, `contact=`, `owner=` (me or a Sys ID), `state=` (open, done) and `overdue=true`. Clones carry activities, and a test clone that masks text blanks them. There's no import or export. Migration `0032_activities` adds the table. Back up before applying it to the pilot.
@@ -643,7 +643,7 @@ Managers and admins get five more dashboard widgets with the CRM on; dashboards 
 
 ### The CRM workspace
 
-`/crm` is a workspace of its own for customers and deals, with its own bar: Home, Pipeline, Deals, Follow-ups, Customer requests, Companies and Contacts. The addresses of those pages haven't changed, so old links and emails still work; opening one shows the CRM's bar instead of the desk's menus. Staff who see customers get there from *Customers, CRM workspace* and back with *Service desk*. It's the only workspace sales people have, and where they land. The home page adds up the deals someone may see: their own for sales people, everyone's for staff.
+`/crm` is a workspace of its own for customers and deals, with its own bar: Home, Pipeline, Deals, Follow-ups, Customer requests, Companies and Contacts. Every page of it is under `/crm`: `/crm/deals`, `/crm/companies` and so on. Before, they shared the desk's addresses (`/deals`); those still lead to the right page, so old links, emails and favorites work (`currentAddress` in `apps/web/src/nav/addresses.ts`). The API's own addresses (`/api/deals`) are the same as ever. Staff who see customers get there from *Customers, CRM workspace* and back with *Service desk*. It's the only workspace sales people have, and where they land. The home page adds up the deals someone may see: their own for sales people, everyone's for staff.
 
 *Customer requests* (`/crm/requests`) lists what customers sent from their portal. Whoever looks after the company also gets each one as a follow-up due that day, with the usual reminder email. A company nobody looks after has nobody to remind, so check the list. *Edit* a request to write the answer the customer reads, then mark it as done.
 
@@ -686,7 +686,7 @@ To try it in dev, run `pnpm --filter api db:samples`, then `pnpm --filter api db
 
 ### The HR portal
 
-`/hr` is a portal of its own for employee records, with its own bar: Home, People, Leave, Attendance, Payslips and Reviews, and for managers and HR also Hiring, and for HR Payroll. Everyone inside has it while HR is on: from *People, HR portal* in the desk's menu, or *HR* in the self-service portal's or the CRM's bar. Someone in HR with no desk or sales role lands there when they sign in. The pages keep their addresses under `/people`, so links in emails still work.
+`/hr` is a portal of its own for employee records, with its own bar: Home, People, Leave, Attendance, Payslips and Reviews, and for managers and HR also Hiring, and for HR Payroll. Everyone inside has it while HR is on: from *People, HR portal* in the desk's menu, or *HR* in the self-service portal's or the CRM's bar. Someone in HR with no desk or sales role lands there when they sign in. Every page of it is under `/hr`: `/hr/leave`, `/hr/payroll`, and `/hr/people` for employees. The old addresses under `/people` lead to them.
 
 The home page shows what waits for an answer (leave, joining and leaving tasks, corrections, interviews), your leave left, time off and payslips, and for HR the pages only they work with. The portal decides what's shown, not what's allowed: the API still does that, as in the table below.
 
@@ -707,7 +707,7 @@ The home page shows what waits for an answer (leave, joining and leaving tasks, 
 
 ### Working with it
 
-- **People** (`/people`) searches and filters the directory; *Organisation chart* shows who reports to whom. Reporting lines can't loop.
+- **People** (`/hr/people`) searches and filters the directory; *Organisation chart* shows who reports to whom. Reporting lines can't loop.
 - **My details** (in the account menu) is a person's own record. They can't change it: they say what's wrong, and HR changes it and answers under *Corrections*.
 - **An employee isn't an account.** Someone can have a record before they have an account and after it's switched off. Linking an account lets whoever signs in with it see the whole record, so check it's the right one.
 - **Leaving.** HR sets the status to *Has left*, with the last working day. The account isn't switched off by this: an admin does that.

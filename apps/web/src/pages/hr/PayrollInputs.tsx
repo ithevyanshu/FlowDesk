@@ -23,7 +23,7 @@ export default function PayrollInputs() {
   const [details, setDetails] = useState(false)
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Payroll file" related={[{ to: '/people/attendance/team', label: 'Team attendance' }, { to: '/people/leave/report', label: 'Leave report' }]} />
+      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Payroll file" related={[{ to: '/hr/attendance/team', label: 'Team attendance' }, { to: '/hr/leave/report', label: 'Leave report' }]} />
       <MonthPicker month={month} last={thisMonth} onChange={setMonth} />
       {error && <p className="error">{error}</p>}
       {data && (
@@ -45,7 +45,7 @@ export default function PayrollInputs() {
                   {data.people.map((p) => (
                     <tr key={p.number}>
                       <td>
-                        <Link to={`/people/${p.number}`}>{p.name}</Link>
+                        <Link to={`/hr/people/${p.number}`}>{p.name}</Link>
                         <span className="meta">{[p.number, p.joiner && `joined ${formatDay(p.joinedOn)}`, p.leaver && `last day ${formatDay(p.lastWorkingDay)}`].filter(Boolean).join(', ')}</span>
                       </td>
                       <td className="qty">{p.daysEmployed}</td>
