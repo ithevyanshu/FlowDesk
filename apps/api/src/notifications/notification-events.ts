@@ -28,9 +28,16 @@ export interface StatusEvent {
   changed: { serviceId: string; status: ServiceStatus }[];
 }
 
-export type NotificationEvent = TicketEvent | ChangeEvent | StatusEvent;
+/** Follow-ups on customers that are due, all to the one person who has them. */
+export interface FollowUpEvent {
+  type: 'follow_ups_due';
+  ownerId: string;
+  activityIds: string[];
+}
+
+export type NotificationEvent = TicketEvent | ChangeEvent | StatusEvent | FollowUpEvent;
 
 /** The record an event is about: its emails go out in order. */
-export const subjectOf = (event: NotificationEvent) => ('ticketId' in event ? event.ticketId : 'changeId' in event ? event.changeId : event.noticeId);
+export const subjectOf = (event: NotificationEvent) => ('ticketId' in event ? event.ticketId : 'changeId' in event ? event.changeId : 'noticeId' in event ? event.noticeId : event.ownerId);
 
 export const NOTIFICATION_TOPIC = 'ticket.notification';

@@ -18,7 +18,7 @@ export class Recipients {
   constructor(@InjectDrizzle() private readonly db: Db) {}
 
   async for(event: NotificationEvent): Promise<string[]> {
-    const { ids, actor } = 'ticketId' in event ? await this.forTicket(event) : 'changeId' in event ? await this.forChange(event) : await this.forService(event);
+    const { ids, actor } = 'ticketId' in event ? await this.forTicket(event) : 'changeId' in event ? await this.forChange(event) : 'noticeId' in event ? await this.forService(event) : { ids: [event.ownerId], actor: null };
     const wanted = [...new Set(ids.filter((id): id is string => !!id && id !== actor))];
     if (!wanted.length) return [];
     const active = await this.db

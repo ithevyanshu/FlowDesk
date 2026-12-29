@@ -1,6 +1,6 @@
 # CRM for FlowDesk: plan of action
 
-Status: **phases 1 and 2 built**, 29 December 2026 (how it works: *Customers (CRM)* in `docs/guide.md`). Phases 3 to 5 are not started.
+Status: **phases 1 to 4 built**, 29 December 2026 (how it works: *Customers (CRM)* in `docs/guide.md`). Phase 5 is not started.
 
 ## Answer
 
@@ -96,9 +96,9 @@ With me building, expect roughly an hour of working time per phase, and more for
 - [x] CRM-14: Owner-based access rules
 
 **Phase 4**
-- [ ] CRM-15: Activities and a timeline on each record
-- [ ] CRM-16: Reminder emails
-- [ ] CRM-17: Pipeline, forecast and win-rate widgets
+- [x] CRM-15: Activities and a timeline on each record
+- [x] CRM-16: Reminder emails
+- [x] CRM-17: Pipeline, forecast and win-rate widgets
 
 **Phase 5**
 - [ ] CRM-18: Internal or customer visibility, with everything existing set to internal

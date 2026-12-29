@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
+import { Timeline } from '../activities'
 import { api, ApiError, can, formatDate, type Activity, type Page, type User } from '../api'
 import { COMPANY_STATUS_LABEL, CompanyState, type Company, type CompanyStatus, type ContactListItem } from '../crm'
 import { CompanyFields, readCompanyForm } from '../CrmInputs'
@@ -141,6 +142,7 @@ export default function CompanyDetail({ me }: { me: User }) {
               </ul>
             </section>
           )}
+          <Timeline key={`activities:${company.number}`} me={me} about={{ company: company.number, companyNumber: company.number }} canAdd={company.canEdit} />
           <CompanyWork key={company.number} me={me} company={company.number} />
           <History activity={activity} describe={describe} />
         </article>

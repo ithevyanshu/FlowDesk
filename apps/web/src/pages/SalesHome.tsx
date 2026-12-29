@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, can, type Page, type User } from '../api'
+import type { CustomerActivity } from '../activities'
+import { FollowUpsPanel, ForecastPanel, QuietPanel, WinRatePanel, type SalesFigures } from '../SalesFigures'
 import { CloseDate, DealStageName, money, type Deal, type DealSummary } from '../deals'
 import { RecordHeader } from '../Record'
 import { dayKey } from '../time'
@@ -10,14 +12,14 @@ const SHOWN = 8
 
 /** Home for sales people: their open deals, what they add up to, and which need attention first. */
 export default function SalesHome({ user }: { user: User }) {
-  const [data, setData] = useState<{ summary: DealSummary; next: Page<Deal>; late: number } | null>(null)
+  const [data, setData] = useState<{ summary: DealSummary; next: Page<Deal>; late: number; figures: SalesFigures; todo: Page<CustomerActivity> } | null>(null)
   const [error, setError] = useState('')
   const today = dayKey(new Date())
   const lateList = `/deals?${new URLSearchParams({ kind: 'open', closeBefore: today })}`
   useEffect(() => {
     let current = true
-    Promise.all([api<DealSummary>('/deals/summary?kind=open'), api<Page<Deal>>(`/deals?kind=open&sort=close&pageSize=${SHOWN}`), api<Page<Deal>>(`/deals?kind=open&closeBefore=${today}&pageSize=1`)])
-      .then(([summary, next, late]) => current && setData({ summary, next, late: late.total }))
+    Promise.all([api<DealSummary>('/deals/summary?kind=open'), api<Page<Deal>>(`/deals?kind=open&sort=close&pageSize=${SHOWN}`), api<Page<Deal>>(`/deals?kind=open&closeBefore=${today}&pageSize=1`), api<SalesFigures>('/deals/figures'), api<Page<CustomerActivity>>('/activities?owner=me&state=open&pageSize=6')])
+      .then(([summary, next, late, figures, todo]) => current && setData({ summary, next, late: late.total, figures, todo }))
       .catch(() => current && setError('Could not load your deals. Reload the page to try again.'))
     return () => {
       current = false
@@ -38,6 +40,7 @@ export default function SalesHome({ user }: { user: User }) {
         }
         related={[
           { to: '/pipeline', label: 'Pipeline' },
+          { to: '/follow-ups', label: 'Follow-ups' },
           ...(can(user, 'companies', 'read') ? [{ to: '/companies', label: 'Companies' }] : []),
           ...(can(user, 'contacts', 'read') ? [{ to: '/contacts', label: 'Contacts' }] : []),
         ]}
@@ -60,6 +63,16 @@ export default function SalesHome({ user }: { user: User }) {
               <span className="stat-value">{data.late}</span>
             </Link>
           </div>
+          <div className="sales-panels">
+            <FollowUpsPanel title="Your follow-ups" page={data.todo} everyone={false} empty="Nothing to do right now" />
+            <ForecastPanel title="Your forecast this quarter" figures={data.figures} />
+            <WinRatePanel title="Your win rate" figures={data.figures} />
+          </div>
+          {data.figures.quiet.total > 0 && (
+            <div className="sales-panels">
+              <QuietPanel title="Gone quiet" figures={data.figures} />
+            </div>
+          )}
           <section className="related-list" aria-labelledby="next-title">
             <div className="related-list-head">
               <h2 id="next-title">Closing next</h2>

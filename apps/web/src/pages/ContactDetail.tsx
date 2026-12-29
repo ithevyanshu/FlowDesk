@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
+import { Timeline } from '../activities'
 import { api, ApiError, can, formatDate, type Activity, type User } from '../api'
 import { ContactState, type Contact } from '../crm'
 import { ContactFields, readContactForm } from '../CrmInputs'
@@ -50,7 +51,7 @@ export default function ContactDetail({ me }: { me: User }) {
   if (!contact || contact.id !== id) return <p className="muted">Loading…</p>
 
   const erase = () => {
-    if (!window.confirm(`Erase ${contact.name}? Their name, email, phone, notes and history details are removed for good. This can’t be undone.`)) return
+    if (!window.confirm(`Erase ${contact.name}? Their name, email, phone, notes, history details and what was written in activities with them are removed for good. This can’t be undone.`)) return
     void erasing.run(() => api(`/contacts/${contact.id}/erase`, { method: 'POST' }))
   }
   return (
@@ -100,6 +101,7 @@ export default function ContactDetail({ me }: { me: User }) {
           )}
           {rules.show('notes') && contact.notes && <p className="prewrap">{contact.notes}</p>}
           {!contact.canEdit && !contact.erasedAt && <CustomFacts fields={rules.custom} values={contact.custom} />}
+          <Timeline key={`activities:${contact.id}:${contact.erasedAt}`} me={me} about={{ contact: contact.id }} canAdd={contact.canEdit} />
           {can(me, 'deals', 'read') && <CustomerDeals key={`deals:${contact.id}`} query={{ contact: contact.id }} />}
           {(can(me, 'incidents', 'read') || can(me, 'requests', 'read')) && <CustomerTickets key={contact.id} query={{ contact: contact.id }} />}
           <History activity={activity} describe={describe} />

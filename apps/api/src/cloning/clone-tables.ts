@@ -7,6 +7,7 @@ import {
 } from '../database/auth-schema.js';
 import type { Db } from '../database/db.js';
 import {
+  activities,
   aclRules,
   aiAgents,
   approvals,
@@ -186,6 +187,7 @@ export const CLONE_TABLES: CloneTable[] = [
   { name: 'contacts', table: contacts, where: inOrg(contacts.orgId) },
   { name: 'deal_stages', table: dealStages, where: inOrg(dealStages.orgId) },
   { name: 'deals', table: deals, where: inOrg(deals.orgId) },
+  { name: 'activities', table: activities, where: inOrg(activities.orgId) },
   { name: 'problems', table: problems, where: inOrg(problems.orgId) },
   { name: 'tickets', table: tickets, where: inOrg(tickets.orgId) },
   {

@@ -6,7 +6,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { AccessService } from '../access/access.service.js';
 import { customFilterFields, filterSql, type FilterFields } from '../conditions/conditions.js';
 import type { Db } from '../database/db.js';
-import { auditLog, companies, contacts, deals, dealStages, DEAL_STAGE_KINDS, users } from '../database/schema.js';
+import { activities, auditLog, companies, contacts, deals, dealStages, DEAL_STAGE_KINDS, users } from '../database/schema.js';
 import { FieldsService } from '../fields/fields.service.js';
 import { nextNumber } from '../tenancy/numbers.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
@@ -14,6 +14,7 @@ import { sortOrder } from '../tickets/tickets.service.js';
 import type { User } from '../users/user.js';
 import { DealPolicy } from './crm.policies.js';
 import { CustomersService } from './customers.service.js';
+import { dayIn, daysBefore, quarterOf, TIME_ZONE } from './days.js';
 import { DealStagesService, type Stage } from './deal-stages.service.js';
 import type { CreateDealDto, DealSummaryQuery, ListDealsQuery, UpdateDealDto } from './deals.schemas.js';
 
@@ -57,6 +58,14 @@ const DEAL_FILTERS: FilterFields = {
   updated: { kind: 'date', expr: deals.updatedAt },
   closed: { kind: 'date', expr: deals.closedAt },
 };
+
+/** An open deal nobody has changed, or done anything about, in this long has gone quiet. */
+export const QUIET_DAYS = 14;
+const QUIET_SHOWN = 6;
+/** The last day a deal was changed, or something on it was done. Planning something isn't doing it. */
+const LAST_TOUCH = sql`greatest((${deals.updatedAt} at time zone ${TIME_ZONE})::date, (select max(${activities.doneOn}) from ${activities} where ${activities.dealId} = ${deals.id}))`;
+/** How far back the win rate looks. */
+const WIN_RATE_DAYS = 90;
 
 const COLUMNS = {
   deal: deals,
@@ -142,6 +151,71 @@ export class DealsService {
     };
   }
 
+  /**
+   * How this person's deals are going, or everyone's for those who see them all. The forecast is what
+   * was won this quarter, plus each open deal due to close by its end at value times its stage's
+   * chance: one past its date still counts, one without a date doesn't. Summed in the database, so
+   * amounts stay exact.
+   */
+  async figures(user: User) {
+    const where = await this.listWhere(user, {});
+    const today = dayIn(new Date());
+    const quarter = quarterOf(today);
+    const since = daysBefore(today, WIN_RATE_DAYS);
+    const closedOn = sql`(${deals.closedAt} at time zone ${TIME_ZONE})::date`;
+    const open = sql`${dealStages.kind} = 'open'`;
+    const wonNow = sql`${dealStages.kind} = 'won' and ${closedOn} >= ${quarter.from}::date`;
+    const due = sql`${open} and ${deals.expectedClose} <= ${quarter.to}::date`;
+    const total = (filter: SQL, amount: SQL = sql`${deals.value}`) => sql<string>`(coalesce(sum(${amount}) filter (where ${filter}), 0))::numeric(20, 2)::text`;
+    const many = (filter: SQL) => sql<number>`(count(*) filter (where ${filter}))::int`;
+    const quiet = await this.listWhere(user, { quiet: true });
+    const [summary, [sums], quietDeals] = await Promise.all([
+      this.summary(user, { kind: ['open'] }),
+      this.db
+        .select({
+          openCount: many(open),
+          openValue: total(open),
+          wonCount: many(wonNow),
+          wonValue: total(wonNow),
+          dueCount: many(due),
+          dueValue: total(due),
+          weighted: total(due, sql`${deals.value} * ${dealStages.probability} / 100`),
+          total: sql<string>`(coalesce(sum(case when ${wonNow} then ${deals.value} when ${due} then ${deals.value} * ${dealStages.probability} / 100 end), 0))::numeric(20, 2)::text`,
+          undated: many(sql`${open} and ${deals.expectedClose} is null`),
+          won: many(sql`${dealStages.kind} = 'won' and ${closedOn} > ${since}::date`),
+          lost: many(sql`${dealStages.kind} = 'lost' and ${closedOn} > ${since}::date`),
+        })
+        .from(deals)
+        .innerJoin(dealStages, eq(dealStages.id, deals.stageId))
+        .where(where),
+      this.db
+        .select({
+          id: deals.id,
+          number: deals.number,
+          title: deals.title,
+          value: deals.value,
+          owner: owner.name,
+          lastTouch: sql<string>`${LAST_TOUCH}::text`,
+          total: sql<number>`(count(*) over ())::int`,
+        })
+        .from(deals)
+        .innerJoin(dealStages, eq(dealStages.id, deals.stageId))
+        .leftJoin(owner, eq(owner.id, deals.ownerId))
+        .where(quiet)
+        .orderBy(LAST_TOUCH, asc(deals.number))
+        .limit(QUIET_SHOWN),
+    ]);
+    return {
+      currency: summary.currency,
+      everyone: this.access.dealScope(user, 'read') === 'all',
+      quarter,
+      pipeline: { count: sums.openCount, value: sums.openValue, stages: summary.stages.filter((s) => s.kind === 'open') },
+      forecast: { total: sums.total, won: { count: sums.wonCount, value: sums.wonValue }, open: { count: sums.dueCount, value: sums.dueValue, weighted: sums.weighted }, undated: sums.undated },
+      winRate: { days: WIN_RATE_DAYS, won: sums.won, lost: sums.lost, percent: sums.won + sums.lost ? Math.round((sums.won / (sums.won + sums.lost)) * 100) : null },
+      quiet: { days: QUIET_DAYS, total: quietDeals[0]?.total ?? 0, items: quietDeals.map(({ total: _t, ...d }) => d) },
+    };
+  }
+
   /** The deals a list shows, as a filter on `deals`: never more than the read rules let this person see. Exports use it too. */
   async listWhere(user: User, query: Omit<ListDealsQuery, 'page' | 'pageSize'>) {
     await this.authorizationService.authorize(DealPolicy, 'read', user);
@@ -167,6 +241,7 @@ export class DealsService {
       filters.push(eq(deals.contactId, query.contact));
     }
     if (query.closeBefore) filters.push(lt(deals.expectedClose, query.closeBefore));
+    if (query.quiet) filters.push(sql`${stageOf(sql`${dealStages.kind}`)} = 'open'`, sql`${LAST_TOUCH} < ${daysBefore(dayIn(new Date()), QUIET_DAYS)}::date`);
     if (query.q) {
       const like = likeContains(query.q);
       filters.push(or(ilike(deals.number, like), ilike(deals.title, like), ...(sees.company ? [sql`${COMPANY_NAME} ilike ${like}`] : []))!);
@@ -234,6 +309,12 @@ export class DealsService {
     if (Object.keys(edits).length)
       await this.db.transaction(async (tx) => {
         await tx.update(deals).set(set).where(eq(deals.id, row.id));
+        // What its owner still had to do goes along with it: they may not even see it any more.
+        if (set.ownerId && row.ownerId)
+          await tx
+            .update(activities)
+            .set({ ownerId: set.ownerId, remindedAt: null })
+            .where(and(eq(activities.dealId, row.id), eq(activities.ownerId, row.ownerId), isNull(activities.doneOn)));
         await this.audit(tx, row.id, user.id, 'updated', edits);
       });
     return this.show(user, row.id);
@@ -272,7 +353,7 @@ export class DealsService {
   }
 
   /** A deal this person may see, by id or number; 404 for the others too, so nobody learns they exist. */
-  private async row(user: User, ref: string) {
+  async row(user: User, ref: string) {
     await this.authorizationService.authorize(DealPolicy, 'read', user);
     const row = await this.db.query.deals.findFirst({ where: and(inOrg(deals.orgId), UUID.test(ref) ? eq(deals.id, ref) : eq(deals.number, ref.toUpperCase())) });
     if (!row || !(await this.authorizationService.can(DealPolicy, 'view', user, row))) throw new NotFoundException(`No deal ${ref}`);

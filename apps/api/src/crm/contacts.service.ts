@@ -4,7 +4,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, arrayContains, asc, count, eq, ilike, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { customFilterFields, filterSql, type FilterFields } from '../conditions/conditions.js';
 import type { Db } from '../database/db.js';
-import { auditLog, companies, contacts, users } from '../database/schema.js';
+import { activities, auditLog, companies, contacts, users } from '../database/schema.js';
 import { FieldsService } from '../fields/fields.service.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { sortOrder } from '../tickets/tickets.service.js';
@@ -236,6 +236,8 @@ export class ContactsService {
         throw new ConflictException('This contact is erased already');
       }
       await tx.update(auditLog).set({ changes: null }).where(this.history(id));
+      // What was written about them goes as well; that there was a call, and when, stays.
+      await tx.update(activities).set({ title: 'Erased', notes: '' }).where(eq(activities.contactId, id));
       await this.audit(tx, id, user.id, 'erased', {});
     });
     return this.findOne(user, id);

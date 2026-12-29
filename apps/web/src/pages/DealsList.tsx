@@ -16,10 +16,11 @@ export default function DealsList({ me }: { me: User }) {
       title="Deals"
       noun={['deal', 'deals']}
       views={[
-        { label: 'Open', query: { kind: 'open' } },
-        { label: 'Won', query: { kind: 'won' } },
-        { label: 'Lost', query: { kind: 'lost' } },
-        { label: 'All', query: { kind: '' } },
+        { label: 'Open', query: { kind: 'open', quiet: '' } },
+        { label: 'Gone quiet', query: { kind: 'open', quiet: 'true' } },
+        { label: 'Won', query: { kind: 'won', quiet: '' } },
+        { label: 'Lost', query: { kind: 'lost', quiet: '' } },
+        { label: 'All', query: { kind: '', quiet: '' } },
       ]}
       queues={
         isStaff(me)

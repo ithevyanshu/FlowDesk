@@ -48,6 +48,12 @@ export class DealsController {
     return this.deals.summary(user, query);
   }
 
+  /** Pipeline, this quarter's forecast, the win rate and the deals gone quiet. */
+  @Get('figures')
+  figures(@CurrentUser() user: User) {
+    return this.deals.figures(user);
+  }
+
   @Get('owners')
   owners(@CurrentUser() user: User) {
     return this.deals.owners(user);

@@ -43,6 +43,16 @@ export class ContactPolicy {
   }
 }
 
+/** Activities have no rules of their own: each follows the company, contact or deal it's on (ActivitiesService). */
+@Policy()
+export class ActivityPolicy {
+  constructor(private readonly access: AccessService) {}
+
+  read(user: User | null) {
+    return (['companies', 'contacts', 'deals'] as const).some((table) => this.access.can(user, table, 'read'));
+  }
+}
+
 /** What a deal's rules look at. */
 type DealFacts = Pick<typeof deals.$inferSelect, 'ownerId'>;
 

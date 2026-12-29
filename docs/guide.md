@@ -539,7 +539,7 @@ Access rules cover the `assets` table: staff read, create and change them by def
 - **Companies** (`/companies`) are numbered `ACC0001001`, with a status (prospect, customer, former customer), a website, email domains, an industry, an owner, an address and the company they're part of. Domains are stored bare (`acme.com`), and public ones such as gmail.com are refused (`src/crm/domains.ts`).
 - **Contacts** (`/contacts`) are people at a company. They aren't accounts and can't sign in; one may be linked to an account. "Asked not to be emailed" and "not to be called" are notes for the desk: FlowDesk doesn't email contacts yet. Someone who changes jobs is marked as having left.
 - **Duplicates** are warned about, never refused: a company with the same name or a shared domain, a contact with the same email. A new contact's address also suggests the company its domain belongs to.
-- **Erasing.** An admin can erase a contact's personal data for good, from the record and its history. The row stays, nameless. Database backups, files exported earlier, and anything typed about them elsewhere (a ticket, a company's description) aren't touched.
+- **Erasing.** An admin can erase a contact's personal data for good, from the record and its history. The row stays, nameless. Database backups, files exported earlier, and anything typed about them elsewhere (a ticket, a company's description) aren't touched, except activities with them, whose titles and notes are wiped.
 
 Access rules cover the `companies` and `contacts` tables: staff read, create and change them by default. Both take custom fields, condition filters and global search. Imports match companies by name and contacts by email, or either by Sys ID; a contact's company must exist first, and a company's parent may be in the same file. A test clone masks contacts and clears their history; with the ticket text masked too, companies are renamed as well, and the history of tickets, assets and SLA definitions names none.
 
@@ -572,7 +572,30 @@ With the CRM on, a ticket may be for a company and one of its contacts. Tickets 
 
 Deals take custom fields, condition filters, global search and export; there's no import. Clones carry deals and stages, and a test clone masks titles, descriptions, reasons and history. A clone file made before migration `0031_sales` restores without stages: an admin adds them before the first deal. Stages aren't part of config sets.
 
-`GET`/`POST /api/deals`, `GET /api/deals/summary` (count and value by stage, with the list's filters), `GET /api/deals/owners`, `GET`/`PATCH /api/deals/:ref` (Sys ID or number), `GET …/activity`. The list takes `kind=` (open, won, lost), `stage=`, `owner=` (me, none or a Sys ID), `company=`, `contact=` and `closeBefore=`. `GET`/`POST /api/deal-stages`, `PUT /api/deal-stages/order`, `PATCH`/`DELETE /api/deal-stages/:id`. Migration `0031_sales` adds both tables, the role, the stages and the rules to every workspace. Back up before applying it to the pilot. What comes next is in `docs/design/crm-poa.md`.
+`GET`/`POST /api/deals`, `GET /api/deals/summary` (count and value by stage, with the list's filters), `GET /api/deals/owners`, `GET`/`PATCH /api/deals/:ref` (Sys ID or number), `GET …/activity`. The list takes `kind=` (open, won, lost), `stage=`, `owner=` (me, none or a Sys ID), `company=`, `contact=`, `closeBefore=` and `quiet=true`. `GET`/`POST /api/deal-stages`, `PUT /api/deal-stages/order`, `PATCH`/`DELETE /api/deal-stages/:id`. Migration `0031_sales` adds both tables, the role, the stages and the rules to every workspace. Back up before applying it to the pilot.
+
+### Activities and follow-ups
+
+An **activity** is a call, meeting, email, note or task: done on a day, or still to do, with a due date if you like. Add one under *Activities* on a company, contact or deal. A company's page also shows those on its deals. Emails are only noted down: FlowDesk doesn't read or send them.
+
+- **Who sees one** follows the record it's on: whoever may see the deal, or else the company, or else the contact. Someone else's deal hides its activities everywhere, the company's page included. Whoever may change the record can add to it. The activity's owner, whoever added it, and managers and admins can change or delete it.
+- **Owners.** Only an active person who can see the record can be given one. When a deal gets a new owner, what the old one still had to do on it goes along.
+- **Follow-ups** (`/follow-ups`) lists what's still to do, overdue first: yours, or everyone's that you can see.
+- **Reminders.** Every 15 minutes from 08:00 (`REPORT_TIME_ZONE`), a job emails each person what has become due, all in one email and once for each activity. Changing its day or owner reminds again. Nobody is emailed about something they set themselves for today or earlier. `FOLLOW_UP_REMINDERS=off` stops the job.
+
+`GET`/`POST /api/activities`, `PATCH`/`DELETE /api/activities/:id`, `GET /api/activities/owners`. The list takes `deal=`, `company=`, `contact=`, `owner=` (me or a Sys ID), `state=` (open, done) and `overdue=true`. Clones carry activities, and a test clone that masks text blanks them. There's no import or export. Migration `0032_activities` adds the table. Back up before applying it to the pilot.
+
+### Sales figures
+
+Managers and admins get five more dashboard widgets with the CRM on; dashboards whose widgets were already chosen need them added with *Edit, Add widget*. Sales people see the same for their own deals on their home page. The dashboard's date range doesn't apply to them.
+
+- **Forecast** for the calendar quarter (also the quarters of an April to March year): what was won in it, plus every open deal expected to close by its end, at value times its stage's chance of winning. A deal past its close date still counts. One without a close date doesn't, and the widget says how many there are.
+- **Pipeline by stage:** the value of open deals, whenever they close.
+- **Win rate:** of the deals won or lost in the last 90 days, the share won, by number.
+- **Deals gone quiet:** open, with nothing changed on the deal and no activity done on it for more than 14 days. Planning a call doesn't count; making it does. *Gone quiet* on the deals list shows them all.
+- **Overdue follow-ups:** everyone's, oldest first.
+
+`GET /api/deals/figures`, from `DealsService.figures`. What comes next is in `docs/design/crm-poa.md`.
 
 ## Merging duplicate tickets
 

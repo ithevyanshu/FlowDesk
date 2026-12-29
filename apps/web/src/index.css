@@ -1394,3 +1394,33 @@ span.filter-join { padding-left: 4px; }
   .sales-home .link-list li { flex-wrap: wrap; gap: 4px 12px; }
   .sales-home .link-list .link-title { flex: 1 1 100%; order: -1; white-space: normal; }
 }
+
+/* Activities on customers: the timeline, its form and the follow-ups page */
+.activity-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.activity-list > li + li { border-top: 1px solid var(--line); }
+.activity { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 0; font-size: 14px; }
+.activity > svg { margin-top: 2px; color: var(--muted); }
+.activity.todo > svg { color: var(--accent-ink); }
+.activity-body { display: grid; gap: 4px; }
+.activity-title { margin: 0; overflow-wrap: anywhere; }
+.activity-facts { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.activity-body .prewrap { overflow-wrap: anywhere; color: var(--text-2); }
+.activity-actions { display: flex; align-items: center; gap: 4px; height: 32px; }
+.activity-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; margin: 8px 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.activity-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 12px; }
+.activity-form-row:first-child { grid-template-columns: 140px minmax(0, 1fr); }
+.activity-form-row > label { min-width: 0; }
+.activity-form .row { display: flex; gap: 8px; }
+.related-list h3 { margin: 8px 0 0; font-size: 14px; font-weight: 500; color: var(--text-2); }
+.follow-ups { max-width: 960px; }
+.sales-figure { margin: 0; font-family: var(--font-display); font-size: 28px; line-height: 36px; font-weight: 560; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sales-panel .limits-table, .sales-panel .bar-list, .sales-panel .sla-row-meter { margin: 12px 0; }
+.sales-panel-note { margin: -8px 0 8px; }
+.follow-up-row { grid-template-columns: minmax(0, 1fr) auto; }
+.follow-up-row .recent-title { white-space: normal; overflow-wrap: anywhere; }
+.sales-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; margin-top: 16px; }
+@media (max-width: 720px) {
+  .activity { grid-template-columns: auto minmax(0, 1fr); }
+  .activity-actions { grid-column: 2; }
+  .activity-form-row:first-child { grid-template-columns: minmax(0, 1fr); }
+}

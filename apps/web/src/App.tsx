@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router'
-import { api, ApiError, can, canImport, isSales, isStaff, type User } from './api'
+import { api, ApiError, can, canImport, isSales, isStaff, seesCustomers, type User } from './api'
 import { Logo } from './Logo'
 import SignInScene from './SignInScene'
 import { TopBar } from './TopBar'
@@ -69,6 +69,7 @@ import DealStages from './pages/DealStages'
 import NewDeal from './pages/NewDeal'
 import Pipeline from './pages/Pipeline'
 import SalesHome from './pages/SalesHome'
+import FollowUps from './pages/FollowUps'
 import Organisation from './pages/Organisation'
 import Branding from './pages/Branding'
 import Agents from './pages/Agents'
@@ -198,6 +199,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {desk && (
         <>
           <Route path="/search" element={<SearchResults />} />
+          {seesCustomers(user) && <Route path="/follow-ups" element={<FollowUps me={user} />} />}
           {can(user, 'deals', 'read') && <Route path="/pipeline" element={<Pipeline user={user} />} />}
           {can(user, 'deals', 'read') && <Route path="/deals" element={<DealsList me={user} />} />}
           {can(user, 'deals', 'create') && <Route path="/deals/new" element={<NewDeal me={user} />} />}

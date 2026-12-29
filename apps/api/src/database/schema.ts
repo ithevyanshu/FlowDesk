@@ -116,6 +116,10 @@ export const companyStatusEnum = pgEnum('company_status', COMPANY_STATUSES);
 export const DEAL_STAGE_KINDS = ['open', 'won', 'lost'] as const;
 export type DealStageKind = (typeof DEAL_STAGE_KINDS)[number];
 export const dealStageKindEnum = pgEnum('deal_stage_kind', DEAL_STAGE_KINDS);
+/** What someone did with a customer, or plans to. */
+export const ACTIVITY_KINDS = ['call', 'meeting', 'email', 'note', 'task'] as const;
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+export const activityKindEnum = pgEnum('activity_kind', ACTIVITY_KINDS);
 /** The kinds of column an admin can add to a table. */
 export const CUSTOM_FIELD_TYPES = ['text', 'textarea', 'number', 'date', 'checkbox', 'choice'] as const;
 export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
@@ -753,6 +757,47 @@ export const deals = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex('deals_org_number_uq').on(t.orgId, t.number), index().on(t.stageId), index().on(t.companyId), index().on(t.contactId), index().on(t.ownerId)],
+);
+
+/**
+ * A call, meeting, email, note or task: done, or still to do. It's seen by whoever sees the record
+ * it's on, so one on a deal is hidden from those the deal is.
+ */
+export const activities = pgTable(
+  'activities',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    kind: activityKindEnum('kind').notNull(),
+    title: text('title').notNull(),
+    notes: text('notes').notNull().default(''),
+    /** Set for one on a deal; its company is then the deal's, and companyId stays empty. */
+    dealId: uuid('deal_id').references(() => deals.id, { onDelete: 'cascade' }),
+    companyId: uuid('company_id').references(() => companies.id),
+    /** Who it was with. */
+    contactId: uuid('contact_id').references(() => contacts.id),
+    /** Who does it, and is reminded of it. */
+    ownerId: uuid('owner_id').references(() => users.id),
+    dueDate: date('due_date', { mode: 'string' }),
+    /** The day it was done; null while it's still to do. */
+    doneOn: date('done_on', { mode: 'string' }),
+    /** When its owner was emailed that it's due; empties when the day or the owner changes. */
+    remindedAt: at('reminded_at'),
+    createdById: uuid('created_by_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index().on(t.dealId),
+    index().on(t.companyId),
+    index().on(t.contactId),
+    index().on(t.ownerId, t.dueDate),
+    index('activities_to_remind_idx').on(t.dueDate).where(sql`${t.doneOn} is null and ${t.remindedAt} is null`),
+    check('activities_about_something', sql`num_nonnulls(${t.dealId}, ${t.companyId}, ${t.contactId}) >= 1`),
+    check('activities_deal_or_company', sql`${t.dealId} is null or ${t.companyId} is null`),
+  ],
 );
 
 /** Times nothing should change, such as year-end close. A change inside one needs a reason. */

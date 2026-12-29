@@ -44,6 +44,11 @@ const filters = {
   contact: z.uuid().optional(),
   /** Expected to close before this day. */
   closeBefore: z.iso.date().optional(),
+  /** Open, and nothing done or changed for two weeks (QUIET_DAYS). */
+  quiet: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
 };
 export const listDealsSchema = z.object({ ...filters, ...paging });
 export type ListDealsQuery = z.infer<typeof listDealsSchema>;

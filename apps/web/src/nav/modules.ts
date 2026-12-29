@@ -5,6 +5,7 @@ import {
   Upload,
   Building2,
   Contact,
+  PhoneOutgoing,
   Handshake,
   Bot,
   MessagesSquare,
@@ -48,7 +49,7 @@ import {
   UsersRound,
   type LucideProps,
 } from 'lucide-react'
-import { can, canImport, isSales, isStaff, type User } from '../api'
+import { can, canImport, isSales, isStaff, seesCustomers, type User } from '../api'
 import { recordVisit, type Entry } from './navStore'
 
 export interface Module extends Entry {
@@ -75,6 +76,7 @@ export function modulesFor(user: User): ModuleGroup[] {
     add('Customers', [
       can(user, 'deals', 'read') && { path: '/pipeline', label: 'Pipeline', icon: PipelineIcon },
       can(user, 'deals', 'read') && { path: '/deals', label: 'Deals', icon: BadgeDollarSign },
+      seesCustomers(user) && { path: '/follow-ups', label: 'Follow-ups', icon: PhoneOutgoing },
       can(user, 'companies', 'read') && { path: '/companies', label: 'Companies', icon: Handshake },
       can(user, 'contacts', 'read') && { path: '/contacts', label: 'Contacts', icon: Contact },
     ])

@@ -548,6 +548,8 @@ export const PRIORITY_LABEL: Record<Priority, string> = {
   P4: 'P4: Minor issue or question',
 }
 
+/** Companies, contacts or deals: activities on whichever of them they see. */
+export const seesCustomers = (user: User) => can(user, 'companies', 'read') || can(user, 'contacts', 'read') || can(user, 'deals', 'read')
 /** Sales people who aren't staff too: their menu and home page are about deals, and tickets aren't theirs. */
 export const isSales = (user: User) => !isStaff(user) && user.roles.includes('sales') && can(user, 'deals', 'read')
 

@@ -3,12 +3,13 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { MailError, Mailer, type Mailable } from '@nestjs/mail';
 import { UnrecoverableError, type Job } from 'bullmq';
 import type { Type } from '@nestjs/common';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../database/db.js';
-import { approvals, changes, emailThreads, groups, mailboxes, noticeUpdates, services, serviceSubscriptions, statusNotices, ticketComments, tickets, users } from '../database/schema.js';
+import { activities, approvals, changes, companies, contacts, deals, emailThreads, groups, mailboxes, noticeUpdates, services, serviceSubscriptions, statusNotices, ticketComments, tickets, users } from '../database/schema.js';
 import { ChangeMail } from './change.mail.js';
 import { EMAILS_QUEUE, type EmailJob } from './email.jobs.js';
-import type { ChangeEvent, StatusEvent, TicketEvent } from './notification-events.js';
+import { FollowUpMail } from './follow-up.mail.js';
+import type { ChangeEvent, FollowUpEvent, StatusEvent, TicketEvent } from './notification-events.js';
 import { LINK_DAYS, signApprovalLink } from '../tickets/approval-links.js';
 import { appUrl } from './layout.js';
 import { SentEmailsRepository } from './sent-emails.repository.js';
@@ -41,7 +42,7 @@ export class EmailProcessor extends WorkerHost {
   private async send({ key, userId, event }: EmailJob) {
     const recipient = await this.db.query.users.findFirst({ where: eq(users.id, userId) });
     if (!recipient?.active) return 'nothing to send';
-    const mail = 'ticketId' in event ? await this.ticketMail(event, recipient) : 'changeId' in event ? await this.changeMail(event, recipient) : await this.statusMail(event, recipient);
+    const mail = 'ticketId' in event ? await this.ticketMail(event, recipient) : 'changeId' in event ? await this.changeMail(event, recipient) : 'noticeId' in event ? await this.statusMail(event, recipient) : await this.followUpMail(event, recipient);
     if (!mail) return 'nothing to send';
     // Answers to a ticket's email go to the workspace's support mailbox, when it has one.
     const replyTo = 'ticketId' in event ? await this.db.query.mailboxes.findFirst({ where: and(eq(mailboxes.orgId, recipient.orgId), eq(mailboxes.enabled, true)), columns: { address: true } }) : null;
@@ -113,6 +114,20 @@ export class EmailProcessor extends WorkerHost {
       message: update.body,
     };
     return { mailable: StatusMail, data };
+  }
+
+  /** The follow-ups that are still theirs and still to do; nothing when there are none left. */
+  private async followUpMail(event: FollowUpEvent, recipient: { id: string; name: string }) {
+    const due = await this.db
+      .select({ kind: activities.kind, title: activities.title, dueDate: activities.dueDate, about: sql<string>`coalesce(${deals.number} || ' ' || ${deals.title}, ${companies.name}, ${contacts.name})` })
+      .from(activities)
+      .leftJoin(deals, eq(deals.id, activities.dealId))
+      .leftJoin(companies, eq(companies.id, activities.companyId))
+      .leftJoin(contacts, eq(contacts.id, activities.contactId))
+      .where(and(inArray(activities.id, event.activityIds), eq(activities.ownerId, recipient.id), isNull(activities.doneOn), isNull(contacts.erasedAt)))
+      .orderBy(asc(activities.dueDate), asc(activities.createdAt));
+    if (!due.length) return null;
+    return { mailable: FollowUpMail, data: { recipient: { name: recipient.name }, due } };
   }
 
   /** The Approve and Reject buttons for whoever's step it is. */

@@ -3,6 +3,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { ChangeMail } from './change.mail.js';
 import { EMAILS_QUEUE, EmailJobs } from './email.jobs.js';
 import { EmailProcessor } from './email.processor.js';
+import { FollowUpMail } from './follow-up.mail.js';
 import { NotificationHandler } from './notification.handler.js';
 import { NotificationsService } from './notifications.service.js';
 import { Recipients } from './recipients.js';
@@ -23,6 +24,7 @@ import { TicketMail } from './ticket.mail.js';
     TicketMail,
     ChangeMail,
     StatusMail,
+    FollowUpMail,
     // MAIL_WORKER=off: this process queues emails and leaves sending them to others.
     ...(process.env.MAIL_WORKER === 'off' ? [] : [EmailProcessor]),
   ],

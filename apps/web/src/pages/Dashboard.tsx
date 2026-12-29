@@ -7,6 +7,8 @@ import { getSetting, layoutKey, loadCustomWidgets, loadDashboards, loadUserSetti
 import { BuiltInWidgetEditor } from '../BuiltInWidgetEditor'
 import { CustomWidgetView, WidgetBuilder, type CustomWidgetDef } from '../CustomWidget'
 import { ProblemState, type ProblemListItem } from '../problems'
+import type { CustomerActivity } from '../activities'
+import { FollowUpsPanel, ForecastPanel, PipelinePanel, QuietPanel, WinRatePanel, type SalesFigures } from '../SalesFigures'
 import { Pencil } from 'lucide-react'
 import {
   api,
@@ -92,6 +94,8 @@ interface Data {
   approvals: number | null
   /** The newest open problems, for people who may see problems. */
   problems: Page<ProblemListItem> | null
+  /** Every deal's figures, and the follow-ups nobody got to in time: for people who see deals. */
+  sales: { figures: SalesFigures; overdue: Page<CustomerActivity> } | null
   /** Desk performance: SLA outcomes and the opened/resolved trend. Staff only. */
   report: ReportSummary | null
   /** The created-date filter these figures were counted with; links carry it on. */
@@ -158,7 +162,7 @@ function DashboardView({ user }: { user: User }) {
 
     const load = async () => {
       const groups = staff ? await api<Group[]>('/groups') : null
-      const [stats, byStatus, byPriority, byGroup, recent, approvals, report, problems] = await Promise.all([
+      const [stats, byStatus, byPriority, byGroup, recent, approvals, report, problems, sales] = await Promise.all([
         Promise.all(statFilters.map((s) => count({ ...s.filter, ...dated }))),
         Promise.all(OPEN_STATUSES.map((s) => count({ status: s, ...dated }))),
         Promise.all(PRIORITIES.map((p) => count({ status: OPEN, priority: p, ...dated }))),
@@ -168,6 +172,10 @@ function DashboardView({ user }: { user: User }) {
         staff ? api<ReportSummary>(`/reports/summary?${new URLSearchParams(dated)}`) : null,
         // Every open problem, whatever the dates: an old cause still raises new tickets.
         can(user, 'problems', 'read') ? api<Page<ProblemListItem>>('/problems?state=open&sort=incidents&dir=desc&pageSize=6') : null,
+        // Whatever the dates too: a quarter has its own.
+        staff && can(user, 'deals', 'read')
+          ? Promise.all([api<SalesFigures>('/deals/figures'), api<Page<CustomerActivity>>('/activities?overdue=true&pageSize=6')]).then(([figures, overdue]) => ({ figures, overdue }))
+          : null,
       ])
       if (cancelled) return
       setData({
@@ -179,6 +187,7 @@ function DashboardView({ user }: { user: User }) {
         approvals,
         report,
         problems,
+        sales,
         dates: dated,
       })
     }
@@ -570,6 +579,24 @@ function widgets(data: Data, T: (id: string, fallback: string) => string = (_, f
           </article>
         ),
       },
+    )
+  }
+  if (data.sales) {
+    const { figures, overdue } = data.sales
+    const title = (id: string, fallback: string) => T(id, fallback)
+    const names = {
+      forecast: title('forecast', 'Sales forecast this quarter'),
+      pipeline: title('pipeline', 'Pipeline by stage'),
+      winRate: title('win-rate', 'Win rate'),
+      quiet: title('quiet', 'Deals gone quiet'),
+      overdue: title('follow-ups', 'Overdue follow-ups'),
+    }
+    panels.push(
+      { id: 'forecast', title: names.forecast, defaultW: 20, minW: 15, content: <ForecastPanel title={names.forecast} figures={figures} /> },
+      { id: 'pipeline', title: names.pipeline, defaultW: 20, minW: 15, content: <PipelinePanel title={names.pipeline} figures={figures} /> },
+      { id: 'win-rate', title: names.winRate, defaultW: 20, minW: 15, content: <WinRatePanel title={names.winRate} figures={figures} /> },
+      { id: 'quiet', title: names.quiet, defaultW: 40, minW: 20, content: <QuietPanel title={names.quiet} figures={figures} /> },
+      { id: 'follow-ups', title: names.overdue, defaultW: 20, minW: 15, content: <FollowUpsPanel title={names.overdue} page={overdue} everyone empty="Nothing is overdue" /> },
     )
   }
   return [...stats, ...panels]
