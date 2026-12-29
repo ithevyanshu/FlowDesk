@@ -40,7 +40,7 @@ export default function HrSetup({ me }: { me: User }) {
 
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/people', label: 'People' }} title="HR setup" />
+      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="HR setup" />
       {failed && <p className="error">{failed}</p>}
       <section className="form hr-setup" aria-labelledby="hr-role">
         <h2 id="hr-role">Who works in HR</h2>

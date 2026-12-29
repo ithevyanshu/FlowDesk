@@ -14,7 +14,7 @@ export function PortalBar({ user, onSignedOut, onChanged }: { user: User; onSign
     { to: '/portal/tickets', label: isCustomer(user) ? 'Tickets' : 'My tickets' },
     ...(can(user, 'services', 'read') ? [{ to: '/portal/status', label: 'Service status' }] : []),
     ...(can(user, 'knowledge', 'read') ? [{ to: '/portal/kb', label: 'Help articles' }] : []),
-    ...(user.hrEnabled ? [{ to: '/people', label: 'People' }] : []),
+    ...(user.hrEnabled ? [{ to: '/hr', label: 'HR' }] : []),
     ...(user.roles.includes('approver') ? [{ to: '/portal/approvals', label: 'Approvals' }] : []),
   ]
   const away = isCustomer(user) ? [{ to: '/customer', label: 'Your account' }] : isStaff(user) ? [{ to: '/', label: 'Back to the desk' }] : isSales(user) ? [{ to: '/crm', label: 'Back to the CRM' }] : []

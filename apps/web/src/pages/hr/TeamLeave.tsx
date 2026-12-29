@@ -18,7 +18,7 @@ export default function TeamLeave() {
   return (
     <section>
       <RecordHeader
-        back={{ to: '/people', label: 'People' }}
+        back={{ to: '/hr', label: 'HR home' }}
         title={deciding ? 'Leave requests' : 'Leave calendar'}
         related={[...(me?.number ? [{ to: '/people/leave', label: 'My leave' }] : []), ...(me?.hr ? [{ to: '/people/leave/setup', label: 'Leave setup' }] : [])]}
       />

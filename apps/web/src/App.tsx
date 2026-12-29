@@ -6,6 +6,7 @@ import SignInScene from './SignInScene'
 import { TopBar } from './TopBar'
 import { CustomerBar, PortalBar } from './PortalBar'
 import { CrmBar } from './CrmBar'
+import { HrBar } from './HrBar'
 import CrmRequests from './pages/CrmRequests'
 import Customer from './pages/customer/Customer'
 import { PinnedNav } from './nav/Navigator'
@@ -93,6 +94,7 @@ import { BrandProvider } from './brand'
 import { AgentPanel } from './DeskAgentPanel'
 import { VirtualAgent } from './VirtualAgent'
 import VirtualAgentSettings from './pages/VirtualAgentSettings'
+import MenuSections from './pages/MenuSections'
 import Topics from './pages/Topics'
 import TopicDesigner from './pages/TopicDesigner'
 import PublicSite from './site/Site'
@@ -102,6 +104,7 @@ import AgentSessionDetail from './pages/AgentSessionDetail'
 import SupportMailbox from './pages/SupportMailbox'
 import EmailApproval from './pages/EmailApproval'
 import EmailLeave from './pages/EmailLeave'
+import HrHome from './pages/hr/HrHome'
 import LeaveReport from './pages/hr/LeaveReport'
 import LeaveSetup from './pages/hr/LeaveSetup'
 import AttendanceSetup from './pages/hr/AttendanceSetup'
@@ -188,10 +191,12 @@ export default function App() {
  * Two shells: the desk (module menus, dashboard) for agents, managers and admins, and the
  * self-service portal (/portal/...) for everyone else. The CRM workspace (/crm, and the pages of
  * customers and deals) has a shell of its own, the only one sales people have; customers have their
- * account (/customer) beside the portal. People without desk access get the
+ * account (/customer) beside the portal. The HR portal (/hr, and the pages under /people) has a
+ * shell too, for everyone inside while HR is on. People without desk access get the
  * portal's routes only; their old desk links (emails, bookmarks) lead into the portal.
  * Staff can open the portal too.
  */
+const HR_PATHS = /^\/(hr|people)(\/|$)/
 const CRM_PATHS = /^\/(crm|pipeline|deals|deal-stages|follow-ups|companies|contacts)(\/|$)/
 
 function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => void }) {
@@ -199,14 +204,15 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
   const staff = isStaff(user)
   const sales = isSales(user)
   const desk = staff || sales
-  const portal = !desk || location.pathname.startsWith('/portal')
+  const hr = !!user.hrEnabled && !isCustomer(user) && HR_PATHS.test(location.pathname)
+  const portal = !hr && (!desk || location.pathname.startsWith('/portal'))
   // The CRM is a workspace of its own; sales people have no other.
   const crm = sales || (staff && CRM_PATHS.test(location.pathname))
   const admin = user.roles.includes('admin')
   const routes = (
     <Routes>
       {/* Requesters land on the self-service portal, the desk on the dashboard, sales people on their deals. */}
-      <Route path="/" element={staff ? <Dashboard user={user} /> : <Navigate to={sales ? '/crm' : isCustomer(user) ? '/customer' : '/portal'} replace />} />
+      <Route path="/" element={staff ? <Dashboard user={user} /> : <Navigate to={sales ? '/crm' : isCustomer(user) ? '/customer' : isHr(user) ? '/hr' : '/portal'} replace />} />
       {isCustomer(user) && <Route path="/customer/:section?" element={<Customer user={user} />} />}
       {desk && seesCustomers(user) && <Route path="/crm" element={<SalesHome user={user} />} />}
       {desk && seesCustomers(user) && <Route path="/crm/requests" element={<CrmRequests me={user} />} />}
@@ -220,9 +226,10 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'knowledge', 'read') && <Route path="/portal/kb/:slug" element={<Article />} />}
       {user.roles.includes('approver') && <Route path="/portal/approvals" element={<Approvals me={user} />} />}
       {!isCustomer(user) && <Route path="/account/tokens" element={<AccessTokens />} />}
-      {/* In the desk or the portal, whichever this person has. */}
+      {/* The HR portal. */}
       {user.hrEnabled && (
         <>
+          <Route path="/hr" element={<HrHome user={user} />} />
           <Route path="/people" element={<People />} />
           <Route path="/people/me" element={<MyDetails />} />
           <Route path="/people/chart" element={<OrgChart />} />
@@ -369,6 +376,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'slas', 'read') && <Route path="/slas/:id" element={<SlaForm me={user} />} />}
       {can(user, 'slas', 'read') && <Route path="/ticket-slas" element={<TicketSlasList me={user} />} />}
       {(user.roles.includes('approver') || can(user, 'changes', 'read')) && <Route path="/approvals" element={<Approvals me={user} />} />}
+      {admin && <Route path="/menu" element={<MenuSections me={user} />} />}
       {admin && <Route path="/branding" element={<Branding />} />}
       {admin && <Route path="/agents" element={<Agents me={user} />} />}
       {admin && <Route path="/agentdesk" element={<VirtualAgentSettings me={user} />} />}
@@ -404,6 +412,15 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
     )
     return isCustomer(user) ? page : <ListLayoutsProvider>{page}</ListLayoutsProvider>
   }
+  if (hr)
+    return (
+      <ListLayoutsProvider>
+        <div className="shell portal-shell crm-shell">
+          <HrBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />
+          <main className="content">{routes}</main>
+        </div>
+      </ListLayoutsProvider>
+    )
   if (crm)
     return (
       <ListLayoutsProvider>

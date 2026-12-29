@@ -30,7 +30,7 @@ export default function Hiring() {
   const [adding, setAdding] = useState(false)
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/people', label: 'People' }} title="Openings" related={[{ to: '/people/interviews', label: 'My interviews' }]} />
+      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Openings" related={[{ to: '/people/interviews', label: 'My interviews' }]} />
       {error && <p className="error">{error}</p>}
       {data?.length === 0 && !adding && <p className="empty">{me?.hr ? 'No openings yet.' : 'You aren’t hiring for anything. HR adds openings and says who hires for each.'}</p>}
       <ul className="link-list">
@@ -282,7 +282,7 @@ export function MyInterviews() {
   const [now] = useState(() => Date.now())
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/people', label: 'People' }} title="My interviews" related={[{ to: '/people/openings', label: 'Openings' }]} />
+      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="My interviews" related={[{ to: '/people/openings', label: 'Openings' }]} />
       {error && <p className="error">{error}</p>}
       {data?.length === 0 && <p className="empty">None. You get an email when you’re asked to interview someone.</p>}
       <ul className="link-list">

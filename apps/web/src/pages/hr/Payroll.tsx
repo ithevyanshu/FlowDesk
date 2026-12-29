@@ -33,7 +33,7 @@ export default function Payroll() {
   return (
     <section className="narrow-wide">
       <RecordHeader
-        back={{ to: '/people', label: 'People' }}
+        back={{ to: '/hr', label: 'HR home' }}
         title="Payroll"
         related={[
           { to: '/people/payroll/setup', label: 'Payroll setup' },

@@ -23,7 +23,7 @@ export default function PayrollInputs() {
   const [details, setDetails] = useState(false)
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/people', label: 'People' }} title="Payroll file" related={[{ to: '/people/attendance/team', label: 'Team attendance' }, { to: '/people/leave/report', label: 'Leave report' }]} />
+      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Payroll file" related={[{ to: '/people/attendance/team', label: 'Team attendance' }, { to: '/people/leave/report', label: 'Leave report' }]} />
       <MonthPicker month={month} last={thisMonth} onChange={setMonth} />
       {error && <p className="error">{error}</p>}
       {data && (

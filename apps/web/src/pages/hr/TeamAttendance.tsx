@@ -17,7 +17,7 @@ export default function TeamAttendance() {
   return (
     <section className="narrow-wide">
       <RecordHeader
-        back={{ to: '/people', label: 'People' }}
+        back={{ to: '/hr', label: 'HR home' }}
         title="Team attendance"
         related={[{ to: '/people/attendance', label: 'My attendance' }, ...(me?.hr ? [{ to: '/people/attendance/setup', label: 'Attendance setup' }] : [])]}
       />

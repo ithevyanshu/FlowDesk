@@ -309,6 +309,13 @@
       "when": 1798566000267,
       "tag": "0043_crm_portal",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798568140923,
+      "tag": "0044_menu_sections",
+      "breakpoints": true
     }
   ]
 }

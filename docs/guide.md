@@ -253,6 +253,17 @@ Migration `0007_availability_and_access`.
 
 Migrations `0008_acl_rules_sla_definitions_list_layouts` (new tables; the SLA policies get names) and `0009_drop_table_access` (removes the old role × table grid). Back up before applying them to the pilot.
 
+## Menu sections
+
+**Your own sections in the menu.** *Platform, Menu sections* (`/menu`, admins only) adds sections to the *Modules* menu, below FlowDesk's own. Give a section a name and up to 30 topics. Each topic is a name and where it leads: a FlowDesk page picked from a list, or any address, such as a filtered list (`/tickets?status=`) or a website, which opens in a new tab. Arrows change the order of sections and of topics. There can be 20 sections.
+
+- **Who sees it:** everyone at the service desk, or only the roles you tick. Admins see every section. A topic doesn't give access: someone who can't open its page gets *Page not found*. The self-service portal, the CRM and the HR portal have bars of their own, without these sections.
+- **Addresses** start with `/`, `https://` or `http://`. Anything else is refused, `javascript:` included, also when a config set brings it.
+- FlowDesk's own sections can't be changed. These topics aren't AgentDesk's *Topics*, which are guided chats.
+- Changes are recorded in config sets and the audit trail, and clones carry the sections.
+
+`GET /api/menu-sections` (your own menu), `GET /api/menu-sections/all`, `POST`, `PATCH`/`DELETE /api/menu-sections/:id`, `PUT /api/menu-sections/order`, in `src/menu/`. Migration `0044_menu_sections` adds a table. Back up before applying it.
+
 ## Subtasks, and tables and fields
 
 **Subtasks.** An incident or request being worked can be split into subtasks (*New subtask* on the ticket), each handed to any assignment group and, optionally, one of its members. They're numbered `TASK0001001` and onwards, listed under the ticket and in *Service desk, Subtasks* (`/subtasks`: open, closed or all, by queue). A subtask goes Open, In progress, On hold, then Complete (with a note) or Cancelled (with a reason). The parent can't be resolved while any subtask is open: its Resolve button says which ones are left, and the API refuses with 409. Subtask changes are on the subtask's history, and adding, closing or reopening one is on the parent's. Access rules cover the `subtasks` table like the others: staff can read, add and change them by default. `POST /api/tickets/:ref/subtasks`, `GET /api/subtasks`, `GET`/`PATCH /api/subtasks/:ref`, `POST /api/subtasks/:ref/transitions`, `GET /api/subtasks/:ref/activity`.
@@ -312,7 +323,7 @@ The API is `POST /api/import/<table>` with `{ format, content, filename?, mappin
 **Administration → Config sets** (`/config-sets`, admins only) moves setup from one FlowDesk to another: build a catalog item on test, then move exactly that change to production. FlowDesk's take on update sets.
 
 **Recording.** Setup changes are recorded as you make them:
-- what's recorded: groups, categories, catalog items and their approvers, SLA definitions, fields and field rules, access rules, list layouts and topics;
+- what's recorded: groups, categories, catalog items and their approvers, SLA definitions, fields and field rules, access rules, list layouts, topics and menu sections;
 - where it goes: your *current* set, shown in the top bar as "Config set: …". With none chosen, changes go to the workspace's **Default** set, so nothing is lost;
 - one entry per record: editing a record again replaces its entry with the latest state.
 
@@ -325,7 +336,7 @@ Every service that writes these tables calls `ConfigRecorder` in the same transa
 2. **Export** it as a `.configset.json` file. Records the set points at but doesn't carry come along as they are now, "included because" the record that needs them (a group a category routes to, for example).
 3. **Retrieve** the file on the other instance. Nothing changes yet.
 4. **Preview.** Each entry shows create, update, delete, no change, **conflict** (changed on both sides, or here already with different settings), **missing reference** (points at someone or something that isn't here) or **can't be applied**. A conflict needs a choice: take the set's version, or skip it. A missing or failing row must be skipped.
-5. **Commit.** The changes are applied in one transaction, in dependency order (groups, categories, catalog, SLAs, fields, access rules, layouts, topics), through each screen's own validation. The commit is recorded in the committer's current set, so a set can move test → staging → production.
+5. **Commit.** The changes are applied in one transaction, in dependency order (groups, categories, catalog, SLAs, fields, access rules, layouts, topics, menu sections), through each screen's own validation. The commit is recorded in the committer's current set, so a set can move test → staging → production.
 6. **Back out.** Each record is put back as it was before the commit. This is refused if any of them changed since.
 
 **Matching.** FlowDesk remembers which record here each record from another instance became (`transfer_links`), so later sets update the same record even after a rename. The first time, records are matched by name (an SLA by priority, type and name; a field by table and key; an access rule by what it covers).
@@ -672,6 +683,12 @@ Who works here: a directory for everyone inside, and a record of each employee t
 **Turning it on.** An admin ticks *Keep employee records (HR)* under *Platform, Workspace* and names the first person in HR. That can be done once: from then on only HR gives and takes the role, under *HR setup*. It needs `SECRETS_KEY` in the API's environment, as private details are encrypted with it. **Keep a copy of that key apart from the database backups: without it, private details can't be read again.** Turning HR off hides the records and keeps them.
 
 To try it in dev, run `pnpm --filter api db:samples`, then `pnpm --filter api db:samples:hr`: 14 made-up employees in six departments, with Kavya Nair in HR (`SAMPLE_PASSWORD`). Whoever knows that password can open every record, so don't load them where real employees will go.
+
+### The HR portal
+
+`/hr` is a portal of its own for employee records, with its own bar: Home, People, Leave, Attendance, Payslips and Reviews, and for managers and HR also Hiring, and for HR Payroll. Everyone inside has it while HR is on: from *People, HR portal* in the desk's menu, or *HR* in the self-service portal's or the CRM's bar. Someone in HR with no desk or sales role lands there when they sign in. The pages keep their addresses under `/people`, so links in emails still work.
+
+The home page shows what waits for an answer (leave, joining and leaving tasks, corrections, interviews), your leave left, time off and payslips, and for HR the pages only they work with. The portal decides what's shown, not what's allowed: the API still does that, as in the table below.
 
 ### Who sees what
 

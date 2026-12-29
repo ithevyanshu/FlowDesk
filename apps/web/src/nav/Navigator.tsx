@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ComponentType } from 'react'
 import { Link, useLocation } from 'react-router'
-import { ChevronDown, Clock, LayoutGrid, Pin, PinOff, Star, type LucideProps } from 'lucide-react'
+import { ChevronDown, Clock, ExternalLink, LayoutGrid, Link2, Pin, PinOff, Star, type LucideProps } from 'lucide-react'
 import { type User } from '../api'
+import { useMenuSections } from './menuSections'
 import { modulesFor } from './modules'
 import { ResizeHandle } from '../ResizeHandle'
 import { clearHistory, isFavorite, setPinned, setTab, toggleFavorite, useNav, type Entry, type NavTab } from './navStore'
@@ -88,6 +89,7 @@ export function PinnedNav({ user }: { user: User }) {
  */
 export function NavPanel({ user, mode, onNavigate }: { user: User; mode: 'dropdown' | 'pinned' | 'drawer'; onNavigate?: () => void }) {
   const nav = useNav()
+  const custom = useMenuSections(user.id)
   const location = useLocation()
   const [filter, setFilter] = useState('')
   // Which menu groups are folded away, remembered on this browser.
@@ -108,13 +110,27 @@ export function NavPanel({ user, mode, onNavigate }: { user: User; mode: 'dropdo
   const q = filter.trim().toLowerCase()
   const match = (e: Entry) => !q || e.label.toLowerCase().includes(q) || (e.meta ?? '').toLowerCase().includes(q)
 
-  const row = (e: Entry, Icon?: ComponentType<LucideProps>, extra?: string) => (
-    <li key={e.path}>
-      <Link to={e.path} className={`nav-item${e.path === here ? ' current' : ''}`} aria-current={e.path === here ? 'page' : undefined} onClick={onNavigate}>
-        {Icon ? <Icon {...ICON} /> : <span className="nav-dot" aria-hidden="true" />}
+  const row = (e: Entry, Icon?: ComponentType<LucideProps>, extra?: string) => {
+    // A topic an admin added can be a website, which opens beside FlowDesk.
+    const site = !e.path.startsWith('/')
+    const inside = (
+      <>
+        {Icon ? <Icon {...ICON} /> : site ? <ExternalLink {...ICON} /> : <span className="nav-dot" aria-hidden="true" />}
         <span className="nav-label">{e.label}</span>
         {(extra ?? e.meta) && <span className="nav-meta">{extra ?? e.meta}</span>}
-      </Link>
+      </>
+    )
+    return (
+    <li key={e.path}>
+      {site ? (
+        <a href={e.path} target="_blank" rel="noopener noreferrer" className="nav-item" title="Opens in a new tab" onClick={onNavigate}>
+          {inside}
+        </a>
+      ) : (
+        <Link to={e.path} className={`nav-item${e.path === here ? ' current' : ''}`} aria-current={e.path === here ? 'page' : undefined} onClick={onNavigate}>
+          {inside}
+        </Link>
+      )}
       <button
         className={`nav-star${isFavorite(e.path) ? ' on' : ''}`}
         aria-label={isFavorite(e.path) ? `Remove ${e.label} from favorites` : `Add ${e.label} to favorites`}
@@ -124,12 +140,18 @@ export function NavPanel({ user, mode, onNavigate }: { user: User; mode: 'dropdo
         <Star size={14} strokeWidth={1.5} />
       </button>
     </li>
-  )
+    )
+  }
 
-  const modules = modulesFor(user)
+  const builtIn = modulesFor(user)
+  const icons = new Map(builtIn.flatMap((g) => g.items.map((m) => [m.path, m.icon] as const)))
+  const modules = [
+    ...builtIn.map((g) => ({ ...g, id: g.name })),
+    // The workspace's own, after FlowDesk's. Known by id: one can have the name of a built-in section.
+    ...custom.map((s) => ({ id: s.id, name: s.name, items: s.topics.map((t) => ({ path: t.address, label: t.label, icon: icons.get(t.address) ?? (t.address.startsWith('/') ? Link2 : ExternalLink) })) })),
+  ]
     .map((g) => ({ ...g, items: g.items.filter(match) }))
     .filter((g) => g.items.length)
-  const icons = new Map(modulesFor(user).flatMap((g) => g.items.map((m) => [m.path, m.icon] as const)))
 
   return (
     <div className={`nav-panel ${mode}`}>
@@ -171,19 +193,19 @@ export function NavPanel({ user, mode, onNavigate }: { user: User; mode: 'dropdo
         {nav.tab === 'modules' &&
           (modules.length ? (
             modules.map((g) => (
-              <section key={g.name} className="nav-group">
+              <section key={g.id} className="nav-group">
                 <h3>
                   <button
                     type="button"
                     className="nav-group-toggle"
-                    aria-expanded={!!q || !closed.includes(g.name)}
-                    onClick={() => toggleGroup(g.name)}
+                    aria-expanded={!!q || !closed.includes(g.id)}
+                    onClick={() => toggleGroup(g.id)}
                   >
                     <ChevronDown {...ICON} className="nav-chevron" aria-hidden="true" />
                     {g.name}
                   </button>
                 </h3>
-                {(q || !closed.includes(g.name)) && <ul>{g.items.map((m) => row(m, m.icon))}</ul>}
+                {(q || !closed.includes(g.id)) && <ul>{g.items.map((m) => row(m, m.icon))}</ul>}
               </section>
             ))
           ) : (

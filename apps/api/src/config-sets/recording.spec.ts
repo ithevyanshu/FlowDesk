@@ -12,6 +12,7 @@ const SETUP_TABLES = [
   'tableFields',
   'aclRules',
   'listLayouts',
+  'menuSections',
   'topics',
 ];
 

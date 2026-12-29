@@ -24,7 +24,7 @@ export default function CorrectionsList() {
   useEffect(load, [load])
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/people', label: 'People' }} title="Corrections" meta="Change the employee’s record first, then mark the correction done." />
+      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Corrections" meta="Change the employee’s record first, then mark the correction done." />
       <div className="filters">
         <div className="tabs" role="group" aria-label="Which corrections">
           {VIEWS.map((v) => (

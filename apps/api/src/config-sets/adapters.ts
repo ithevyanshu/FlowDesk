@@ -28,6 +28,7 @@ import {
   CUSTOM_FIELD_TYPES,
   groups,
   listLayouts,
+  menuSections,
   PRIORITIES,
   INSIDE_ROLES,
   slaPolicies,
@@ -43,6 +44,7 @@ import { formFieldsSchema } from '../catalog/catalog.schemas.js';
 import { checkOverlap } from '../sla/overlap.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { flowSchema } from '../topics/topics.schemas.js';
+import { menuSectionSchema } from '../menu/menu.schemas.js';
 
 /** A database or a transaction: adapters work in either. */
 export type Tx = Pick<
@@ -59,6 +61,7 @@ export const CONFIG_TABLES = [
   'acl_rules',
   'list_layouts',
   'topics',
+  'menu_sections',
 ] as const;
 export type ConfigTable = (typeof CONFIG_TABLES)[number];
 
@@ -1048,6 +1051,63 @@ const topicAdapter: Adapter = {
   restore: (tx, id, before) => restoreById(tx, topics, id, before),
 };
 
+/** Where a section goes in the menu isn't carried: a new one goes last, one that's here stays put. */
+const menuAdapter: Adapter = {
+  table: 'menu_sections',
+  label: 'Menu section',
+  order: 9,
+  schema: menuSectionSchema,
+  async snapshot(tx, id) {
+    const [s] = await tx
+      .select()
+      .from(menuSections)
+      .where(and(eq(menuSections.id, id), inOrg(menuSections.orgId)));
+    return s
+      ? {
+          name: s.name,
+          key: s.name.toLowerCase(),
+          data: { name: s.name, roles: s.roles, topics: s.topics },
+        }
+      : null;
+  },
+  async findByKey(tx, key) {
+    const [row] = await tx
+      .select({ id: menuSections.id })
+      .from(menuSections)
+      .where(and(inOrg(menuSections.orgId), lower(menuSections.name, key)));
+    return row?.id ?? null;
+  },
+  refs: () => [],
+  async write(tx, d, targetId) {
+    const values = checked(menuSectionSchema, d, 'This section');
+    if (targetId) {
+      await tx
+        .update(menuSections)
+        .set({ ...values, updatedAt: new Date() })
+        .where(and(eq(menuSections.id, targetId), inOrg(menuSections.orgId)));
+      return targetId;
+    }
+    const [{ last }] = await tx
+      .select({
+        last: sql<number>`coalesce(max(${menuSections.position}), 0)::int`,
+      })
+      .from(menuSections)
+      .where(inOrg(menuSections.orgId));
+    const [row] = await tx
+      .insert(menuSections)
+      .values({ ...values, orgId: orgId(), position: last + 1 })
+      .returning({ id: menuSections.id });
+    return row.id;
+  },
+  async remove(tx, id) {
+    await tx
+      .delete(menuSections)
+      .where(and(eq(menuSections.id, id), inOrg(menuSections.orgId)));
+  },
+  raw: (tx, id) => rawById(tx, menuSections, id),
+  restore: (tx, id, before) => restoreById(tx, menuSections, id, before),
+};
+
 export const ADAPTERS: Record<ConfigTable, Adapter> = {
   groups: groupAdapter,
   categories: categoryAdapter,
@@ -1057,6 +1117,7 @@ export const ADAPTERS: Record<ConfigTable, Adapter> = {
   acl_rules: aclAdapter,
   list_layouts: layoutAdapter,
   topics: topicAdapter,
+  menu_sections: menuAdapter,
 };
 
 /** Which config table each kind of reference lives in, when a set can bring it along. */

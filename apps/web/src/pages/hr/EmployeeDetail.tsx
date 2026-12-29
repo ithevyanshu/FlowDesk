@@ -20,7 +20,7 @@ export function MyDetails() {
   if (!me.number)
     return (
       <section className="narrow">
-        <RecordHeader back={{ to: '/people', label: 'People' }} title="My details" />
+        <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="My details" />
         <p className="empty">HR hasn’t added your record yet, or hasn’t linked it to this account. Ask them to.</p>
       </section>
     )

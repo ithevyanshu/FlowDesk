@@ -13,7 +13,7 @@ export default function MyLeave() {
   return (
     <section className="narrow-wide">
       <RecordHeader
-        back={{ to: '/people', label: 'People' }}
+        back={{ to: '/hr', label: 'HR home' }}
         title="My leave"
         meta={data && `Leave year ${formatDay(data.year.from)} to ${formatDay(data.year.to)}`}
         related={[

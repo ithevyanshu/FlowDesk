@@ -20,7 +20,7 @@ export default function MyAttendance() {
   const form = useRef<HTMLElement>(null)
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/people', label: 'People' }} title="My attendance" related={me?.hr || me?.team ? [{ to: '/people/attendance/team', label: 'Team attendance' }] : []} />
+      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="My attendance" related={me?.hr || me?.team ? [{ to: '/people/attendance/team', label: 'Team attendance' }] : []} />
       {error && <p className="empty">{error}</p>}
       {data && !data.on && <p className="empty">Attendance isn’t kept here.</p>}
       {data?.on && (

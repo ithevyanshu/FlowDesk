@@ -1107,6 +1107,32 @@ export const listLayouts = pgTable(
   (t) => [primaryKey({ columns: [t.orgId, t.list] })],
 );
 
+/** Whose menu a section can be kept to. The menu is the desk's; admins see every section. */
+export const MENU_ROLES = ['agent', 'manager', 'approver', 'list_editor', 'hr'] as const satisfies readonly Role[];
+export type MenuRole = (typeof MENU_ROLES)[number];
+export interface MenuTopic {
+  label: string;
+  /** A FlowDesk page (/kb) or a website. */
+  address: string;
+}
+
+/** Sections admins add to the modules menu, after FlowDesk's own. */
+export const menuSections = pgTable(
+  'menu_sections',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    name: text('name').notNull(),
+    position: integer('position').notNull(),
+    /** Empty: everyone who has the menu. */
+    roles: roleEnum('roles').array().$type<MenuRole[]>().notNull().default([]),
+    topics: jsonb('topics').$type<MenuTopic[]>().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('menu_sections_org_name_uq').on(t.orgId, sql`lower(${t.name})`)],
+);
+
 /** A field's setting in one state: overrides the field's own mandatory and hidden. */
 export interface FieldStateRule {
   mandatory?: boolean;

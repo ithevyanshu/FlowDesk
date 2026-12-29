@@ -12,7 +12,7 @@ export default function Payslips() {
   const { data, error } = useLoad<{ id: string; month: string; net: number }[]>('/hr/payslips/mine')
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/people', label: 'People' }} title="My payslips" related={[{ to: '/people/me', label: 'My details' }]} />
+      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="My payslips" related={[{ to: '/people/me', label: 'My details' }]} />
       {error && <p className="error">{error}</p>}
       {data &&
         (data.length ? (

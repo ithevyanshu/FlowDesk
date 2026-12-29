@@ -17,17 +17,11 @@ import {
   Palette,
   CheckSquare,
   FilePlus,
-  Banknote,
-  Percent,
-  ReceiptIndianRupee,
-  Target,
-  RefreshCw,
-  BriefcaseBusiness,
-  FileSpreadsheet,
   FolderKanban,
   Home,
   Inbox,
   ListChecks,
+  ListPlus,
   ListTree,
   SquareKanban,
   Table2,
@@ -40,13 +34,6 @@ import {
   CalendarDays,
   CalendarCog,
   IdCard,
-  TreePalm,
-  CalendarCheck2,
-  CalendarRange,
-  Network,
-  UserPlus,
-  ClipboardPen,
-  SlidersHorizontal,
   GitPullRequestArrow,
   LayoutGrid,
   ShieldCheck,
@@ -88,6 +75,66 @@ export const crmLinks = (user: User) => [
   ...(can(user, 'companies', 'read') ? [{ to: '/companies', label: 'Companies' }] : []),
   ...(can(user, 'contacts', 'read') ? [{ to: '/contacts', label: 'Contacts' }] : []),
 ]
+
+/** The HR portal's pages that are for everyone with an employee record, or a team. */
+export const HR_PAGES = [
+  { to: '/people', label: 'Directory' },
+  { to: '/people/chart', label: 'Organisation chart' },
+  { to: '/people/me', label: 'My details' },
+  { to: '/people/leave', label: 'My leave' },
+  { to: '/people/leave/team', label: 'Leave requests' },
+  { to: '/people/attendance', label: 'My attendance' },
+  { to: '/people/attendance/team', label: 'Team attendance' },
+  { to: '/people/payslips', label: 'My payslips' },
+  { to: '/people/reviews', label: 'Reviews' },
+  { to: '/people/openings', label: 'Openings' },
+  { to: '/people/interviews', label: 'My interviews' },
+  { to: '/people/tasks', label: 'Joining and leaving tasks' },
+]
+/** What only HR works with, by what it's about. */
+export const HR_WORK = [
+  {
+    name: 'Employees',
+    pages: [
+      { to: '/people/new', label: 'Add employee' },
+      { to: '/people/import', label: 'Import employees' },
+      { to: '/people/corrections', label: 'Corrections' },
+      { to: '/people/checklists', label: 'Checklists' },
+    ],
+  },
+  {
+    name: 'Leave and attendance',
+    pages: [
+      { to: '/people/leave/report', label: 'Leave report' },
+      { to: '/people/leave/setup', label: 'Leave setup' },
+      { to: '/people/attendance/setup', label: 'Attendance setup' },
+    ],
+  },
+  {
+    name: 'Pay',
+    pages: [
+      { to: '/people/payroll', label: 'Payroll' },
+      { to: '/people/payroll/inputs', label: 'Payroll file' },
+      { to: '/people/payroll/setup', label: 'Payroll setup' },
+    ],
+  },
+  {
+    name: 'Reviews and settings',
+    pages: [
+      { to: '/people/reviews/rounds', label: 'Review rounds' },
+      { to: '/people/setup', label: 'HR setup' },
+    ],
+  },
+]
+const hrPages = (user: User) => (user.hrEnabled ? [...HR_PAGES, ...(isHr(user) ? HR_WORK.flatMap((g) => g.pages) : [])] : [])
+
+/** Every page a topic in the menu can lead to, by the menu section or portal it's in. */
+export const pagesFor = (user: User) =>
+  [
+    ...modulesFor(user).map((g) => ({ name: g.name, pages: g.items.map((m) => ({ to: m.path, label: m.label })) })),
+    { name: 'CRM workspace', pages: seesCustomers(user) ? crmLinks(user).filter((l) => l.to !== '/crm') : [] },
+    { name: 'HR portal', pages: hrPages(user) },
+  ].filter((g) => g.pages.length)
 
 /** Every page this user can open, grouped the way the desk works. Access rules decide what shows. */
 export function modulesFor(user: User): ModuleGroup[] {
@@ -148,34 +195,10 @@ export function modulesFor(user: User): ModuleGroup[] {
     ])
     add('Knowledge', [can(user, 'knowledge', 'read') && { path: '/kb', label: 'Knowledge base', icon: BookOpen }])
   }
-  const hr = isHr(user)
   add('People', [
-    !!user.hrEnabled && { path: '/people', label: 'Directory', icon: IdCard },
-    !!user.hrEnabled && { path: '/people/chart', label: 'Organisation chart', icon: Network },
-    !!user.hrEnabled && { path: '/people/me', label: 'My details', icon: UserCheck },
-    !!user.hrEnabled && { path: '/people/leave', label: 'My leave', icon: TreePalm },
-    !!user.hrEnabled && { path: '/people/leave/team', label: 'Leave requests', icon: CalendarCheck2 },
-    !!user.hrEnabled && { path: '/people/attendance', label: 'My attendance', icon: Timer },
-    !!user.hrEnabled && { path: '/people/payslips', label: 'My payslips', icon: ReceiptIndianRupee },
-    !!user.hrEnabled && { path: '/people/reviews', label: 'Reviews', icon: Target },
-    !!user.hrEnabled && { path: '/people/openings', label: 'Openings', icon: BriefcaseBusiness },
-    !!user.hrEnabled && { path: '/people/interviews', label: 'My interviews', icon: MessagesSquare },
-    !!user.hrEnabled && { path: '/people/tasks', label: 'Joining and leaving tasks', icon: CheckSquare },
+    !!user.hrEnabled && { path: '/hr', label: 'HR portal', icon: IdCard },
     can(user, 'users', 'read') && { path: '/users', label: 'Users', icon: Users },
     can(user, 'groups', 'read') && { path: '/groups', label: 'Groups', icon: UsersRound },
-  ])
-  add('HR', [
-    hr && { path: '/people/new', label: 'Add employee', icon: UserPlus },
-    hr && { path: '/people/import', label: 'Import employees', icon: Upload },
-    hr && { path: '/people/corrections', label: 'Corrections', icon: ClipboardPen },
-    hr && { path: '/people/leave/setup', label: 'Leave setup', icon: CalendarRange },
-    hr && { path: '/people/attendance/setup', label: 'Attendance setup', icon: CalendarCog },
-    hr && { path: '/people/payroll', label: 'Payroll', icon: Banknote },
-    hr && { path: '/people/payroll/setup', label: 'Payroll setup', icon: Percent },
-    hr && { path: '/people/payroll/inputs', label: 'Payroll file', icon: FileSpreadsheet },
-    hr && { path: '/people/reviews/rounds', label: 'Review rounds', icon: RefreshCw },
-    hr && { path: '/people/checklists', label: 'Checklists', icon: ListChecks },
-    hr && { path: '/people/setup', label: 'HR setup', icon: SlidersHorizontal },
   ])
   add('Service setup', [
     (staff || can(user, 'categories', 'write')) && { path: '/categories', label: 'Categories and routing', icon: Tags },
@@ -197,6 +220,7 @@ export function modulesFor(user: User): ModuleGroup[] {
     admin && { path: '/organisation', label: 'Workspace', icon: Building2 },
     admin && { path: '/support-mailbox', label: 'Support mailbox', icon: MailOpen },
     admin && { path: '/branding', label: 'Branding', icon: Palette },
+    admin && { path: '/menu', label: 'Menu sections', icon: ListPlus },
     admin && { path: '/acl', label: 'Access control', icon: ShieldCheck },
     admin && { path: '/tables', label: 'Tables and fields', icon: Table2 },
     admin && { path: '/system-logs', label: 'System logs', icon: Logs },
@@ -217,6 +241,8 @@ function describe(path: string, pathname: string, user: User): Entry | null {
   if (exact) return { path, label: exact.label }
   const crm = seesCustomers(user) && crmLinks(user).find((l) => l.to === pathname)
   if (crm) return { path, label: crm.to === '/crm' ? 'CRM workspace' : crm.label }
+  const hr = hrPages(user).find((l) => l.to === pathname)
+  if (hr) return { path, label: hr.label }
   const ticket = pathname.match(/^\/tickets\/((?:INC|REQ)\d+)$/i)
   if (ticket) return { path: pathname, label: ticket[1].toUpperCase(), meta: 'Ticket' }
   const subtask = pathname.match(/^\/subtasks\/(TASK\d+)$/i)

@@ -10,6 +10,7 @@ import { fromDrizzle, PostgresOutboxStore } from '@nestjs/outbox/postgres';
 import { StorageModule } from '@nestjs/storage';
 import { AccessModule } from './access/access.module.js';
 import { ListsModule } from './lists/lists.module.js';
+import { MenuModule } from './menu/menu.module.js';
 import { FieldsModule } from './fields/fields.module.js';
 import { SubtasksModule } from './subtasks/subtasks.module.js';
 import { AssetsModule } from './assets/assets.module.js';
@@ -95,6 +96,7 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     AccessModule,
     FieldsModule,
     ListsModule,
+    MenuModule,
     UsersModule,
     SettingsModule,
     OrganisationsModule,

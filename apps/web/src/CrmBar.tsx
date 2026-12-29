@@ -8,10 +8,9 @@ import { SectionBar } from './SectionBar'
 export function CrmBar({ user, onSignedOut, onChanged }: { user: User; onSignedOut: () => void; onChanged: (user: User) => void }) {
   initNav(user.id)
   useRecordVisits(user)
-  const away = isStaff(user) ? [{ to: '/', label: 'Service desk' }] : can(user, 'incidents', 'read') || can(user, 'requests', 'read') ? [{ to: '/portal', label: 'Self-service portal' }] : []
-  const links = [...crmLinks(user), ...(user.hrEnabled && !isStaff(user) ? [{ to: '/people', label: 'People' }] : [])]
+  const desk = isStaff(user) ? [{ to: '/', label: 'Service desk' }] : can(user, 'incidents', 'read') || can(user, 'requests', 'read') ? [{ to: '/portal', label: 'Self-service portal' }] : []
   return (
-    <SectionBar user={user} name="CRM" home="/crm" links={links} away={away} onSignedOut={onSignedOut} onChanged={onChanged}>
+    <SectionBar user={user} name="CRM" home="/crm" links={crmLinks(user)} away={user.hrEnabled ? [...desk, { to: '/hr', label: 'HR' }] : desk} onSignedOut={onSignedOut} onChanged={onChanged}>
       <GlobalSearch />
     </SectionBar>
   )

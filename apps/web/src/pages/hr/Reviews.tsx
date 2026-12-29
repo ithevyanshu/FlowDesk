@@ -35,7 +35,7 @@ export default function Reviews() {
   )
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/people', label: 'People' }} title="Reviews" related={[{ to: '/people/me', label: 'My goals' }, ...(me?.hr ? [{ to: '/people/reviews/rounds', label: 'Review rounds' }] : [])]} />
+      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Reviews" related={[{ to: '/people/me', label: 'My goals' }, ...(me?.hr ? [{ to: '/people/reviews/rounds', label: 'Review rounds' }] : [])]} />
       {error && <p className="error">{error}</p>}
       {data && (
         <>
