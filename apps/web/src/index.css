@@ -826,6 +826,16 @@ p.notice[role='status'] { background: var(--ok-soft); margin: 0; }
 }
 @media (max-width: 640px) {
   .global-search input { width: 120px; }
+  /* The mark stands for the name, and the search box gives way, so the account button always fits. */
+  .topbar { grid-template-columns: auto auto minmax(0, 1fr); }
+  .topbar .brand .wordmark { display: none; }
+  .topbar .own-logo { max-width: 72px; }
+  .topbar-end { min-width: 0; }
+  .topbar .global-search { flex: 0 1 200px; min-width: 0; }
+  .topbar .global-search input { width: 100%; }
+  /* In use, it takes the whole bar, so there's room to read what you type. */
+  .topbar .global-search:focus-within { position: absolute; top: 10px; left: 16px; right: 16px; z-index: 1; }
+  .topbar .global-search-results { position: fixed; top: 60px; left: 16px; right: 16px; width: auto; }
 }
 /* The full results page. */
 .search-page .filters { display: flex; gap: 8px; }

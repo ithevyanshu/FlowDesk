@@ -2,7 +2,9 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { api, ApiError, type User } from '../api'
 import { Logo } from '../Logo'
+import { currentTheme } from '../theme'
 import { OPERATOR } from './paths'
+import { HelpPreview, LeavePreview, TicketPath } from './Previews'
 import './site.css'
 
 interface Props {
@@ -50,6 +52,7 @@ export default function PublicSite({ user, onSignedIn, signIn }: Props) {
 }
 
 function SiteNav({ user }: { user: User | null }) {
+  const { pathname } = useLocation()
   return (
     <header className="site-nav">
       <div className="site-wrap site-nav-row">
@@ -75,6 +78,16 @@ function SiteNav({ user }: { user: User | null }) {
               </Link>
             </>
           )}
+          {/* Phones: closed again on each page. */}
+          <details className="site-menu" key={pathname}>
+            <summary>Menu</summary>
+            <nav aria-label="Site menu">
+              <Link to="/self-hosting">Self-hosting</Link>
+              <Link to="/help">Help</Link>
+              {!user && <Link to="/sign-in">Sign in</Link>}
+              {!user && <Link to="/sign-up">Create a workspace</Link>}
+            </nav>
+          </details>
         </div>
       </div>
     </header>
@@ -101,18 +114,21 @@ function SiteFooter() {
   )
 }
 
-/** A screenshot of FlowDesk itself, at the size it was taken. */
-function Screen({ name, alt, eager }: { name: string; alt: string; eager?: boolean }) {
+/** The real dashboard with made-up tickets, in the page's own theme. Phones get the one a phone shows. */
+function Dashboard() {
+  const theme = currentTheme()
   return (
-    <img
-      className="site-screen"
-      src={`/screens/${name}.webp`}
-      alt={alt}
-      width={2880}
-      height={1800}
-      loading={eager ? 'eager' : 'lazy'}
-      decoding="async"
-    />
+    <picture>
+      <source media="(max-width: 480px)" srcSet={`/screens/dashboard-phone-${theme}.webp`} width={880} height={1200} />
+      <img
+        className="site-screen"
+        src={`/screens/dashboard-${theme}.webp`}
+        alt="The FlowDesk dashboard: open tickets along the flow, by priority and by group."
+        width={2560}
+        height={1400}
+        fetchPriority="high"
+      />
+    </picture>
   )
 }
 
@@ -138,11 +154,12 @@ const MODULES: { group: string; items: [string, string][] }[] = [
     items: [
       ['Incidents and requests', 'What broke and what’s wanted, routed to a group by category. Duplicates merge into one.'],
       ['Approvals', 'Ordered chains per catalog item, answered in FlowDesk or from the email.'],
-      ['SLAs', 'Response and resolution clocks on business hours and holidays, paused while on hold.'],
+      ['SLAs', 'Response and resolution clocks per priority, around the clock or in working hours.'],
       ['Subtasks and task board', 'Hand part of a ticket to another group, and see all the work as cards by state.'],
       ['Problems and changes', 'Find the cause behind repeat incidents, and plan changes on a calendar.'],
       ['Assets', 'What you own, who has it, and what depends on what.'],
-      ['Time and reports', 'Hours per ticket, billable or not; SLA compliance and what is at risk now.'],
+      ['Time', 'Hours per ticket, billable or not, by person or by company.'],
+      ['Reports', 'How often SLAs are met, and which tickets are at risk now.'],
     ],
   },
   {
@@ -158,7 +175,8 @@ const MODULES: { group: string; items: [string, string][] }[] = [
     group: 'Look after customers',
     items: [
       ['Companies and contacts', 'Who a ticket is for, with the assets, time and SLA targets that go with them. Off until you turn it on.'],
-      ['Deals and follow-ups', 'A pipeline board, reminders and sales figures, for people who only sell.'],
+      ['Deals', 'A pipeline board and sales figures, for people who only sell.'],
+      ['Follow-ups', 'Calls, emails and meetings to come, with a reminder when one is due.'],
       ['Customer portal', 'Customers follow their tickets, see planned meetings and ask for what they need. They see only what you choose to show.'],
     ],
   },
@@ -180,7 +198,8 @@ const MODULES: { group: string; items: [string, string][] }[] = [
       ['Access control', 'Rules per table, field and role, down to “only my groups’ tickets”.'],
       ['Tables and fields', 'Add columns, and make fields required or hidden by state.'],
       ['Import and export', 'Lists download as CSV, XML or JSON; CSV and XML come in with a preview first.'],
-      ['Config sets and cloning', 'Move setup, or a whole workspace, to another FlowDesk by file or straight across.'],
+      ['Config sets', 'Record changes to your setup and apply them to another FlowDesk.'],
+      ['Cloning', 'Copy a whole workspace, by file or straight across.'],
     ],
   },
 ]
@@ -191,8 +210,8 @@ function Home() {
       <section className="site-hero">
         <div className="site-wrap">
           <div className="site-hero-copy">
-            <h1>Service desk, customers and HR, on your own server.</h1>
-            <p className="site-lede">Start with tickets and SLAs. Turn on deals, leave and payslips when you need them.</p>
+            <h1>The desk your whole company asks, on your own server</h1>
+            <p className="site-lede">Tickets and SLAs from the first day. Customers and HR when you turn them on.</p>
             <div className="site-actions">
               <Link to="/sign-up" className="button big">
                 Create a workspace
@@ -202,29 +221,21 @@ function Home() {
               </Link>
             </div>
           </div>
-          <Screen name="desk-dashboard" alt="The FlowDesk dashboard: open tickets along the flow, by priority and by group, and the latest tickets." eager />
+          <Dashboard />
         </div>
       </section>
 
-      <section className="site-section" aria-labelledby="flow">
-        <div className="site-wrap site-split">
-          <div>
-            <h2 id="flow">One ticket, from reported to resolved.</h2>
-            <ol className="site-steps">
-              <li>Someone reports it in the portal, or by email to the desk.</li>
-              <li>Its category routes it to a group’s queue.</li>
-              <li>An agent takes it. The SLA clock pauses while it’s on hold.</li>
-              <li>Resolved, it closes itself after three days without a reply.</li>
-            </ol>
-          </div>
-          <Screen name="ticket-detail" alt="An incident in progress: its path from new to closed, the conversation, and the assignment panel." />
+      <section className="site-section site-band" aria-labelledby="flow">
+        <div className="site-wrap">
+          <h2 id="flow">One ticket, from reported to resolved</h2>
+          <TicketPath />
         </div>
       </section>
 
-      <section className="site-section site-band" aria-labelledby="portals">
+      <section className="site-section" aria-labelledby="portals">
         <div className="site-wrap site-split">
           <div>
-            <h2 id="portals">Everyone gets their own way in.</h2>
+            <h2 id="portals">Everyone gets their own way in</h2>
             <dl className="site-modules">
               {PORTALS.map(([name, what]) => (
                 <div key={name}>
@@ -234,11 +245,14 @@ function Home() {
               ))}
             </dl>
           </div>
-          <Screen name="hr-portal" alt="The HR portal’s home for an employee: leave left, time off, payslips, and links to their details and the directory." />
+          <div className="site-pieces">
+            <HelpPreview />
+            <LeavePreview />
+          </div>
         </div>
       </section>
 
-      <section className="site-section" aria-labelledby="modules">
+      <section className="site-section site-band" aria-labelledby="modules">
         <div className="site-wrap">
           <h2 id="modules">What’s in it</h2>
           {MODULES.map(({ group, items }) => (
@@ -257,9 +271,9 @@ function Home() {
         </div>
       </section>
 
-      <section className="site-section site-band" aria-labelledby="who">
+      <section className="site-section" aria-labelledby="who">
         <div className="site-wrap">
-          <h2 id="who">For a company, or for one person.</h2>
+          <h2 id="who">For a company, or for one person</h2>
           <div className="site-kinds">
             <div>
               <h3>A company</h3>
@@ -274,10 +288,10 @@ function Home() {
         </div>
       </section>
 
-      <section className="site-section" aria-labelledby="free">
+      <section className="site-section site-band" aria-labelledby="free">
         <div className="site-wrap site-split">
           <div>
-            <h2 id="free">Free, and yours to run.</h2>
+            <h2 id="free">Free, and yours to run</h2>
             <p>FlowDesk costs nothing. Run it on one machine with Docker; the database, the queue and a test mailbox come with it.</p>
             <div className="site-actions">
               <Link to="/self-hosting" className="button secondary">
@@ -285,7 +299,12 @@ function Home() {
               </Link>
             </div>
           </div>
-          <Screen name="portal" alt="The self-service portal a requester sees: search help articles, report a problem or request something." />
+          <div className="site-run">
+            <p>One command starts all of it:</p>
+            <pre>
+              <code>docker compose -f compose.pilot.yml --env-file .env.pilot up -d --build</code>
+            </pre>
+          </div>
         </div>
       </section>
     </>

@@ -1,4 +1,4 @@
-/* Hallmark · checked: 2026-12-17 · genre: modern-minimal · shape: workbench, product-led · theme: project tokens (by request: technical, like the app) · signature: the real desk, its dashboard full width under the headline · job: sign up, the action in the nav, the hero and the sign-up page · material: real: the app's own screens, its modules, the free self-hosted stack · absent: logos, quotes, metrics · v2.0.0 */
+/* Hallmark · checked: 2026-12-17 · genre: modern-minimal · shape: workbench, product-led · theme: project tokens (by request: technical, like the app) · signature: one ticket's path, ending in the logo's teal dot · job: sign up, the action in the nav, the hero and the sign-up page · material: real: the app's own screens, its modules, the free self-hosted stack · absent: logos, quotes, metrics · v2.0.0 */
 /* Hallmark · critique: the page is the app's own surfaces and screens; type and hairlines carry it, colour stays the desk's single blue */
 /* Hallmark · waive 26b · button:active and button:disabled are in index.css · this file extends the app stylesheet, which already styles every control state */
 /* Hallmark · answered F3 · index.css sets text-wrap: balance on h1, h2 and h3 for the whole app, these heads included */
@@ -46,21 +46,25 @@
 .site-nav nav a { color: var(--text-2); font-size: 15px; }
 .site-nav nav a.active { color: var(--text); }
 .site-nav-actions { display: flex; align-items: center; gap: 20px; }
+.site-menu { display: none; position: relative; }
+.site-menu summary { display: flex; align-items: center; height: 44px; padding: 0 4px; color: var(--text); font-weight: 500; cursor: pointer; list-style: none; }
+.site-menu summary::-webkit-details-marker { display: none; }
+.site-nav .site-menu nav { position: absolute; top: 52px; right: 0; display: grid; gap: 0; min-width: 208px; padding: 8px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 8px 24px var(--menu-shadow); }
+.site-nav .site-menu nav a { display: flex; align-items: center; height: 44px; padding: 0 12px; border-radius: 4px; color: var(--text); }
+.site-nav .site-menu nav a:hover { background: var(--raised); text-decoration: none; }
 
 /* hero: headline and one line, then the desk itself */
 .site-hero { padding-top: clamp(48px, 7vw, 88px); }
-.site-hero-copy { max-width: 820px; margin-bottom: clamp(32px, 4vw, 48px); }
-.site-hero-copy h1 { max-width: 13em; }
+.site-hero-copy { max-width: 1040px; margin-bottom: clamp(32px, 4vw, 48px); }
+.site-hero-copy h1 { max-width: 16em; }
 .site-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
 .site-screen { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface); }
-.site-hero .site-screen { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom: 0; aspect-ratio: 2880 / 1500; object-fit: cover; object-position: top; }
+.site-hero .site-screen { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom: 0; }
 
 /* sections */
 .site-section { padding-block: var(--site-section); }
 .site-band { background: var(--surface); border-block: 1px solid var(--line); }
 .site-split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--site-gap); align-items: center; }
-.site-steps { margin: 0; padding-left: 1.4em; display: grid; gap: 12px; font-size: 17px; }
-.site-steps li::marker { font-family: var(--font-display); color: var(--accent-ink); font-weight: 620; }
 
 .site-module-group { margin-top: 40px; }
 .site-module-group h3 { margin: 0 0 16px; }
@@ -73,7 +77,50 @@
 .site-kinds > div { border-top: 2px solid var(--text); padding-top: 20px; }
 .site-kinds p { margin: 0; }
 
-/* the list of portals, beside its screenshot */
+/* one ticket's path: across on a wide screen, down on a phone. Teal is only for what's finished. */
+.site-ticket { border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg); }
+.site-ticket-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin: 0; padding: 20px 24px; border-bottom: 1px solid var(--line); font-size: 14px; font-variant-numeric: tabular-nums; }
+.site-ticket-head strong { flex: 1; min-width: 12em; font-size: 17px; font-weight: 600; color: var(--text); }
+.site-path { list-style: none; margin: 0; padding: 32px 24px 24px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: auto auto 1fr; }
+.site-path li { position: relative; display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 8px; padding: 28px 24px 0 0; }
+.site-path li::before { content: ''; position: absolute; top: 5px; left: 0; right: 0; height: 2px; background: var(--accent); }
+.site-path li:last-child::before { display: none; }
+.site-path li::after { content: ''; position: absolute; top: 0; left: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
+.site-path li.done::after { background: var(--teal); }
+.site-path li:last-child { padding-right: 0; }
+.site-path h3 { display: flex; align-items: baseline; gap: 8px; font-size: 17px; margin: 0; }
+.site-path time { font: 400 14px/20px var(--font-ui); color: var(--muted); font-variant-numeric: tabular-nums; }
+.site-path p { margin: 0; font-size: 15px; line-height: 1.5; }
+.site-shows { margin-top: 8px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 14px; }
+.site-shows strong { color: var(--text); font-weight: 600; }
+.site-shows p { font-size: 14px; margin-top: 4px; }
+.site-shows dl { margin: 0; }
+.site-shows dt { color: var(--muted); font-size: 13px; }
+.site-shows dd { margin: 0 0 8px; color: var(--text); }
+.site-shows dd:last-child { margin: 0; }
+.site-clock { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.site-clock i { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) 63%, var(--line-strong) 63%); }
+
+/* pieces of the portals */
+.site-pieces { display: grid; gap: 16px; }
+.site-piece { display: grid; gap: 16px; padding: 24px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); }
+.site-piece p { margin: 0; font-size: 15px; }
+.site-piece-title { display: grid; }
+.site-piece-title strong { font-size: 17px; font-weight: 600; color: var(--text); }
+.site-piece-actions { display: flex; gap: 8px; }
+.site-piece-actions .button { cursor: default; pointer-events: none; }
+.site-find { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border: 1px solid var(--accent); border-radius: 8px; color: var(--text); }
+.site-find svg { color: var(--muted); }
+.site-week { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.site-week span { display: grid; align-content: start; gap: 4px; min-height: 80px; padding: 8px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; color: var(--muted); }
+.site-week b { font-size: 17px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.site-week .off { background: var(--accent-soft); border-color: transparent; color: var(--text-2); }
+
+.site-run p { margin: 0 0 12px; }
+.site-run pre { margin: 0; padding: 20px 24px; border-radius: 12px; background: var(--ink); color: var(--scene-text); border: 1px solid var(--line); }
+.site-run code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.6; }
+
+/* the list of portals, beside its pieces */
 .site-split .site-modules { grid-template-columns: minmax(0, 1fr); }
 .site-split .site-modules div { grid-template-columns: minmax(0, 7em) minmax(0, 1fr); }
 
@@ -118,14 +165,25 @@
 
 @media (max-width: 860px) {
   .site-split, .site-modules, .site-kinds, .site-signup-body { grid-template-columns: minmax(0, 1fr); }
-  .site-nav nav { display: none; }
+  .site-nav-row > nav { display: none; }
+  .site-menu { display: block; }
+  .site-path { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: 32px; }
+  .site-path li, .site-path li:last-child { grid-row: auto; grid-template-rows: none; padding: 0 0 0 28px; }
+  .site-path li::before { top: 8px; bottom: -40px; left: 5px; right: auto; width: 2px; height: auto; }
+  .site-path li::after { top: 6px; }
   .site-nav-row { grid-template-columns: auto 1fr; }
   .site-nav-actions { justify-self: end; gap: 12px; }
   .site-footer-row { grid-template-columns: minmax(0, 1fr); }
   .site-footer nav { justify-self: start; }
 }
 @media (max-width: 480px) {
-  .site-nav-actions .site-link { display: none; }
+  .site-nav-actions a[href='/sign-up'].button { display: none; }
+  .site-ticket-head { padding: 16px; }
+  .site-ticket-head strong { order: -1; flex-basis: 100%; }
+  .site-path { padding: 20px 16px 16px; }
+  .site-piece { padding: 16px; }
+  .site-week span { padding: 8px 4px; }
+  .site-week .holiday { font-size: 12px; }
   .site-modules div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .site-kind { grid-template-columns: minmax(0, 1fr); }
   .site-form { padding: 24px 20px; }
