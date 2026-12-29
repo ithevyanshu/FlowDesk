@@ -90,7 +90,6 @@ export class CloneRefreshService {
   ) {}
 
   async backups(org: string) {
-    await this.purge(org);
     const rows = await this.db
       .select({
         id: cloneBackups.id,
@@ -103,7 +102,12 @@ export class CloneRefreshService {
       })
       .from(cloneBackups)
       .leftJoin(users, eq(users.id, cloneBackups.createdById))
-      .where(eq(cloneBackups.orgId, org))
+      .where(
+        and(
+          eq(cloneBackups.orgId, org),
+          gt(cloneBackups.expiresAt, new Date()),
+        ),
+      )
       .orderBy(desc(cloneBackups.createdAt));
     // Only the latest refresh can be undone: undoing an older one would skip the newer.
     const latest = rows.find((r) => !r.undoneAt)?.id;
@@ -500,20 +504,33 @@ export class CloneRefreshService {
       );
   }
 
-  /** Expired backups go, files and all. */
-  private async purge(org: string) {
+  /**
+   * Expired backups go, in every workspace, files and all: run hourly. The file goes first, so
+   * one that can't be deleted keeps its row and is tried again, never left behind unnoticed.
+   */
+  async prune(now = new Date()) {
     const old = await this.db
-      .delete(cloneBackups)
-      .where(
-        and(
-          eq(cloneBackups.orgId, org),
-          lt(cloneBackups.expiresAt, new Date()),
-        ),
-      )
-      .returning({
+      .select({
+        id: cloneBackups.id,
         key: cloneBackups.storageKey,
-        undoneAt: cloneBackups.undoneAt,
-      });
-    await this.removeFiles(old.filter((o) => !o.undoneAt).map((o) => o.key));
+      })
+      .from(cloneBackups)
+      .where(lt(cloneBackups.expiresAt, now));
+    let deleted = 0;
+    for (const backup of old) {
+      try {
+        // Already gone if the backup was put back; deleting it again is harmless.
+        await this.disk.delete([backup.key]);
+        await this.db
+          .delete(cloneBackups)
+          .where(eq(cloneBackups.id, backup.id));
+        deleted++;
+      } catch (e) {
+        this.logger.error(
+          `Clone refresh: expired backup ${backup.id} not deleted, trying again in an hour: ${String(e)}`,
+        );
+      }
+    }
+    return deleted;
   }
 }

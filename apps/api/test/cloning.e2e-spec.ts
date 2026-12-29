@@ -4,6 +4,8 @@ import { getDrizzleToken } from '@nestjs/drizzle';
 import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { InMemoryDisk } from '@nestjs/storage';
+import { CloneRefreshService } from '../src/cloning/refresh.service.js';
 import type { Db } from '../src/database/db.js';
 import { createApp, signIn, signInAdmin } from './helpers.js';
 
@@ -33,6 +35,7 @@ const binary = (
 // exporting, as if the clone were restored on another server.
 describe('Cloning (e2e)', () => {
   let app: INestApplication<App>;
+  const disk = new InMemoryDisk();
   let db: Db;
   let source: string; // the source workspace's admin
   const tag = randomUUID().slice(0, 8);
@@ -78,7 +81,7 @@ describe('Cloning (e2e)', () => {
 
   beforeAll(async () => {
     delete process.env.TRANSFER_KEY;
-    app = await createApp();
+    app = await createApp(disk);
     db = app.get<Db>(getDrizzleToken());
     const res = await http()
       .post('/api/signup')
@@ -513,5 +516,35 @@ describe('Cloning (e2e)', () => {
       confirm: name,
       trust: 'true',
     }).expect(403);
+    // A backup goes by itself after 7 days, file and all, without anyone opening the page.
+    const refreshed = await send('/api/clones/refresh', target, file, {
+      confirm: name,
+      trust: 'true',
+    }).expect(201);
+    const { id } = refreshed.body.backup as { id: string };
+    const { rows: kept } = await db.execute<{ key: string }>(
+      sql`select storage_key as key from clone_backups where id = ${id}`,
+    );
+    const rowsLeft = async () =>
+      (
+        await db.execute<{ n: number }>(
+          sql`select count(*)::int as n from clone_backups where org_id = ${targetOrg}`,
+        )
+      ).rows[0].n;
+    const refreshes = app.get(CloneRefreshService);
+    const days = (n: number) => new Date(Date.now() + n * 86_400_000);
+    await refreshes.prune(days(6.9));
+    expect(await disk.exists(kept[0].key)).toBe(true);
+    expect(await rowsLeft()).toBe(2);
+    // A file that can't be deleted keeps its row, so the next run tries again.
+    const failing = vi
+      .spyOn(disk, 'delete')
+      .mockRejectedValue(new Error('disk is read-only'));
+    expect(await refreshes.prune(days(7.1))).toBe(0);
+    failing.mockRestore();
+    expect(await rowsLeft()).toBe(2);
+    expect(await refreshes.prune(days(7.1))).toBeGreaterThanOrEqual(2);
+    expect(await disk.exists(kept[0].key)).toBe(false);
+    expect(await rowsLeft()).toBe(0);
   });
 });

@@ -372,7 +372,7 @@ People's emails are unique per server, so a move can only land on a server its p
 
 **Refreshing an existing workspace.** *Refresh this workspace from a clone* on the same page replaces everything in the workspace you're in with a clone file. Use it to bring a test workspace up to date with production.
 - **Confirm.** You type the workspace's name to confirm.
-- **Backup first.** In the same transaction, FlowDesk saves the workspace as it is to an encrypted clone file on the server, so it needs `SECRETS_KEY` set. The backup is kept for 7 days.
+- **Backup first.** In the same transaction, FlowDesk saves the workspace as it is to an encrypted clone file on the server, so it needs `SECRETS_KEY` set. The backup is kept for 7 days, then deleted by an hourly job (`clone-backups` queue); if its file can't be deleted, the job logs why and tries again.
 - **What's kept** (all ticked by default):
   - its admins, with their passwords, MFA and sign-ins (whoever refreshes is always kept, and stays signed in);
   - its AI agents' keys, for agents of the same name and provider in the clone;
