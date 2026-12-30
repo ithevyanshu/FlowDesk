@@ -5,6 +5,8 @@ import { defineConfig } from 'vite'
 // session cookie and CSRF checks need no cross-origin setup.
 export default defineConfig({
   plugins: [react()],
+  // Not the usual /assets: that's where the pages of assets are, and labels link to them.
+  build: { assetsDir: 'static' },
   server: {
     port: 5173,
     proxy: { '/api': 'http://localhost:3000' },
