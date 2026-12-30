@@ -1246,6 +1246,8 @@ export const notificationMatches = pgTable(
     recordId: uuid('record_id').notNull(),
     /** Null while there's been nobody to tell: it's assigned to no one yet, say. */
     toldAt: at('told_at'),
+    /** When a check last found nobody to tell: those wait behind the ones no check has looked at. */
+    triedAt: at('tried_at'),
   },
   (t) => [primaryKey({ columns: [t.ruleId, t.recordId] })],
 );

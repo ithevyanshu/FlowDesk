@@ -160,7 +160,7 @@ How it's sent:
 - **Queue:** the outbox relay turns each notification into one BullMQ job per recipient on the `emails` queue. A worker (`@nestjs/mail`) sends each one, and retries for about 17 minutes. Refused addresses fail at once.
 - **No duplicates:** the `sent_emails` table records each email by its key. A job that runs twice doesn't send twice, and a resend keeps the same `Message-ID`.
 - **Development:** emails go to Mailpit through `SMTP_URL`; read them at http://localhost:8025. Use `MAIL_TRANSPORT=log` to log them instead. Tests use an in-memory mailbox.
-- **Production:** set `SMTP_URL` (STARTTLS on 587), `MAIL_FROM` and `APP_URL`. Apply the outbox's schema on deploy with `npx @nestjs/outbox migrate`, next to the Drizzle migrations. `OUTBOX_RELAY=off` and `MAIL_WORKER=off` turn off handing on and sending in a process that shouldn't do them.
+- **Production:** set `SMTP_URL` (STARTTLS on 587), `MAIL_FROM` and `APP_URL`. Encryption is required unless `SMTP_STARTTLS` says otherwise; only a server on this machine and the pilot's Mailpit go without. Apply the outbox's schema on deploy with `npx @nestjs/outbox migrate`, next to the Drizzle migrations. `OUTBOX_RELAY=off` and `MAIL_WORKER=off` turn off handing on and sending in a process that shouldn't do them.
 - Migration `0003_sent_emails` adds `sent_emails`. The outbox keeps its own tables in the `nest_outbox` schema.
 
 ### Notification rules
@@ -168,8 +168,8 @@ How it's sent:
 *Platform, Notification rules* (`/notification-rules`, admins only) tells people when a record starts to meet conditions you choose: every P1 incident to the managers, a warranty that ends in the next 30 days to whoever has the asset, a ticket nobody has touched for 4 hours to its group.
 
 - **What it watches:** incidents, service requests, subtasks, problems, changes, assets, companies, contacts or deals, with the same conditions as that list's *Filter*. No conditions means every new record. The form shows how many records meet them now. Employee records aren't offered: admins can't open them, and HR has its own reminders.
-- **Who it tells:** people on the record (whoever it's assigned to, the requester, the owner, everyone in its group, the group's manager, whoever created it), people and groups you name, and everyone with a role. Each person hears only about records they can open. Unlike the emails above, the person who made the change hears too, if the rule tells them.
-- **What it says:** a subject and a message, which can use `{{number}}`, `{{title}}`, `{{status}}` and `{{priority}}` where the table has them. It arrives by email, under the bell in the top bar, or both. Customers get the email only.
+- **Who it tells:** people on the record (whoever it's assigned to, the requester, the owner, everyone in its group, the group's manager, whoever created it), people and groups you name, and everyone with a role. Each person hears only about records they can open, checked again as an email is sent. Unlike the emails above, the person who made the change hears too, if the rule tells them.
+- **What it says:** a subject and a message, which can use `{{number}}`, `{{title}}`, `{{status}}` and `{{priority}}` where the table has them. It arrives by email, under the bell in the top bar, or both. Customers get the email only, without the priority or the rule's name.
 - **How often:** once, when a record starts to meet the conditions; again only if it stops and later meets them. *Remind them* repeats it while the record still does. More than 5 records for one person in one check become a single notification that lists them.
 - **Records that already meet the conditions** when a rule is made, turned on or gets new conditions aren't told about, unless you tick that box.
 - *Send me a test* sends you, and nobody else, what it would say. *Told lately* on the rule shows who heard what.
@@ -178,7 +178,7 @@ Rules are checked every minute against what's stored, so it doesn't matter wheth
 
 The bell shows the last 30, with how many are unread; it looks again every minute. Notifications are deleted after 90 days, and erasing a contact deletes the ones about them.
 
-For developers: `src/notification-rules/`. `rule-tables.ts` says which people and words each table has, `RuleRecords` finds records through the lists' own `listWhere`, so access rules apply, and `RuleRunner` compares them with `notification_matches`. A BullMQ job runs it (`NOTIFICATION_RULES=off` to stop it). Migration `0046_notification_rules`.
+For developers: `src/notification-rules/`. `rule-tables.ts` says which people and words each table has, `RuleRecords` finds records through the lists' own `listWhere`, so access rules apply, and `RuleRunner` compares them with `notification_matches`. A check takes up to 1,000 records a rule; the ones with nobody to tell wait behind the rest. A BullMQ job runs it (`NOTIFICATION_RULES=off` to stop it). Migrations `0046_notification_rules` and `0048_rule_turns`.
 
 ## Requester portal and knowledge base (ITSM-12)
 
@@ -962,10 +962,11 @@ Access rules: the tables *Services (status page)* (everyone reads, admins create
 
 ## Approving by email
 
-The email that asks someone to approve a service request has **Approve** and **Reject** buttons. Each opens a small page with the request (title, who asked, the form's answers) and one button to confirm; rejecting asks for a reason. No sign-in is needed, so it works from a phone. The decision goes through the same approvals service as the app: the chain moves on, the history names the approver, and the same emails go out.
+The email that asks someone to approve a service request has **Approve** and **Reject** buttons. Each opens a small page with the request's number, title, item and who asked, and one button to confirm; rejecting asks for a reason. No sign-in is needed, so it works from a phone. The decision goes through the same approvals service as the app: the chain moves on, the history names the approver, and the same emails go out.
 
 - **Opening a link never decides anything.** Mail scanners and previews open links; only the button on the page decides.
 - **One person, one step, one decision, once.** A link carries the approval, the approver, the decision and an expiry, signed (HMAC-SHA256) with a key made from `SECRETS_KEY`. It works for 7 days, until the step is decided (by email or in the app), and only while that person is still the approver and their account is active. After that the page says why, and offers signing in.
+- **The page keeps the rest back.** The description and the form's answers are only for whoever signs in: the page says there's more, with a link to it.
 - **Whoever holds a link can decide in the approver's name**, so the email says not to forward it. Someone who forwards approval emails as a habit should decide in the app instead.
 - Links are limited to `LINK_LIMIT` uses a minute per address (30 by default). Every opening, decision and refusal is in the server's log, without the link itself (at `log` level, so *System logs* shows it when `SYSTEM_LOG_LEVEL` is `log` or lower).
 - Without `SECRETS_KEY` the emails have no buttons, only the link to the request, as before. Changing `SECRETS_KEY` ends every link already sent.

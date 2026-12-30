@@ -1,17 +1,18 @@
 import { AuthorizationError } from '@nestjs/authorization';
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, type OnModuleInit } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, count, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { AssetsService } from '../assets/assets.service.js';
 import { ChangesService } from '../changes/changes.service.js';
 import { CompaniesService } from '../crm/companies.service.js';
 import { ContactsService } from '../crm/contacts.service.js';
 import { DealsService } from '../crm/deals.service.js';
 import type { Db } from '../database/db.js';
-import type { RuleTable } from '../database/schema.js';
+import { notificationRules, type RuleTable } from '../database/schema.js';
+import { RuleMailSource } from '../notifications/rule.mail.js';
 import { ProblemsService } from '../problems/problems.service.js';
 import { SubtasksService } from '../subtasks/subtasks.service.js';
-import { orgId } from '../tenancy/tenant.js';
+import { orgId, withOrg } from '../tenancy/tenant.js';
 import { TicketsService } from '../tickets/tickets.service.js';
 import type { User } from '../users/user.js';
 import { RULE_TABLE_INFO } from './rule-tables.js';
@@ -28,7 +29,7 @@ export interface RuleRecord {
 
 /** The records rules watch, through the lists' own filters and access rules, so a rule matches what a list with its filter shows. */
 @Injectable()
-export class RuleRecords {
+export class RuleRecords implements OnModuleInit {
   constructor(
     @InjectDrizzle() private readonly db: Db,
     private readonly tickets: TicketsService,
@@ -39,7 +40,23 @@ export class RuleRecords {
     private readonly companies: CompaniesService,
     private readonly contacts: ContactsService,
     private readonly deals: DealsService,
+    private readonly mail: RuleMailSource,
   ) {}
+
+  onModuleInit() {
+    this.mail.stillOpen = (person, told) => withOrg(person.orgId, () => this.stillOpen(person, told));
+  }
+
+  /** For several records at once, whether the person still has the table. A rule deleted meanwhile can't say, so no. */
+  private async stillOpen(person: Reader, { ruleId, recordId }: { ruleId: string | null; recordId: string | null }) {
+    const [rule] = ruleId ? await this.db.select({ table: notificationRules.table }).from(notificationRules).where(eq(notificationRules.id, ruleId)) : [];
+    if (!rule) return false;
+    if (recordId) return (await this.openTo(person, rule.table, [recordId])).has(recordId);
+    return this.where(person, rule.table).then(
+      () => true,
+      () => false,
+    );
+  }
 
   /** Which records meet the conditions, as an admin of the workspace sees them. Throws what's wrong with the conditions. */
   async matching(table: RuleTable, conditions: string): Promise<SQL> {

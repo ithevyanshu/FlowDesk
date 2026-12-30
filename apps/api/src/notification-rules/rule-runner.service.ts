@@ -81,6 +81,8 @@ export class RuleRunner {
           or(isNull(notificationMatches.toldAt), rule.repeatHours ? lt(notificationMatches.toldAt, sql`now() - make_interval(hours => ${rule.repeatHours})`) : undefined),
         ),
       )
+      // A thousand that nobody can be told about must not keep the rest from their turn.
+      .orderBy(sql`${notificationMatches.triedAt} asc nulls first`)
       .limit(MOST_AT_ONCE);
     const told = due.length
       ? await this.tell(
@@ -113,6 +115,12 @@ export class RuleRunner {
         .update(notificationMatches)
         .set({ toldAt: sql`now()` })
         .where(and(eq(notificationMatches.ruleId, rule.id), inArray(notificationMatches.recordId, [...done])));
+    const nobody = ids.filter((i) => !done.has(i));
+    if (nobody.length)
+      await tx
+        .update(notificationMatches)
+        .set({ triedAt: sql`now()` })
+        .where(and(eq(notificationMatches.ruleId, rule.id), inArray(notificationMatches.recordId, nobody)));
     return told;
   }
 
@@ -148,6 +156,8 @@ export class RuleRunner {
 
   one(rule: Pick<Rule, 'table' | 'subject' | 'message'>, person: Reader, record: RuleRecord) {
     const words = Object.fromEntries(Object.entries(record.words).map(([k, v]) => [k, k === 'status' ? readable(v) : String(v ?? '')]));
+    // How urgent the desk holds it isn't shown to customers anywhere else either.
+    if (isCustomer(person)) delete words.priority;
     const { path } = RULE_TABLE_INFO[rule.table];
     // Someone without the desk has their tickets in the portal.
     const base = path === 'tickets' && !usesDesk(person) ? 'portal/tickets' : path;
@@ -160,7 +170,7 @@ export class RuleRunner {
     // Erasing a contact deletes what was told about them, by record: a list of several must not hold their names.
     const lines = rule.table === 'contacts' ? [] : [...records.slice(0, LISTED).map(text), ...(records.length > LISTED ? [`And ${records.length - LISTED} more.`] : [])];
     const url = path === 'tickets' && !usesDesk(person) ? '/portal/tickets' : `${listPath}${rule.conditions ? `?filter=${encodeURIComponent(rule.conditions)}` : ''}`;
-    return { recordId: null, title: `${rule.name}: ${records.length} ${label}`, body: lines.join('\n'), url };
+    return { recordId: null, title: `${isCustomer(person) ? 'News about' : `${rule.name}:`} ${records.length} ${label}`, body: lines.join('\n'), url };
   }
 
   async send(tx: Tx, rule: Pick<Rule, 'id' | 'orgId' | 'byEmail' | 'inApp'>, person: Reader, rows: { recordId: string | null; title: string; body: string; url: string }[]) {

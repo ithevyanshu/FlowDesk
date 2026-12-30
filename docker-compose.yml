@@ -21,7 +21,7 @@ services:
       interval: 5s
       retries: 10
   mailpit:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.35.1
     ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
   # A mailbox for trying tickets by email, which Mailpit can't do (it has POP3, not IMAP):
   #   docker compose --profile mailbox up -d

@@ -15,7 +15,7 @@ import { maySignIn } from '../crm/portal-access.js';
 import { isCustomer, type User } from '../users/user.js';
 import { LINK_DAYS, signApprovalLink } from '../tickets/approval-links.js';
 import { appUrl } from './layout.js';
-import { RuleMail } from './rule.mail.js';
+import { RuleMail, RuleMailSource } from './rule.mail.js';
 import { SentEmailsRepository } from './sent-emails.repository.js';
 import { StatusMail } from './status.mail.js';
 import { TicketMail } from './ticket.mail.js';
@@ -30,6 +30,7 @@ export class EmailProcessor extends WorkerHost {
     private readonly mailer: Mailer,
     private readonly sentEmails: SentEmailsRepository,
     private readonly hr: HrMailSource,
+    private readonly rules: RuleMailSource,
   ) {
     super();
   }
@@ -130,9 +131,11 @@ export class EmailProcessor extends WorkerHost {
   }
 
   /** What a rule had to tell them; nothing when it was deleted meanwhile (a contact was erased), or for a customer who can't sign in any more. */
-  private async ruleMail(event: RuleEvent, recipient: Pick<User, 'id' | 'name' | 'roles'>) {
+  private async ruleMail(event: RuleEvent, recipient: Pick<User, 'id' | 'orgId' | 'name' | 'roles'>) {
     const told = await this.db.query.notifications.findFirst({ where: and(eq(notifications.id, event.notificationId), eq(notifications.userId, recipient.id)) });
     if (!told || !(await maySignIn(this.db, recipient))) return null;
+    // An email can wait in the queue: whoever lost the record meanwhile doesn't get it.
+    if (!(await this.rules.stillOpen(recipient, told))) return null;
     return { mailable: RuleMail, data: { recipient: { name: recipient.name }, title: told.title, body: told.body, url: told.url } };
   }
 

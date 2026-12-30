@@ -49,4 +49,19 @@ describe('User settings (e2e)', () => {
     await http().put('/api/me/settings/dashboards').set('Cookie', alice.cookie).send({}).expect(400);
     await http().put('/api/me/settings/dashboards').set('Cookie', alice.cookie).send({ value: 'x'.repeat(100_001) }).expect(400);
   });
+
+  it('holds only so many, and so much, for one person', async () => {
+    const put = (key: string, value: unknown) => http().put(`/api/me/settings/${key}`).set('Cookie', bob.cookie).send({ value });
+    const big = 'x'.repeat(99_000);
+    for (let i = 0; i < 20; i++) await put(`big.${i}`, big).expect(204);
+    expect((await put('big.20', big).expect(400)).body.message).toContain('2 MB');
+    // What's there can still be replaced, and deleting makes room.
+    await put('big.0', 'small').expect(204);
+    await put('big.20', big).expect(204);
+    for (let i = 21; i < 200; i += 30) await Promise.all(Array.from({ length: Math.min(30, 200 - i) }, (_, n) => put(`big.${i + n}`, 1).expect(204)));
+    await put('one.more', 1).expect(400);
+    await put('big.5', 2).expect(204);
+    await http().delete('/api/me/settings/big.5').set('Cookie', bob.cookie).expect(204);
+    await put('one.more', 1).expect(204);
+  });
 });

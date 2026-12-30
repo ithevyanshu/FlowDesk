@@ -8,7 +8,7 @@ import { HrMail, HrMailSource } from './hr.mail.js';
 import { NotificationHandler } from './notification.handler.js';
 import { NotificationsService } from './notifications.service.js';
 import { Recipients } from './recipients.js';
-import { RuleMail } from './rule.mail.js';
+import { RuleMail, RuleMailSource } from './rule.mail.js';
 import { SentEmailsRepository } from './sent-emails.repository.js';
 import { StatusMail } from './status.mail.js';
 import { TicketMail } from './ticket.mail.js';
@@ -30,9 +30,10 @@ import { TicketMail } from './ticket.mail.js';
     HrMail,
     RuleMail,
     HrMailSource,
+    RuleMailSource,
     // MAIL_WORKER=off: this process queues emails and leaves sending them to others.
     ...(process.env.MAIL_WORKER === 'off' ? [] : [EmailProcessor]),
   ],
-  exports: [NotificationsService, HrMailSource],
+  exports: [NotificationsService, HrMailSource, RuleMailSource],
 })
 export class NotificationsModule {}

@@ -21,12 +21,17 @@ export async function seed(databaseUrl: string) {
 async function seedWith(db: ReturnType<typeof drizzle<typeof schema>>) {
   const adminEmail = normalizeEmail(process.env.SEED_ADMIN_EMAIL ?? 'admin@itsm.local');
   const adminPassword = process.env.SEED_ADMIN_PASSWORD;
-  if (!adminPassword || adminPassword.length < 12) {
-    throw new Error('Set SEED_ADMIN_PASSWORD (12+ characters) in .env');
-  }
   if (await db.query.users.findFirst({ where: eq(users.email, adminEmail) })) {
     console.log(`Seed complete. Admin ${adminEmail} already existed.`);
     return;
+  }
+  // The password is only for the first start: once there are people, it can be taken out of the settings.
+  if (!adminPassword && (await db.query.users.findFirst({ columns: { id: true } }))) {
+    console.log('Seed complete. There are people already, and no SEED_ADMIN_PASSWORD to add another admin with.');
+    return;
+  }
+  if (!adminPassword || adminPassword.length < 12) {
+    throw new Error('Set SEED_ADMIN_PASSWORD (12+ characters) in .env');
   }
   await provisionOrganisation(db, {
     name: process.env.SEED_ORG_NAME ?? 'My organisation',

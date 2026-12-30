@@ -1,6 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import type { Mailable } from '@nestjs/mail';
+import type { User } from '../users/user.js';
 import { appUrl, layout } from './layout.js';
+
+/** Whether someone may still open what a rule told them about, asked of the rules as each email is sent. */
+@Injectable()
+export class RuleMailSource {
+  stillOpen: (person: { id: string; orgId: string; roles: User['roles'] }, told: { ruleId: string | null; recordId: string | null }) => Promise<boolean> = async () => false;
+}
 
 export interface RuleMailData {
   recipient: { name: string };

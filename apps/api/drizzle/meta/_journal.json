@@ -337,6 +337,13 @@
       "when": 1798618653134,
       "tag": "0047_security",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798626537295,
+      "tag": "0048_rule_turns",
+      "breakpoints": true
     }
   ]
 }

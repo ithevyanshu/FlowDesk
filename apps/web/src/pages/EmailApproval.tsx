@@ -17,14 +17,14 @@ interface Open {
   request: {
     number: string
     title: string
-    description: string | null
     priority: string
     item: string | null
     requester: string
     workspace: string
     step: number
     steps: number
-    answers: { label: string; value: string }[]
+    /** It has a description or answers, which only signing in shows. */
+    more: boolean
   }
 }
 interface Done {
@@ -108,14 +108,12 @@ export default function EmailApproval() {
                 <dd>{view.request.item}</dd>
               </>
             )}
-            {view.request.answers.map((a) => (
-              <div key={a.label}>
-                <dt>{a.label}</dt>
-                <dd>{a.value}</dd>
-              </div>
-            ))}
           </dl>
-          {view.request.description && <p className="description">{view.request.description}</p>}
+          {view.request.more && (
+            <p>
+              There’s more to this request than is shown here. <a href={`/tickets/${view.request.number}`}>Sign in to read all of it</a>.
+            </p>
+          )}
           <label>
             {view.decision === 'reject' ? 'Why are you rejecting it?' : 'Comment (optional)'}
             <textarea name="comment" rows={3} maxLength={2000} required={view.decision === 'reject'} />

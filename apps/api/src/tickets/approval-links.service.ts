@@ -41,11 +41,10 @@ export class ApprovalLinksService {
     const [detail] = await this.db
       .select({
         title: tickets.title,
-        description: tickets.description,
         priority: tickets.priority,
-        formData: tickets.formData,
         item: catalogItems.name,
-        fields: catalogItems.formFields,
+        // The link needs no sign-in, so whoever has the email reads this: that there's more, never what it says.
+        more: sql<boolean>`(${tickets.description} <> '' or coalesce(${tickets.formData}, '{}'::jsonb) <> '{}'::jsonb)`,
         requester: sql<string>`(select name from users where id = ${tickets.requesterId})`,
         workspace: sql<string>`coalesce(${organisations.brandName}, ${organisations.name})`,
         steps: sql<number>`(select count(*)::int from ${approvals} a where a.ticket_id = ${tickets.id})`,
@@ -54,19 +53,12 @@ export class ApprovalLinksService {
       .innerJoin(organisations, eq(organisations.id, tickets.orgId))
       .leftJoin(catalogItems, eq(catalogItems.id, tickets.catalogItemId))
       .where(eq(tickets.id, row.ticketId));
-    const { formData, fields, ...request } = detail;
-    const answers = Object.entries((formData ?? {}) as Record<string, unknown>)
-      .filter(([, v]) => v !== '' && v !== null && v !== undefined)
-      .map(([k, v]) => ({
-        label: fields?.find((f) => f.key === k)?.label ?? k,
-        value: typeof v === 'boolean' ? (v ? 'Yes' : 'No') : typeof v === 'string' || typeof v === 'number' ? String(v) : JSON.stringify(v),
-      }));
     return {
       state,
       decision: link.decision,
       approver: row.approver,
       expiresAt: link.expiresAt,
-      request: { number: row.number, step: row.step, answers, ...request },
+      request: { number: row.number, step: row.step, ...detail },
     };
   }
 

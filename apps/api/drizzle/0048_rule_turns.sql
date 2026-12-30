@@ -1,0 +1,1 @@
+ALTER TABLE "notification_matches" ADD COLUMN "tried_at" timestamp with time zone;

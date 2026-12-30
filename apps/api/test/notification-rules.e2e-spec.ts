@@ -173,6 +173,47 @@ describe('Notification rules (e2e)', () => {
     await drop(id);
   });
 
+  it('doesn’t email someone who lost the record while the email waited', async () => {
+    const { id } = await make({ conditions: 'titleLIKEpayroll', byEmail: true, recipients: { ...nobody, userIds: [agent.id, manager.id] } });
+    await runner.run();
+    // Raised by neither: whoever raised it could open it whatever their role.
+    await send('post', 'tickets', { type: 'incident', title: 'The payroll export stops' }).expect(201);
+    await deliverEmails(app);
+    const already = mailbox(app).mails.length;
+    await runner.run();
+    await db.execute(sql`update users set roles = '{requester}' where id = ${agent.id}`);
+    await deliverEmails(app);
+    await db.execute(sql`update users set roles = '{agent}' where id = ${agent.id}`);
+    expect(mailbox(app).mails.slice(already).map((m) => JSON.stringify(m.to)).join()).toContain(manager.email);
+    expect(mailbox(app).mails.slice(already)).toHaveLength(1);
+    await drop(id);
+  });
+
+  it('never tells a customer the priority or the rule’s name', () => {
+    const customer = { id: manager.id, orgId: randomUUID(), roles: ['customer' as const] };
+    const record = { id: randomUUID(), ref: 'INC1', words: { number: 'INC1', title: 'Late', status: 'new', priority: 'P1' }, people: {}, groupId: null };
+    const said = (who: typeof customer | { id: string; orgId: string; roles: ['agent'] }) => runner.one({ table: 'incidents', subject: '{{number}} {{priority}}', message: '{{status}} {{priority}}' }, who, record);
+    expect(said(customer)).toMatchObject({ title: 'INC1', body: 'New' });
+    expect(said({ ...customer, roles: ['agent'] })).toMatchObject({ title: 'INC1 P1', body: 'New P1' });
+  });
+
+  it('gets to every record, however many have nobody to tell', async () => {
+    const { id } = await make({ conditions: 'titleLIKEbacklog', recipients: { ...nobody, people: ['assignee'] } });
+    await runner.run();
+    // More than one check takes, all of them nobody's.
+    await db.execute(sql`insert into tickets (org_id, number, type, title, description, priority, requester_id, created_by_id)
+      select org_id, 'BKL' || left(${id}, 8) || n, 'incident', 'Old backlog', '', 'P4', id, id from users, generate_series(1, 1200) n where users.id = ${agent.id}`);
+    await runner.run();
+    const { rows } = await db.execute(sql`select count(*) filter (where tried_at is not null)::int as tried from notification_matches where rule_id = ${id}`);
+    expect(rows[0].tried).toBe(1000);
+    const mine = await incident('A new backlog item');
+    await db.execute(sql`update tickets set assignee_id = ${manager.id} where id = ${mine.id}`);
+    await runner.run();
+    expect((await inbox(manager)).items[0].title).toContain('A new backlog item');
+    await db.execute(sql`delete from tickets where title = 'Old backlog'`);
+    await drop(id);
+  });
+
   it('reminds while the conditions hold, and gathers many into one', async () => {
     const { id } = await make({ conditions: 'titleLIKEswitch', repeatHours: 24 });
     await runner.run();

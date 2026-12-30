@@ -243,7 +243,7 @@ function Field({ field }: { field: CatalogField }) {
     <label>
       {field.label}
       {field.type === 'textarea' ? (
-        <textarea name={name} rows={3} required={field.required} />
+        <textarea name={name} rows={3} maxLength={5000} required={field.required} />
       ) : field.type === 'select' ? (
         <select name={name} required={field.required} defaultValue="">
           <option value="" disabled>
@@ -254,7 +254,7 @@ function Field({ field }: { field: CatalogField }) {
           ))}
         </select>
       ) : (
-        <input name={name} type={field.type} required={field.required} />
+        <input name={name} type={field.type} maxLength={field.type === 'text' ? 5000 : undefined} required={field.required} />
       )}
     </label>
   )

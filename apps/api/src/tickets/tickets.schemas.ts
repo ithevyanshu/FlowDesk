@@ -3,6 +3,11 @@ import { SLA_FLAGS } from '../sla/sla-flags.js';
 import { companyRefSchema } from '../crm/crm.schemas.js';
 import { PRIORITIES, TICKET_STATUSES, TICKET_TYPES } from '../database/schema.js';
 
+/** As many as a catalog item can have questions, and room for a long answer to each. */
+export const MAX_ANSWERS = 20;
+export const MAX_ANSWER_LENGTH = 5000;
+const answer = z.union([z.string().max(MAX_ANSWER_LENGTH, `An answer can be at most ${MAX_ANSWER_LENGTH} characters`), z.number(), z.boolean(), z.null()]);
+
 export const createTicketSchema = z
   .object({
     type: z.enum(TICKET_TYPES),
@@ -12,7 +17,10 @@ export const createTicketSchema = z
     priority: z.enum(PRIORITIES).optional(),
     categoryId: z.uuid().optional(),
     catalogItemId: z.uuid().optional(),
-    formData: z.record(z.string(), z.unknown()).optional(),
+    formData: z
+      .record(z.string().max(60), answer)
+      .refine((a) => Object.keys(a).length <= MAX_ANSWERS, `A request can hold at most ${MAX_ANSWERS} answers`)
+      .optional(),
     /** Staff only: raise the ticket for another user. */
     requesterId: z.uuid().optional(),
     /** Staff only, with the CRM on: the customer it's for. Left out, it's worked out from the requester; null means none. */

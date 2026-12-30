@@ -54,7 +54,7 @@ describe('Approving by email (e2e)', () => {
     const { body } = await http()
       .post('/api/tickets')
       .set('Cookie', requester.cookie)
-      .send({ type: 'service_request', title: 'A second monitor', catalogItemId: item.id, formData: { why: 'Spreadsheets' } })
+      .send({ type: 'service_request', title: 'A second monitor', description: 'For the finance desk', catalogItemId: item.id, formData: { why: 'Spreadsheets' } })
       .expect(201);
     return body.number;
   };
@@ -66,8 +66,10 @@ describe('Approving by email (e2e)', () => {
     expect(await look(approve)).toMatchObject({
       decision: 'approve',
       approver: first.name,
-      request: { number, title: 'A second monitor', requester: requester.name, step: 1, steps: 2, answers: [{ label: 'Why do you need it?', value: 'Spreadsheets' }] },
+      request: { number, title: 'A second monitor', requester: requester.name, step: 1, steps: 2, more: true },
     });
+    // Whoever holds the email learns no more than it says: the rest takes signing in.
+    expect(JSON.stringify(await look(approve))).not.toMatch(/Spreadsheets|finance desk|Why do you need/);
     // Opened by a person or a scanner, nothing is decided.
     expect((await ticket(number)).status).toBe('pending_approval');
 

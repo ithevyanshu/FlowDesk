@@ -13,3 +13,9 @@ FROM nginx:1.27-alpine
 COPY docker/nginx/ /etc/nginx/flowdesk/
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
+# Runs as nginx, not root: its pid and temporary files go where that user can write, and conf.d
+# too, for the settings the image fills in when HTTPS is on.
+RUN sed -i -e '/^user /d' -e 's#^pid .*#pid /tmp/nginx.pid;#' /etc/nginx/nginx.conf \
+  && chown -R nginx:nginx /var/cache/nginx /etc/nginx/conf.d
+USER nginx
+EXPOSE 8080 8443

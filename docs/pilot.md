@@ -32,7 +32,7 @@ The first start builds the images (a few minutes), creates the database, applies
 docker compose -f compose.pilot.yml --env-file .env.pilot ps
 ```
 
-All five services should say `Up`; `api` and `postgres` also say `healthy`.
+All five services should say `Up`; `api` and `postgres` also say `healthy`. (`attachments-owner` isn't one of them: it runs for a moment at each start and stops.)
 
 ```powershell
 docker compose -f compose.pilot.yml --env-file .env.pilot stop
@@ -51,7 +51,7 @@ Over plain HTTP anyone on the network can read passwords and tickets. HTTPS need
 
 Then:
 
-1. Put the certificate with its chain in `certs/fullchain.pem` and its key in `certs/privkey.pem` (never committed; `CERTS_DIR` in `.env.pilot` names another folder).
+1. Put the certificate with its chain in `certs/fullchain.pem` and its key in `certs/privkey.pem` (never committed; `CERTS_DIR` in `.env.pilot` names another folder). The web server doesn't run as root: on a Linux server, let user 101 read the key.
 2. In `.env.pilot`, set `APP_URL=https://<the name>`. For a port other than 443, set `HTTPS_PORT` and add it to `APP_URL`.
 3. Allow the port as in step 4 of *Before the week starts*, with `-LocalPort 443`.
 4. Start it with both files, and use both in every later `docker compose` command:
@@ -66,7 +66,7 @@ Port 80 then only sends people on to HTTPS, the session cookie is sent over HTTP
 
 While `SMTP_URL` is empty, every email stays in Mailpit at `http://localhost:8026` on this PC. To send real email:
 
-1. In `.env.pilot`, set `SMTP_URL`, `SMTP_STARTTLS=required` and `MAIL_FROM`. `.env.pilot.example` shows the format.
+1. In `.env.pilot`, set `SMTP_URL` and `MAIL_FROM`. Encryption is required unless `SMTP_STARTTLS` says otherwise. `.env.pilot.example` shows the format.
 2. Give accounts real addresses first: emails to `example.com` or `itsm.local` fail or bounce.
 3. Restart the API:
 
@@ -86,7 +86,7 @@ To go back to Mailpit, empty `SMTP_URL` and `SMTP_STARTTLS`, then restart the AP
 
 ## Set it up for the team (admin, about 30 minutes)
 
-1. **Sign in** at `http://192.168.1.10` with `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` from `.env.pilot`. You're asked to choose your own password first.
+1. **Sign in** at `http://192.168.1.10` with `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` from `.env.pilot`. You're asked to choose your own password first. After that, take `SEED_ADMIN_PASSWORD` out of `.env.pilot`: only the first start needs it.
 2. **Access control** (*Administration, Access control*): the default rules suit most teams. Requesters raise and follow their own incidents and requests; agents and managers work every ticket; problems, changes and assets take a manager or the role for each (*Problem manager*, *Change manager*, *Asset manager*); admins manage people, groups and setup, and can share that out with *People admin* and *Desk setup*. Change a rule only if the team works differently, for example if agents should only see tickets in their groups, or shouldn't see the user directory. Check *SLA definitions* too, and give the **List editor** role to whoever should choose the columns on lists.
 3. **Categories and routing** (*Administration, Categories and routing*): check that each category goes to the pilot team's group.
 4. **The team's group** (*Administration, Groups*, then the group): set its manager (they get SLA escalations). Members are added here, or by the import in step 6.
@@ -148,7 +148,7 @@ Look at these with the team:
 - **Dashboard, range *7 days*:** tickets opened and resolved, SLA met and breached for first response and resolution, how long resolution took.
 - **Feedback tickets and notes:** sort them into fix before launch, later, and won't do.
 - **SLA targets:** were P1 to P4 realistic? (`docs/requirements.md` lists them as starting values.)
-- **Decide:** widen to more teams, run another pilot week, or fix first. Before a wider launch: HTTPS, real email (`SMTP_URL`, `SMTP_STARTTLS=required`), and hosting that doesn't depend on this PC.
+- **Decide:** widen to more teams, run another pilot week, or fix first. Before a wider launch: HTTPS, real email (`SMTP_URL`), and hosting that doesn't depend on this PC.
 
 ## Troubleshooting
 
