@@ -801,6 +801,8 @@ Who works here: a directory for everyone inside, and a record of each employee t
 
 To try it in dev, run `pnpm --filter api db:samples`, then `pnpm --filter api db:samples:hr`: 14 made-up employees in six departments, with Kavya Nair in HR (`SAMPLE_PASSWORD`). Whoever knows that password can open every record, so don't load them where real employees will go.
 
+`pnpm --filter api db:samples:more` then fills the rest: problems, changes, service status, subtasks, linked assets, quotes and invoices, rules, reports, attendance, reviews, hiring and payroll. Its pay and tax rates are round figures, not the law’s, and its invoices are numbered `DEMO-…`: change the prefix in Billing settings before making real ones.
+
 ### HR in the desk and the HR portal
 
 **In the desk.** Whoever uses the desk has the HR pages in the *Modules* menu, under *HR*: HR home, Directory, Organisation chart and their own details, leave, attendance, payslips and reviews, and what they answer for if they manage people. Someone who also has the HR role gets *HR work* too: adding employees, corrections, payroll, setup and the rest. These pages are under `/people` (`/people/home`, `/people/leave`, `/people/payroll`), and links in them stay in the desk.

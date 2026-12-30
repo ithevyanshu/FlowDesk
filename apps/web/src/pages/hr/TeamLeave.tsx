@@ -1,13 +1,33 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { Link } from '../../nav/Link'
 import { api, formatDate } from '../../api'
 import { useHrMe } from '../../hr'
 import { daysText, LEAVE_STATE_LABEL, LeaveState, spanText, todayText, useLoad, type LeaveRequest, type LeaveSpan, type LeaveStateName } from '../../leave'
+import { ListTable, type Column } from '../../ListTable'
 import { RecordHeader } from '../../Record'
 import { ErrorLine, useRun } from '../../RecordParts'
 
 const STATES = Object.keys(LEAVE_STATE_LABEL) as LeaveStateName[]
+
+const blank = <span className="muted">None</span>
+const COLUMNS: Column<LeaveRequest>[] = [
+  { key: 'number', label: 'Number', className: 'num', render: (r) => r.number },
+  { key: 'employee', label: 'Employee', render: (r) => <Link to={`/hr/people/${r.employee.number}`}>{r.employee.name}</Link> },
+  { key: 'type', label: 'Type', render: (r) => r.type },
+  { key: 'dates', label: 'Dates', render: (r) => spanText(r), sortValue: (r) => r.fromDay },
+  { key: 'days', label: 'Days', className: 'qty', render: (r) => r.days, sortValue: (r) => r.days },
+  { key: 'state', label: 'Status', render: (r) => <LeaveState state={r.state} />, text: (r) => LEAVE_STATE_LABEL[r.state] },
+  { key: 'decided', label: 'Decided by', render: (r) => r.decidedBy ?? blank },
+  { key: 'asked', label: 'Asked', className: 'when', render: (r) => formatDate(r.createdAt), sortValue: (r) => r.createdAt },
+]
+/** HR alone gets these from the API. */
+const HR_COLUMNS: Column<LeaveRequest>[] = [
+  { key: 'reason', label: 'Reason', render: (r) => r.reason || blank },
+  { key: 'answer', label: 'Answer', render: (r) => r.note || blank },
+]
+const EMPTY: Record<LeaveStateName, string> = { pending: 'Nobody is waiting for an answer', approved: 'No approved leave', declined: 'No declined requests', cancelled: 'No cancelled requests' }
 
 /** Leave to decide, and who's away when: for managers and HR. Everyone else sees their own days and the holidays. */
 export default function TeamLeave() {
@@ -35,22 +55,23 @@ export default function TeamLeave() {
         </div>
       )}
       <ErrorLine>{error}</ErrorLine>
-      {deciding && data?.length === 0 && <p className="empty">{state === 'pending' ? 'Nobody is waiting for an answer.' : 'None here.'}</p>}
-      {deciding && !!data?.length && (
+      {/* Those waiting are cards, with room for the reason and the answer; the rest are a list to look through. */}
+      {deciding && data && (state !== 'pending' || !data.length) && (
+        <ListTable list="leave-requests" columns={me?.hr ? [...COLUMNS, ...HR_COLUMNS] : COLUMNS} rows={data} rowKey={(r) => r.id} empty={EMPTY[state]} />
+      )}
+      {deciding && state === 'pending' && !!data?.length && (
         <ul className="corrections">
           {data.map((r) => (
             <li key={r.id}>
               <p className="leave-line">
-                <Link to={`/hr/people/${r.employee.number}`}>{r.employee.name}</Link> <strong>{spanText(r)}</strong> {r.state !== 'pending' && <LeaveState state={r.state} />}
+                <Link to={`/hr/people/${r.employee.number}`}>{r.employee.name}</Link> <strong>{spanText(r)}</strong>
               </p>
               <p className="muted small">
                 {r.type}, {daysText(r.days)}, {r.number}, asked {formatDate(r.createdAt)}
-                {r.state !== 'pending' && r.decidedBy && `, decided by ${r.decidedBy}`}
               </p>
               {r.reason && <p className="prewrap">{r.reason}</p>}
-              {r.note && <p className="prewrap">Answer: {r.note}</p>}
               {!!r.alsoAway?.length && <p className="notice">Also away then: {r.alsoAway.join(', ')}</p>}
-              {r.state === 'pending' && <Decide request={r} onDone={reload} />}
+              <Decide request={r} onDone={reload} />
             </li>
           ))}
         </ul>
@@ -109,12 +130,17 @@ interface CalendarData {
   workingDays: number[]
   holidays: { day: string; name: string; calendar: string }[]
 }
+const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: 'narrow', timeZone: 'UTC' })
+const LONG_DAY = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+const at0 = (day: string) => new Date(`${day}T00:00:00Z`)
 const MONTH = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const iso = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10)
 
 /** A month of who's away, one row a person. */
+const thisMonth = () => ({ y: Number(todayText().slice(0, 4)), m: Number(todayText().slice(5, 7)) - 1 })
+
 function LeaveCalendar() {
-  const [at, setAt] = useState(() => ({ y: Number(todayText().slice(0, 4)), m: Number(todayText().slice(5, 7)) - 1 }))
+  const [at, setAt] = useState(thisMonth)
   const [from, to] = [iso(at.y, at.m, 1), iso(at.y, at.m + 1, 0)]
   const { data, error } = useLoad<CalendarData>(`/hr/leave/calendar?from=${from}&to=${to}`)
   const today = todayText()
@@ -123,18 +149,35 @@ function LeaveCalendar() {
   const people = [...new Map((data?.leave ?? []).map((l) => [l.employee.number, l.employee])).values()]
   const holidays = new Map((data?.holidays ?? []).map((h) => [h.day, h.name]))
   const off = (day: string) => holidays.has(day) || (data && !data.workingDays.includes(new Date(`${day}T00:00:00Z`).getUTCDay()))
+  const month = MONTH.format(new Date(Date.UTC(at.y, at.m, 1)))
   return (
     <section aria-labelledby="calendar-title" className="leave-calendar">
-      <div className="related-list-head">
-        <h2 id="calendar-title">{MONTH.format(new Date(Date.UTC(at.y, at.m, 1)))}</h2>
-        <span className="related-list-actions">
-          <button type="button" className="secondary small" onClick={() => move(-1)}>
-            Previous month
-          </button>
-          <button type="button" className="secondary small" onClick={() => move(1)}>
-            Next month
-          </button>
-        </span>
+      <h2 id="calendar-title">Who’s away</h2>
+      <div className="cal-bar">
+        <button type="button" className="secondary icon" aria-label="Previous month" onClick={() => move(-1)}>
+          <ChevronLeft size={16} aria-hidden="true" />
+        </button>
+        <button type="button" className="secondary icon" aria-label="Next month" onClick={() => move(1)}>
+          <ChevronRight size={16} aria-hidden="true" />
+        </button>
+        <h3 aria-live="polite">{month}</h3>
+        <button type="button" className="secondary" disabled={from === `${today.slice(0, 7)}-01`} onClick={() => setAt(thisMonth())}>
+          This month
+        </button>
+        <p className="leave-key muted small">
+          <span>
+            <span className="leave-day approved" /> Approved
+          </span>
+          <span>
+            <span className="leave-day pending" /> Waiting
+          </span>
+          <span>
+            <span className="leave-day approved half" /> Half a day
+          </span>
+          <span>
+            <span className="leave-day off" /> Day off
+          </span>
+        </p>
       </div>
       <ErrorLine>{error}</ErrorLine>
       <div className="table-scroll" role="region" aria-labelledby="calendar-title" tabIndex={0}>
@@ -143,13 +186,23 @@ function LeaveCalendar() {
             <tr>
               <th scope="col">Name</th>
               {days.map((d) => (
-                <th key={d} scope="col" className={[off(d) && 'off', d === today && 'today'].filter(Boolean).join(' ') || undefined} title={holidays.get(d)}>
-                  {Number(d.slice(8))}
+                <th key={d} scope="col" className={[off(d) && 'off', d === today && 'today'].filter(Boolean).join(' ') || undefined} title={`${LONG_DAY.format(at0(d))}${holidays.has(d) ? `: ${holidays.get(d)}` : ''}`}>
+                  <span className="leave-weekday" aria-hidden="true">
+                    {WEEKDAY.format(at0(d))}
+                  </span>
+                  <span className="leave-date">{Number(d.slice(8))}</span>
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
+            {data && !people.length && (
+              <tr className="empty-row">
+                <td colSpan={days.length + 1}>
+                  <div>Nobody you can see is away this month</div>
+                </td>
+              </tr>
+            )}
             {people.map((p) => (
               <tr key={p.number}>
                 <th scope="row">
@@ -158,11 +211,11 @@ function LeaveCalendar() {
                 {days.map((d) => {
                   const l = data!.leave.find((x) => x.employee.number === p.number && x.fromDay <= d && x.toDay >= d)
                   const free = off(d)
-                  if (!l || free) return <td key={d} className={free ? 'off' : undefined} />
+                  if (!l || free) return <td key={d} className={[free && 'off', d === today && 'today'].filter(Boolean).join(' ') || undefined} />
                   const half = (l.halfStart && d === l.fromDay) || (l.halfEnd && d === l.toDay)
                   const label = `${l.type}${half ? ', half a day' : ''}${l.state === 'pending' ? ', not decided yet' : ''}`
                   return (
-                    <td key={d} title={label}>
+                    <td key={d} title={label} className={d === today ? 'today' : undefined}>
                       <span className={`leave-day ${l.state}${half ? ' half' : ''}`}>
                         <span className="sr-only">{label}</span>
                       </span>
@@ -174,20 +227,8 @@ function LeaveCalendar() {
           </tbody>
         </table>
       </div>
-      {data && !people.length && <p className="muted small">Nobody you can see is away this month.</p>}
-      <p className="leave-key muted small">
-        <span>
-          <span className="leave-day approved" /> Approved
-        </span>
-        <span>
-          <span className="leave-day pending" /> Waiting
-        </span>
-        <span>
-          <span className="leave-day approved half" /> Half a day
-        </span>
-      </p>
       {!!data?.holidays.length && (
-        <p className="small">
+        <p className="small muted leave-holidays">
           Holidays:{' '}
           {[...new Set(data.holidays.map((h) => `${Number(h.day.slice(8))}, ${h.name}`))].join('; ')}
         </p>

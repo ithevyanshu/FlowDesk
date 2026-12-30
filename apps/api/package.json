@@ -27,6 +27,7 @@
     "db:samples": "tsx --env-file=.env src/database/sample-data.ts",
     "db:samples:crm": "tsx --env-file=.env src/database/sample-crm.ts",
     "db:samples:hr": "tsx --env-file=.env src/database/sample-hr.ts",
+    "db:samples:more": "tsx --env-file=.env src/database/sample-more.ts",
     "hr:give": "tsx --env-file=.env src/hr/give-hr-role.ts"
   },
   "dependencies": {

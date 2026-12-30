@@ -1553,20 +1553,35 @@ span.filter-join { padding-left: 4px; }
 .leave-card > :not(summary) { margin-top: 12px; }
 .csv-import { display: grid; gap: 12px; justify-items: start; }
 .csv-import p { margin: 0; }
-.leave-calendar { margin-top: 24px; }
+.leave-calendar { margin-top: 32px; }
+.leave-calendar h2 { margin: 0 0 12px; }
+.leave-calendar .cal-bar { margin-bottom: 12px; }
+.leave-calendar .cal-bar h3 { margin: 0 8px; font-size: 16px; min-width: 15ch; }
+.leave-calendar .leave-key { margin: 0 0 0 auto; }
+.leave-holidays { margin: 12px 0 0; }
 .table-scroll:has(.empty-row) { container-type: inline-size; }
 .dash-menu-group { margin: 8px 8px 4px; font-size: 13px; color: var(--muted); }
 .home-choices { display: grid; justify-items: start; gap: 12px; margin: 0 0 20px; padding: 0; border: 0; }
 .home-choices legend { margin-bottom: 12px; padding: 0; font-weight: 500; }
-.table-scroll:has(> .leave-month) { overflow-x: auto; }
-.leave-month { border-collapse: collapse; width: 100%; min-width: 860px; background: var(--surface); font-size: 13px; }
-.leave-month th, .leave-month td { border: 1px solid var(--line); padding: 4px 0; text-align: center; font-weight: 400; height: 24px; }
-.leave-month th:first-child { text-align: left; padding: 4px 12px; min-width: 140px; position: sticky; left: 0; background: var(--surface); }
-.leave-month .off { background: var(--raised); color: var(--muted); }
-.leave-month .today { font-weight: 700; color: var(--accent-ink); }
-.leave-day { display: inline-block; box-sizing: border-box; width: 16px; height: 16px; border-radius: 4px; background: var(--accent); border: 2px solid var(--accent); vertical-align: middle; }
+.table-scroll:has(> .leave-month) { position: relative; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.leave-month { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: 100%; min-width: 960px; background: var(--surface); font-size: 13px; font-variant-numeric: tabular-nums; }
+.leave-month :is(th, td) { border: 0; border-top: 1px solid var(--line); padding: 0; text-align: center; font-weight: 400; height: 40px; }
+.leave-month thead th { border-top: 0; height: 52px; vertical-align: middle; background: var(--surface); }
+.leave-month :is(th, td) + :is(th, td) { border-left: 1px solid var(--line); }
+.leave-month th:first-child { width: 180px; text-align: left; padding: 0 16px; position: sticky; left: 0; z-index: 1; background: var(--surface); overflow-wrap: anywhere; }
+@media (max-width: 640px) { .leave-month { min-width: 900px; } .leave-month th:first-child { width: 128px; padding: 0 12px; } .leave-calendar .leave-key { margin-left: 0; } }
+.leave-month .off, .leave-day.off { background: var(--raised); color: var(--muted); }
+.leave-month td.today { background: var(--accent-soft); }
+.leave-month .empty-row td { height: auto; }
+.leave-weekday { display: block; font-size: 12px; color: var(--muted); }
+.leave-date { display: inline-block; min-width: 24px; box-sizing: border-box; padding: 2px 0; border-radius: 999px; }
+.leave-month .today .leave-date { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.leave-day { display: inline-block; box-sizing: border-box; width: 20px; height: 20px; border-radius: 6px; background: var(--accent); border: 2px solid var(--accent); vertical-align: middle; }
+.leave-day.off { border-color: var(--line); }
 .leave-day.pending { background: transparent; border-style: dashed; }
-.leave-day.half { width: 8px; }
+.leave-day.half { width: 10px; }
+.leave-key .leave-day { width: 14px; height: 14px; border-radius: 4px; margin-right: 4px; vertical-align: -2px; }
+.leave-key .leave-day.half { width: 7px; }
 .leave-key { display: flex; flex-wrap: wrap; gap: 4px 20px; }
 
 /* joining and leaving */
