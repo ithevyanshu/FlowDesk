@@ -6,7 +6,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import type { Db } from '../src/database/db.js';
 import { employeeCorrections, employeePrivate, users } from '../src/database/schema.js';
-import { createApp, createUser, signIn, type TestUser } from './helpers.js';
+import { createApp, createUser, signIn, type TestUser, signUp } from './helpers.js';
 
 const cookieOf = (res: request.Response) =>
   ([] as string[])
@@ -131,10 +131,7 @@ describe('Employee records (e2e)', () => {
   const get = (path: string, cookie: string) => http().get(`/api${path}`).set('Cookie', cookie);
   const workspace = async (who: string) =>
     cookieOf(
-      await http()
-        .post('/api/signup')
-        .send({ organisation: { name: `${who} ${run}`, kind: 'company' }, admin: { name: `${who} Admin`, email: `${who.toLowerCase()}-${run}@example.com`, password: 'people-password-123' }, timeZone: 'Asia/Kolkata' })
-        .expect(201),
+      await signUp(app, { organisation: { name: `${who} ${run}`, kind: 'company' }, admin: { name: `${who} Admin`, email: `${who.toLowerCase()}-${run}@example.com`, password: 'people-password-123' }, timeZone: 'Asia/Kolkata' }),
     );
   const employee = async (name: string, body: object = {}) => (await send('post', '/hr/employees', { name: `${name} ${run}`, ...body }, hr.cookie).expect(201)).body;
 

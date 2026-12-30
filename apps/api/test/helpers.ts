@@ -11,6 +11,10 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { EMAILS_QUEUE } from '../src/notifications/email.jobs.js';
+import { getDrizzleToken } from '@nestjs/drizzle';
+import { eq } from 'drizzle-orm';
+import type { Db } from '../src/database/db.js';
+import { users } from '../src/database/schema.js';
 import type { Role } from '../src/users/user.js';
 
 /**
@@ -58,11 +62,44 @@ export async function joinGroup(app: INestApplication<App>, adminCookie: string,
   return group.id as string;
 }
 
+/** As if they had chosen a password of their own: until then an account opens nothing (account-guard.ts). */
+export async function settle(app: INestApplication<App>, email: string) {
+  await app.get<Db>(getDrizzleToken()).update(users).set({ passwordChangeRequired: false }).where(eq(users.email, email.toLowerCase()));
+}
+
+/** Signs in with a password someone was handed, past the step where they choose their own. */
+export async function signInFirst(app: INestApplication<App>, email: string, password: string) {
+  await settle(app, email);
+  return signIn(app, email, password);
+}
+
+/** The link in the newest email to someone, once it has come: these are sent after the answer. */
+export async function emailedLink(app: INestApplication<App>, email: string, after = 0) {
+  for (const deadline = Date.now() + 5000; Date.now() < deadline; await new Promise((r) => setTimeout(r, 20))) {
+    const mails = mailbox(app).filter({ to: email.toLowerCase() });
+    if (mails.length > after) return { subject: mails.at(-1)!.subject, token: /[?&]token=([\w.-]+)/.exec(mails.at(-1)!.html ?? '')?.[1], count: mails.length };
+  }
+  throw new Error(`No email came to ${email}`);
+}
+
+export interface NewWorkspace {
+  organisation: { name: string; kind: string };
+  admin: { name: string; email: string; password: string };
+  timeZone?: string;
+}
+
+/** Signs up a workspace and follows the link in the email. The answer is its admin's session. */
+export async function signUp(app: INestApplication<App>, { admin: { password, ...admin }, ...body }: NewWorkspace): Promise<request.Response> {
+  await request(app.getHttpServer()).post('/api/signup').send({ ...body, admin }).expect(202);
+  const { token } = await emailedLink(app, admin.email);
+  return request(app.getHttpServer()).post('/api/signup/confirm').send({ token, password }).expect(201);
+}
+
 /** Creates a fresh user through the admin API and returns their id and session cookie. */
 export async function createUser(app: INestApplication<App>, adminCookie: string, roles: Role[] = ['requester']) {
   const user = { email: `${roles[0]}-${randomUUID()}@example.com`, name: `Test ${roles.join('/')}`, password: 'test-password-123', roles };
   const { body } = await request(app.getHttpServer()).post('/api/users').set('Cookie', adminCookie).send(user).expect(201);
-  return { id: body.id as string, ...user, cookie: await signIn(app, user.email, user.password) };
+  return { id: body.id as string, ...user, cookie: await signInFirst(app, user.email, user.password) };
 }
 
 /** The emails the app has sent. */

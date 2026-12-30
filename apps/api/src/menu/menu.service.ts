@@ -5,7 +5,7 @@ import { ConfigRecorder } from '../config-sets/recorder.service.js';
 import type { Db } from '../database/db.js';
 import { auditLog, menuSections } from '../database/schema.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
-import { hasRole, isStaff, type User } from '../users/user.js';
+import { hasRole, usesDesk, type User } from '../users/user.js';
 import type { MenuSectionDto, UpdateMenuSectionDto } from './menu.schemas.js';
 
 type Tx = Pick<Db, 'insert' | 'update' | 'delete' | 'select' | 'execute'>;
@@ -30,7 +30,7 @@ export class MenuService {
 
   /** Those in someone's own menu. Only staff have one, and admins see every section. */
   async mine(user: User) {
-    if (!isStaff(user)) return [];
+    if (!usesDesk(user)) return [];
     const all = await this.list();
     return all
       .filter((s) => !s.roles.length || hasRole(user, 'admin') || s.roles.some((r) => user.roles.includes(r)))

@@ -33,9 +33,12 @@ export type FilterOperator =
   | 'BEFORE'
   | 'AFTER'
   | 'LASTDAYS'
+  | 'NEXTDAYS'
+  | 'OLDERDAYS'
+  | 'OLDERHOURS'
 
 /** Longest first, so a term is read with the right one (<= before <). */
-const BY_LENGTH: FilterOperator[] = ['ISNOTEMPTY', 'STARTSWITH', 'ENDSWITH', 'LASTDAYS', 'ISEMPTY', 'NOTLIKE', 'BEFORE', 'NOTIN', 'AFTER', 'LIKE', 'IN', 'ON', '!=', '<=', '>=', '=', '<', '>']
+const BY_LENGTH: FilterOperator[] = ['ISNOTEMPTY', 'STARTSWITH', 'OLDERHOURS', 'OLDERDAYS', 'ENDSWITH', 'LASTDAYS', 'NEXTDAYS', 'ISEMPTY', 'NOTLIKE', 'BEFORE', 'NOTIN', 'AFTER', 'LIKE', 'IN', 'ON', '!=', '<=', '>=', '=', '<', '>']
 
 export const OPERATOR_LABEL: Record<FilterOperator, string> = {
   '=': 'is',
@@ -56,19 +59,25 @@ export const OPERATOR_LABEL: Record<FilterOperator, string> = {
   BEFORE: 'before',
   AFTER: 'after',
   LASTDAYS: 'in the last',
+  NEXTDAYS: 'in the next',
+  OLDERDAYS: 'older (days)',
+  OLDERHOURS: 'older (hours)',
 }
 
 export const OPERATORS_FOR: Record<FilterKind, FilterOperator[]> = {
   text: ['=', '!=', 'LIKE', 'NOTLIKE', 'STARTSWITH', 'ENDSWITH', 'ISEMPTY', 'ISNOTEMPTY'],
   choice: ['=', '!=', 'IN', 'NOTIN', 'ISEMPTY', 'ISNOTEMPTY'],
   number: ['=', '!=', '<', '<=', '>', '>=', 'ISEMPTY', 'ISNOTEMPTY'],
-  date: ['ON', 'BEFORE', 'AFTER', 'LASTDAYS', 'ISEMPTY', 'ISNOTEMPTY'],
-  day: ['ON', 'BEFORE', 'AFTER', 'LASTDAYS', 'ISEMPTY', 'ISNOTEMPTY'],
+  date: ['ON', 'BEFORE', 'AFTER', 'LASTDAYS', 'NEXTDAYS', 'OLDERDAYS', 'OLDERHOURS', 'ISEMPTY', 'ISNOTEMPTY'],
+  day: ['ON', 'BEFORE', 'AFTER', 'LASTDAYS', 'NEXTDAYS', 'OLDERDAYS', 'ISEMPTY', 'ISNOTEMPTY'],
   boolean: ['='],
 }
 
 /** The operators that take no value. */
 export const NO_VALUE: FilterOperator[] = ['ISEMPTY', 'ISNOTEMPTY']
+
+/** The date operators that take a length of time from now, and what it's counted in. */
+export const TIME_SPAN: Partial<Record<FilterOperator, 'day' | 'hour'>> = { LASTDAYS: 'day', NEXTDAYS: 'day', OLDERDAYS: 'day', OLDERHOURS: 'hour' }
 
 export interface Condition {
   field: string
@@ -105,7 +114,11 @@ export function describeCondition(c: Condition, fields: FilterField[]): string {
   const field = fields.find((f) => f.key === c.field)
   const label = field?.label ?? c.field
   if (NO_VALUE.includes(c.op)) return `${label} ${OPERATOR_LABEL[c.op]}`
-  if (c.op === 'LASTDAYS') return `${label} in the last ${c.value} ${c.value === '1' ? 'day' : 'days'}`
+  const unit = TIME_SPAN[c.op]
+  if (unit) {
+    const span = `${c.value} ${unit}${c.value === '1' ? '' : 's'}`
+    return `${label} ${c.op === 'LASTDAYS' ? `in the last ${span}` : c.op === 'NEXTDAYS' ? `in the next ${span}` : `more than ${span} ago`}`
+  }
   const name = (v: string) => field?.choices?.find((x) => x.value === v)?.label ?? v
   const value =
     field?.kind === 'boolean'

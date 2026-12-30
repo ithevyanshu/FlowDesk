@@ -11,7 +11,7 @@ export const OPERATOR = {
   email: '[contact email]',
   /** When the terms last changed, and the privacy notice. */
   updated: '17 December 2026',
-  privacyUpdated: '29 December 2026',
+  privacyUpdated: '30 December 2026',
   host: 'Amazon Web Services (AWS)',
   region: '[AWS region]',
   emailProvider: '[email provider]',

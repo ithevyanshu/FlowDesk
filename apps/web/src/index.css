@@ -1638,3 +1638,57 @@ span.filter-join { padding-left: 4px; }
   .topic-row { grid-template-columns: minmax(0, 1fr); }
   .topic-row > :is(.topic-address, .stage-actions) { grid-column: 1; grid-row: auto; }
 }
+
+/* The bell: what notification rules told someone. */
+.bell { position: relative; flex: none; }
+.bell-btn { position: relative; width: 40px; height: 40px; background: transparent; color: var(--text-2); border-radius: 20px; }
+.bell-btn:hover { filter: none; background: var(--raised); }
+.bell-count { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: var(--accent); color: var(--on-accent, #fff); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.bell-panel {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; width: min(380px, calc(100vw - 32px)); max-height: min(560px, calc(100dvh - 76px)); box-sizing: border-box; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin;
+  background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 12px var(--menu-shadow);
+}
+.bell-head { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.bell-head h2 { margin: 0; font-size: 15px; }
+.bell-panel > p { margin: 0; padding: 16px; font-size: 14px; }
+.bell-panel ul { list-style: none; margin: 0; padding: 4px; display: grid; gap: 2px; }
+.bell-item { display: grid; gap: 2px; padding: 8px 12px; border-radius: 8px; color: var(--text); font-size: 14px; }
+.bell-item:hover { background: var(--raised); text-decoration: none; }
+.bell-item span { color: var(--muted); font-size: 13px; }
+.bell-item .bell-body { color: var(--text-2); white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.bell-item strong { font-weight: 400; overflow-wrap: anywhere; }
+.bell-item.unread { background: var(--accent-soft); }
+.bell-item.unread strong { font-weight: 600; }
+.portalbar .bell { margin-left: auto; }
+.portalbar .bell + .account { margin-left: -16px; }
+@media (max-width: 480px) {
+  .bell-panel { position: fixed; top: 64px; left: 16px; right: 16px; width: auto; }
+}
+
+/* A notification rule: its conditions sit in the form, not in a filter of their own. */
+.form .filter-choices.filter-value { border: 0; padding: 0; border-radius: 0; display: flex; gap: 4px 12px; }
+.rule-form fieldset > p, .rule-form > p { margin: 0; }
+.rule-form .field-label { font-size: 14px; color: var(--text-2); }
+.rule-form .record-grid { align-items: start; }
+.rule-picks { display: flex; flex-wrap: wrap; gap: 8px; }
+.rule-words { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rule-matches { margin: 0; padding-left: 20px; font-size: 14px; }
+.rule-sent { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.rule-sent li { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+
+/* Two-step sign-in. */
+.qr-code { width: 200px; height: 200px; border-radius: 8px; fill: #000; }
+.qr-code .qr-back { fill: #fff; }
+.two-step { max-width: 420px; }
+.setup-key { overflow-wrap: anywhere; user-select: all; }
+.recovery-codes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+
+/* A change an AI agent suggests: nothing happens until its button is clicked. */
+.chat-proposal { justify-self: stretch; display: grid; gap: 8px; padding: 12px; border: 1px solid var(--accent); border-radius: 8px; font-size: 14px; }
+.chat-proposal p { margin: 0; overflow-wrap: anywhere; }
+.held-actions { display: inline-flex; gap: 12px; margin-left: 8px; }
+.form + section.form { margin-top: 16px; }
+section.form > h2:first-child { margin-top: 0; }
+.lobby .two-step { width: 100%; justify-items: stretch; }
+.lobby .two-step .actions { justify-content: stretch; align-items: stretch; }
+.lobby .two-step .actions button { flex: 1; margin: 0; height: 40px; }

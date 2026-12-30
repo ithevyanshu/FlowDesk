@@ -11,7 +11,8 @@ import { RecordHeader } from '../Record'
 /** Browse and search the knowledge base. */
 export default function Knowledge({ user }: { user: User }) {
   const paths = usePaths()
-  const staff = isStaff(user)
+  // Drafts are for people who write articles.
+  const staff = isStaff(user) || can(user, 'knowledge', 'write')
   const [params, setParams] = useSearchParams()
   const [q, setQ] = useState(params.get('q') ?? '')
   const category = params.get('category') ?? ''
@@ -39,7 +40,7 @@ export default function Knowledge({ user }: { user: User }) {
         actions={
           !paths.portal && (
             <>
-              {isStaff(user) && <ExportButton table="knowledge" />}
+              {staff && <ExportButton table="knowledge" />}
               {can(user, 'knowledge', 'create') && (
                 <Link to="/kb/new" className="button">
                   New article

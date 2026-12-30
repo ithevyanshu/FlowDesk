@@ -35,7 +35,7 @@ export default function ServiceStatusPage({ user }: { user: User }) {
       <RecordHeader
         title="Service status"
         meta={page && (page.services.length === 0 ? undefined : wrong === 0 ? 'Everything is working' : wrong === 1 ? '1 service has trouble' : `${wrong} services have trouble`)}
-        related={!portal && user.roles.includes('admin') ? [{ to: '/status/services', label: 'Set up services' }] : undefined}
+        related={!portal && can(user, 'services', 'write') ? [{ to: '/status/services', label: 'Set up services' }] : undefined}
         actions={
           !portal &&
           can(user, 'status_notices', 'create') &&
@@ -52,7 +52,7 @@ export default function ServiceStatusPage({ user }: { user: User }) {
         <NoticeCard key={n.id} notice={n} staff={staff} services={page.services} onChanged={load} />
       ))}
       {page && page.services.length === 0 && (
-        <p className="empty">No services are listed yet.{user.roles.includes('admin') && !portal && <> Add the ones people ask about, such as email or VPN, under <Link to="/status/services">Set up services</Link>.</>}</p>
+        <p className="empty">No services are listed yet.{can(user, 'services', 'write') && !portal && <> Add the ones people ask about, such as email or VPN, under <Link to="/status/services">Set up services</Link>.</>}</p>
       )}
       {page && page.services.length > 0 && (
         <ul className="service-list">

@@ -1,5 +1,5 @@
 import { Link } from '../nav/Link'
-import { can, isStaff, type User } from '../api'
+import { can, seesEveryDeal, type User } from '../api'
 import { dealColumns, dealFilterFields, type Deal } from '../deals'
 import { useFields } from '../fields'
 import { PagedList } from '../PagedList'
@@ -22,7 +22,7 @@ export default function DealsList({ me }: { me: User }) {
         { label: 'All', query: { kind: '', quiet: '' } },
       ]}
       queues={
-        isStaff(me)
+        seesEveryDeal(me)
           ? [
               { label: 'Every owner', query: { owner: '' } },
               { label: 'Mine', query: { owner: 'me' } },

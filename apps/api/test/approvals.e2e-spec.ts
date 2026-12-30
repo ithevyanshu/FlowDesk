@@ -126,6 +126,25 @@ describe('Service catalog and approvals (e2e)', () => {
     expect(activity.map((a: { action: string }) => a.action)).toEqual(['created', 'auto_approved', 'routed']);
   });
 
+  it('lets nobody approve what they asked for, or raised for someone else', async () => {
+    const raise = (who: TestUser, catalogItemId: string, extra: object = {}) =>
+      http().post('/api/tickets').set('Cookie', who.cookie).send({ type: 'service_request', title: 'VPN for me', catalogItemId, formData: { reason: 'Remote work' }, ...extra }).expect(201);
+    // Their own step is left out; the others' stay.
+    const { body: shared } = await raise(manager, (await item([manager.id, security.id])).id);
+    expect(shared.status).toBe('pending_approval');
+    await decide(manager, shared.number, 'approve').expect(403);
+    await decide(security, shared.number, 'approve').expect(200);
+
+    // The only approver asks: an admin decides, rather than nobody.
+    const { body: alone } = await raise(manager, (await item([manager.id])).id);
+    expect(alone.status).toBe('pending_approval');
+    expect(await inbox(manager)).not.toContain(alone.number);
+    await decide(manager, alone.number, 'approve').expect(403);
+    const { body: steps } = await http().get(`/api/tickets/${alone.number}/approvals`).set('Cookie', admin).expect(200);
+    expect(steps.steps).toHaveLength(1);
+    expect(steps.steps[0].approver.id).not.toBe(manager.id);
+  });
+
   it('keeps the chain a request was raised with, whatever the catalog says later', async () => {
     const catalogItem = await item([manager.id]);
     const ticket = await order(catalogItem.id);

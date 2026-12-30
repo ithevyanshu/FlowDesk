@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link } from '../../nav/Link'
 import { api } from '../../api'
 import { MonthPicker, monthText, moveMonth } from '../../attendance'
 import { formatDay } from '../../hr'

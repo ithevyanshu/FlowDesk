@@ -1,6 +1,27 @@
-export type Role = 'requester' | 'agent' | 'approver' | 'manager' | 'admin' | 'list_editor' | 'sales' | 'customer' | 'hr'
+export type Role =
+  | 'requester'
+  | 'agent'
+  | 'approver'
+  | 'manager'
+  | 'admin'
+  | 'list_editor'
+  | 'sales'
+  | 'customer'
+  | 'hr'
+  | 'viewer'
+  | 'problem_manager'
+  | 'change_manager'
+  | 'asset_manager'
+  | 'knowledge_editor'
+  | 'desk_setup'
+  | 'people_admin'
+  | 'sales_manager'
 /** The roles admins give people here. Customer comes with portal access, on a contact's page, and HR from someone in HR. */
-export const ROLES: Role[] = ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor', 'sales']
+export const ROLE_GROUPS: { name: string; roles: Role[] }[] = [
+  { name: 'Main roles', roles: ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor', 'sales', 'sales_manager'] },
+  { name: 'One part of the desk', roles: ['viewer', 'problem_manager', 'change_manager', 'asset_manager', 'knowledge_editor', 'desk_setup', 'people_admin'] },
+]
+export const ROLES: Role[] = ROLE_GROUPS.flatMap((g) => g.roles)
 export const ROLE_LABEL: Record<Role, string> = {
   requester: 'Requester',
   agent: 'Agent',
@@ -11,17 +32,33 @@ export const ROLE_LABEL: Record<Role, string> = {
   sales: 'Sales',
   customer: 'Customer',
   hr: 'HR',
+  viewer: 'Viewer',
+  problem_manager: 'Problem manager',
+  change_manager: 'Change manager',
+  asset_manager: 'Asset manager',
+  knowledge_editor: 'Knowledge editor',
+  desk_setup: 'Desk setup',
+  people_admin: 'People admin',
+  sales_manager: 'Sales manager',
 }
 export const ROLE_NOTE: Record<Role, string> = {
   requester: 'Raises and follows their own tickets',
-  agent: 'Works tickets in their groups',
+  agent: 'Works tickets, and writes help articles. Problems, changes and assets take a role below',
   approver: 'Decides catalog requests',
-  manager: 'Gets SLA escalations',
+  manager: 'Works every desk module, and gets SLA escalations',
   admin: 'Manages people and setup',
   list_editor: 'Chooses the columns everyone sees on lists',
   sales: 'Works their own deals, with companies and contacts, once the CRM is on. No tickets',
   customer: 'Signs in to the customer portal, and nothing else',
   hr: 'Opens every employee record. Given by HR, not by admins',
+  viewer: 'Reads every desk module and report, but not deals, and changes nothing',
+  problem_manager: 'Works problems, and reads the incidents behind them',
+  change_manager: 'Works changes, and sets up boards, templates and blackout windows',
+  asset_manager: 'Keeps assets and asset classes',
+  knowledge_editor: 'Writes, publishes and archives help articles',
+  desk_setup: 'Sets up the catalog, categories, groups, SLAs and status page',
+  people_admin: 'Adds people, gives everyday roles, and sends password links. Not for admins, HR or anyone with a wider role',
+  sales_manager: 'Works everyone’s deals, and sets up the deal stages, once the CRM is on',
 }
 
 export interface User {
@@ -32,11 +69,16 @@ export interface User {
   roles: Role[]
   /** An admin chose the password: the app asks for a new one before anything else. */
   passwordChangeRequired?: boolean
+  /** The workspace asks for a second step, and this account has none yet: the same, for setting it up. */
+  twoStepRequired?: boolean
   availability?: Availability
   /** What this person's roles let them do with each table, by the access rules (from /me). */
   access?: Partial<Record<AccessTable, Record<AclOperation, boolean>>>
   /** The workspace keeps employee records: this person has the directory, and their own record. */
   hrEnabled?: boolean
+  /** Whether they have an employee record, and whether HR's records of others are theirs to work with: a team, or everyone's for HR. From /hr/me. */
+  hrRecord?: boolean
+  hrTeam?: boolean
   /** For a customer: whether they see everyone's tickets at their company. */
   companyTickets?: boolean
 }
@@ -132,6 +174,8 @@ export interface AclFieldInfo {
 export interface AclRuleList {
   rules: AclRule[]
   fields: Partial<Record<AccessTable, AclFieldInfo[]>>
+  /** Fields only admins may use until a rule lets others in. */
+  closed: Partial<Record<AccessTable, string[]>>
   /** The conditions a rule can take, for the tables whose records belong to someone. */
   conditions: Partial<Record<AccessTable, AclCondition[]>>
   /** The tables this workspace uses. */
@@ -162,6 +206,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   if (!res.ok) {
     const data = await res.json().catch(() => ({}))
     const message = Array.isArray(data.message) ? data.message.join('; ') : (data.message ?? res.statusText)
+    // The workspace started asking for something while the app was open: a fresh start shows its page.
+    if (data.errorCode === 'two_step_required' || data.errorCode === 'password_change_required') window.location.reload()
     throw new ApiError(res.status, message, data)
   }
   return res.status === 204 ? (undefined as T) : res.json()
@@ -469,6 +515,8 @@ export interface GroupMember {
   email: string
   active: boolean
   availability?: Availability
+  /** What they may be given: each takes a role of its own. */
+  works?: { tickets: boolean; problems: boolean; changes: boolean }
 }
 
 export interface Group {
@@ -563,8 +611,11 @@ export const PRIORITY_LABEL: Record<Priority, string> = {
 
 /** Companies, contacts or deals: activities on whichever of them they see. */
 export const seesCustomers = (user: User) => can(user, 'companies', 'read') || can(user, 'contacts', 'read') || can(user, 'deals', 'read')
-/** Sales people who aren't staff too: their menu and home page are about deals, and tickets aren't theirs. */
-export const isSales = (user: User) => !isStaff(user) && user.roles.includes('sales') && can(user, 'deals', 'read')
+const hasRole = (user: User, ...roles: Role[]) => roles.some((r) => user.roles.includes(r))
+/** Sales people who don't use the desk too: their menu and home page are about deals, and tickets aren't theirs. */
+export const isSales = (user: User) => !usesDesk(user) && hasRole(user, 'sales', 'sales_manager') && can(user, 'deals', 'read')
+/** Whether they look after other people's deals as well as their own. */
+export const seesEveryDeal = (user: User) => !isSales(user) || hasRole(user, 'sales_manager')
 
 /** Works with every employee record. */
 export const isHr = (user: User) => !!user.hrEnabled && user.roles.includes('hr')
@@ -572,16 +623,29 @@ export const isHr = (user: User) => !!user.hrEnabled && user.roles.includes('hr'
 /** Someone from outside: they get the portal, without what's for the workspace's own people. */
 export const isCustomer = (user: User) => user.roles.includes('customer')
 
+/** Agents, managers and admins: they work tickets. */
 export const isStaff = (user: User) => user.roles.some((r) => r === 'agent' || r === 'manager' || r === 'admin')
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 export const formatDate = (iso: string) => dateTime.format(new Date(iso))
 
-/** Staff who may add to or change a table that imports from files (/import). */
+/** Everyone whose place is the desk: those who work tickets, and those with a role for one part of it. */
+export const usesDesk = (user: User) => isStaff(user) || hasRole(user, ...ROLE_GROUPS[1].roles)
+/** Whether ticket lists are the desk's for them, rather than their own tickets. */
+export const readsTickets = (user: User) => isStaff(user) || hasRole(user, 'viewer', 'problem_manager')
+/** Who may have something to approve: agents too, when they're in a change board's group. */
+export const seesApprovals = (user: User) => isStaff(user) || hasRole(user, 'approver', 'change_manager')
+/** Who sets up what a module runs on, as the API's policies have it. */
+export const setsUp = (user: User, what: 'changes' | 'assets' | 'deals') =>
+  can(user, what, 'read') && hasRole(user, 'admin', ({ changes: 'change_manager', assets: 'asset_manager', deals: 'sales_manager' } as const)[what])
+
+/** People at the desk who may add to or change a table that imports from files (/import). */
 export const canImport = (user: User) =>
-  isStaff(user) && (['incidents', 'requests', 'problems', 'changes', 'assets', 'companies', 'contacts', 'groups', 'categories', 'knowledge'] as const).some((t) => can(user, t, 'create') || can(user, t, 'write'))
+  usesDesk(user) && (['incidents', 'requests', 'problems', 'changes', 'assets', 'companies', 'contacts', 'groups', 'categories', 'knowledge'] as const).some((t) => can(user, t, 'create') || can(user, t, 'write'))
 
 export const isStaffRoles = (roles: Role[]) => roles.some((r) => r === 'agent' || r === 'manager' || r === 'admin')
+/** Who a group can have: it owns problems, changes and assets as well as tickets. */
+export const joinsGroups = (roles: Role[]) => isStaffRoles(roles) || roles.some((r) => r === 'problem_manager' || r === 'change_manager' || r === 'asset_manager')
 
 export type KbStatus = 'draft' | 'published' | 'archived'
 export const KB_STATUS_LABEL: Record<KbStatus, string> = { draft: 'Draft', published: 'Published', archived: 'Archived' }

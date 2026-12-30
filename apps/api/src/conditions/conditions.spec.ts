@@ -8,6 +8,7 @@ const fields: FilterFields = {
   priority: { kind: 'choice', expr: sql`priority`, choices: ['P1', 'P2', 'P3'] },
   title: { kind: 'text', expr: sql`title` },
   opened: { kind: 'date', expr: sql`created_at` },
+  due: { kind: 'day', expr: sql`due_on` },
   u_cost: { kind: 'number', expr: sql`cost` },
 };
 const dialect = new PgDialect();
@@ -48,5 +49,18 @@ describe('condition filters', () => {
     const { sql: text, params } = render('openedON2026-12-01^openedLASTDAYS7');
     expect(text).toBe('((created_at at time zone $1)::date = $2::date and created_at >= now() - make_interval(days => $3))');
     expect(params).toEqual(['Asia/Kolkata', '2026-12-01', 7]);
+  });
+
+  it('measures time from now, ahead and behind', () => {
+    const { sql: text, params } = render('openedNEXTDAYS3^openedOLDERDAYS2^openedOLDERHOURS4^dueNEXTDAYS30^dueOLDERDAYS1');
+    expect(text).toContain('created_at between now() and now() + make_interval(days => $1)');
+    expect(text).toContain('created_at < now() - make_interval(days => $2)');
+    expect(text).toContain('created_at < now() - make_interval(hours => $3)');
+    // A day has no time of its own: it counts from today in the workspace's time zone.
+    expect(text).toContain('due_on between (now() at time zone $4)::date and (now() at time zone $5)::date + $6::int');
+    expect(text).toContain('due_on < (now() at time zone $7)::date - $8::int');
+    expect(params).toEqual([3, 2, 4, 'Asia/Kolkata', 'Asia/Kolkata', 30, 'Asia/Kolkata', 1]);
+    expect(() => parseConditions('dueOLDERHOURS4', fields)).toThrow(/can't use OLDERHOURS/);
+    expect(() => parseConditions('openedOLDERHOURSx', fields)).toThrow(/number of hours/);
   });
 });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link, useLocation, useParams } from 'react-router'
+import { useLocation, useParams } from 'react-router'
+import { Link } from '../../nav/Link'
 import { api, ApiError, formatDate } from '../../api'
 import { describeHr, EmployeeState, formatDay, PRIVATE_FIELDS, TYPE_LABEL, useHrMe, type Correction, type Employee, type HrLogEntry, type PrivateDetails } from '../../hr'
 import { RecordHeader } from '../../Record'
@@ -16,7 +17,7 @@ import { ChecklistPanel, DeleteRecord, HandoverPanel } from './MovesPanel'
 /** The person signed in's own record. */
 export function MyDetails() {
   const me = useHrMe()
-  const inPortal = useLocation().pathname.startsWith('/hr')
+  const inPortal = !useLocation().pathname.startsWith('/account')
   if (!me) return <Loading />
   if (!me.number)
     return (

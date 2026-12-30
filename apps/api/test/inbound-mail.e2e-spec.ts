@@ -59,17 +59,18 @@ describe('Tickets by email (e2e)', () => {
     password: 'mailbox-password',
     folder: 'INBOX',
     unknownSenders: 'ignore',
+    authServer: 'mx.example.com',
     ...over,
   });
   const save = (over: object = {}) => http().put('/api/inbound-mail').set('Cookie', admin).send(settings(over));
   const get = async (path: string, cookie = admin) => (await http().get(`/api/${path}`).set('Cookie', cookie).expect(200)).body;
 
   /** An email in the mailbox, then a check of it; answers what became of it. */
-  const receive = async (from: string, { subject = 'Printer is jammed', text = 'It says PC LOAD LETTER.', headers = [] as string[], id = `<${randomUUID()}@client.example>`, raw = '' } = {}) => {
-    box.put([`Message-ID: ${id}`, `From: Someone <${from}>`, `To: ${support}`, `Subject: ${subject}`, ...headers, ...(raw ? [raw] : ['Content-Type: text/plain; charset=utf-8', '', text])].join('\n'));
+  const receive = async (from: string, { subject = 'Printer is jammed', text = 'It says PC LOAD LETTER.', headers = [] as string[], checked = 'mx.example.com; dmarc=pass', id = `<${randomUUID()}@client.example>`, raw = '' } = {}) => {
+    box.put([`Authentication-Results: ${checked}`, `Message-ID: ${id}`, `From: Someone <${from}>`, `To: ${support}`, `Subject: ${subject}`, ...headers, ...(raw ? [raw] : ['Content-Type: text/plain; charset=utf-8', '', text])].join('\n'));
     const { body } = await http().post('/api/inbound-mail/check').set('Cookie', admin).expect(200);
     expect(body.mailbox.lastError).toBeNull();
-    return body.emails[0] as { outcome: string; note: string | null; from: string; ticket: { id: string; number: string } | null };
+    return body.emails[0] as { id: string; outcome: string; note: string | null; from: string; ticket: { id: string; number: string } | null };
   };
   const withFiles = (text: string, files: [name: string, content: Buffer][]) =>
     [
@@ -177,6 +178,8 @@ describe('Tickets by email (e2e)', () => {
   it('ignores unknown senders, or gives them an account, as the workspace chooses', async () => {
     const stranger = `new-${randomUUID()}@example.com`;
     expect(await receive(stranger)).toMatchObject({ outcome: 'ignored', note: 'No account has this address', ticket: null });
+    // A run of this file within the last hour leaves its flood of new people behind.
+    await app.get<Db>(getDrizzleToken()).execute(sql`update audit_log set created_at = created_at - interval '2 hours' where entity_type = 'user' and action = 'created' and actor_id is null`);
     await save({ password: undefined, unknownSenders: 'create' }).expect(200);
     const email = await receive(stranger);
     expect(email.outcome).toBe('ticket');
@@ -227,13 +230,13 @@ describe('Tickets by email (e2e)', () => {
 
   it('stops a sender who raises too many tickets, and reads on after a failure', async () => {
     const noisy = await createUser(app, admin);
-    for (let i = 0; i < 20; i++) box.put(`Message-ID: <${randomUUID()}@x>\nFrom: ${noisy.email}\nSubject: Alert ${i}\n\nAlert`);
+    for (let i = 0; i < 20; i++) box.put(`Authentication-Results: mx.example.com; dmarc=pass\nMessage-ID: <${randomUUID()}@x>\nFrom: ${noisy.email}\nSubject: Alert ${i}\n\nAlert`);
     expect((await receive(noisy.email)).note).toMatch(/More than 20 tickets/);
 
     box.down = 'The server refused the user name or password.';
     const { body } = await http().post('/api/inbound-mail/check').set('Cookie', admin).expect(200);
     expect(body.mailbox.lastError).toBe('The server refused the user name or password.');
-    box.put(`Message-ID: <${randomUUID()}@x>\nFrom: ${requester.email}\nSubject: Sent while it was down\n\nHi`);
+    box.put(`Authentication-Results: mx.example.com; dmarc=pass\nMessage-ID: <${randomUUID()}@x>\nFrom: ${requester.email}\nSubject: Sent while it was down\n\nHi`);
     box.down = null;
     await app.get(InboundMailService).pollAll();
     const state = await get('inbound-mail');
@@ -242,12 +245,42 @@ describe('Tickets by email (e2e)', () => {
   });
 
   it('reads a mailbox once at a time, and no longer once removed', async () => {
-    box.put(`Message-ID: <${randomUUID()}@x>\nFrom: ${requester.email}\nSubject: Only once please\n\nHi`);
+    box.put(`Authentication-Results: mx.example.com; dmarc=pass\nMessage-ID: <${randomUUID()}@x>\nFrom: ${requester.email}\nSubject: Only once please\n\nHi`);
     const service = app.get(InboundMailService);
     await Promise.all([service.pollAll(), service.pollAll(), service.pollAll()]);
     expect((await get('inbound-mail')).emails.filter((e: { subject: string }) => e.subject === 'Only once please')).toHaveLength(1);
     await http().delete('/api/inbound-mail').set('Cookie', admin).expect(204);
     expect((await get('inbound-mail')).mailbox).toBeNull();
     expect(await service.pollAll()).toEqual({ read: 0 });
+  });
+
+  it('holds an email nothing proves the sender of, until an admin lets it in', async () => {
+    await save().expect(200);
+    const forged = { subject: 'Reset my password please', checked: 'mx.example.com; spf=pass smtp.mailfrom=me@evil.example; dkim=none' };
+    const held = await receive(requester.email, { ...forged, headers: ['Authentication-Results: mx.example.com; dmarc=pass'] });
+    expect(held).toMatchObject({ outcome: 'held', ticket: null, note: 'mx.example.com could not confirm who sent it' });
+    expect(await receive(requester.email, { ...forged, checked: 'other.example.net; dmarc=pass' })).toMatchObject({ outcome: 'held', note: expect.stringContaining('other.example.net') });
+    const act = (id: string, what: string, cookie = admin) => http().post(`/api/inbound-mail/emails/${id}/${what}`).set('Cookie', cookie);
+    await act(held.id, 'release', agent.cookie).expect(403);
+    const { body } = await act(held.id, 'release').expect(200);
+    expect(body.emails.find((e: { id: string }) => e.id === held.id)).toMatchObject({ outcome: 'ticket', ticket: { number: expect.any(String) } });
+    await act(held.id, 'release').expect(404);
+
+    const unwanted = await receive(requester.email, forged);
+    await act(unwanted.id, 'discard').expect(200);
+    await act(unwanted.id, 'release').expect(404);
+    const gone = await receive(requester.email, forged);
+    box.messages.pop();
+    await act(gone.id, 'release').expect(409);
+    expect((await get('inbound-mail')).emails.find((e: { id: string }) => e.id === gone.id).outcome).toBe('held');
+  });
+
+  it('gives a flood of strangers no accounts past the twentieth', async () => {
+    await save({ unknownSenders: 'create' }).expect(200);
+    const db = app.get<Db>(getDrizzleToken());
+    await db.execute(sql`insert into audit_log (org_id, entity_type, entity_id, action, changes) select org_id, 'user', gen_random_uuid(), 'created', '{}' from mailboxes, generate_series(1, 20)`);
+    const from = `stranger-${randomUUID()}@example.com`;
+    expect(await receive(from)).toMatchObject({ outcome: 'held', note: expect.stringContaining('More than 20 new people') });
+    expect((await get('users')).some((u: { email: string }) => u.email === from)).toBe(false);
   });
 });

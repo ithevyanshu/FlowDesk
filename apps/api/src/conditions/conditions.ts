@@ -26,8 +26,11 @@ export type FilterFields = Record<string, FilterField>;
 export const FILTER_OPERATORS = [
   'ISNOTEMPTY',
   'STARTSWITH',
+  'OLDERHOURS',
+  'OLDERDAYS',
   'ENDSWITH',
   'LASTDAYS',
+  'NEXTDAYS',
   'ISEMPTY',
   'NOTLIKE',
   'BEFORE',
@@ -50,8 +53,8 @@ export const OPERATORS_FOR: Record<FilterKind, readonly FilterOperator[]> = {
   text: ['=', '!=', 'LIKE', 'NOTLIKE', 'STARTSWITH', 'ENDSWITH', 'ISEMPTY', 'ISNOTEMPTY'],
   choice: ['=', '!=', 'IN', 'NOTIN', 'ISEMPTY', 'ISNOTEMPTY'],
   number: ['=', '!=', '<', '<=', '>', '>=', 'ISEMPTY', 'ISNOTEMPTY'],
-  date: ['ON', 'BEFORE', 'AFTER', 'LASTDAYS', 'ISEMPTY', 'ISNOTEMPTY'],
-  day: ['ON', 'BEFORE', 'AFTER', 'LASTDAYS', 'ISEMPTY', 'ISNOTEMPTY'],
+  date: ['ON', 'BEFORE', 'AFTER', 'LASTDAYS', 'NEXTDAYS', 'OLDERDAYS', 'OLDERHOURS', 'ISEMPTY', 'ISNOTEMPTY'],
+  day: ['ON', 'BEFORE', 'AFTER', 'LASTDAYS', 'NEXTDAYS', 'OLDERDAYS', 'ISEMPTY', 'ISNOTEMPTY'],
   boolean: ['='],
 };
 
@@ -62,6 +65,9 @@ export interface Condition {
   /** Joined to the condition before it by OR rather than AND. */
   or: boolean;
 }
+
+/** Date operators whose value is a length of time from now, not a date. */
+const RELATIVE: readonly FilterOperator[] = ['LASTDAYS', 'NEXTDAYS', 'OLDERDAYS', 'OLDERHOURS'];
 
 /** The most conditions one filter may hold. */
 export const MAX_CONDITIONS = 30;
@@ -110,8 +116,8 @@ function checkValue(key: string, field: FilterField, op: FilterOperator, value: 
       return;
     case 'date':
     case 'day':
-      if (op === 'LASTDAYS') {
-        if (!/^\d{1,4}$/.test(value) || Number(value) < 1) throw bad(`${key}: give a number of days`);
+      if (RELATIVE.includes(op)) {
+        if (!/^\d{1,4}$/.test(value) || Number(value) < 1) throw bad(`${key}: give a number of ${op === 'OLDERHOURS' ? 'hours' : 'days'}`);
       } else if (!DAY.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`))) {
         throw bad(`${key}: "${value}" isn't a date (YYYY-MM-DD)`);
       }
@@ -150,6 +156,10 @@ function conditionSql({ field: key, op, value }: Condition, fields: FilterFields
     case 'date':
     case 'day': {
       if (op === 'LASTDAYS') return sql`${e} >= now() - make_interval(days => ${Number(value)})`;
+      if (op === 'OLDERHOURS') return sql`${e} < now() - make_interval(hours => ${Number(value)})`;
+      const today = sql`(now() at time zone ${timeZone})::date`;
+      if (op === 'OLDERDAYS') return kind === 'date' ? sql`${e} < now() - make_interval(days => ${Number(value)})` : sql`${e} < ${today} - ${Number(value)}::int`;
+      if (op === 'NEXTDAYS') return kind === 'date' ? sql`${e} between now() and now() + make_interval(days => ${Number(value)})` : sql`${e} between ${today} and ${today} + ${Number(value)}::int`;
       // An instant counts on the day it falls on in the workspace's time zone.
       const day = kind === 'date' ? sql`(${e} at time zone ${timeZone})::date` : e;
       const compare = op === 'ON' ? '=' : op === 'BEFORE' ? '<' : '>';

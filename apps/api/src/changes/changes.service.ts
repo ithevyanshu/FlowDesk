@@ -120,7 +120,7 @@ export class ChangesService {
     const template = input.templateId ? await this.setup.approvedTemplate(input.templateId) : null;
     const groupId = input.assignedGroupId === undefined ? (template?.assignedGroupId ?? null) : input.assignedGroupId;
     const group = groupId ? await this.assignment.group(groupId) : null;
-    const person = input.assigneeId ? await this.assignment.assignee(input.assigneeId, group) : null;
+    const person = input.assigneeId ? await this.assignment.assignee(input.assigneeId, group, 'changes') : null;
     const { custom: added, links, templateId: _t, type, ...given } = input;
     const values = {
       type,
@@ -278,7 +278,7 @@ export class ChangesService {
     if (fixed.length) throw new BadRequestException('A standard change follows its template’s plan. Make it a normal change to plan it differently.');
     this.checkWindow({ ...row, ...set });
 
-    const assigned = await this.assignment.change(input, { group: before.group, assignee: before.assignee });
+    const assigned = await this.assignment.change(input, { group: before.group, assignee: before.assignee }, 'changes');
     Object.assign(set, assigned.set);
     Object.assign(edits, assigned.changes);
     const custom = this.fields.prepare('changes', {

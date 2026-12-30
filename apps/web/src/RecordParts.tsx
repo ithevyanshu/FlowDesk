@@ -119,13 +119,15 @@ export function StatusActions<S extends string>({
   )
 }
 
-/** Assignment group and assignee: only the group's active members can have it. */
+/** Assignment group and assignee: only the group's active members who work these records can have it. */
 export function AssignmentInputs({
+  work,
   group,
   assignee,
   show,
   required,
 }: {
+  work: 'problems' | 'changes'
   group?: { id: string; name: string } | null
   assignee?: { id: string; name: string } | null
   show: (key: string) => boolean
@@ -137,7 +139,8 @@ export function AssignmentInputs({
     api<Group[]>('/groups').then(setGroups).catch(() => setGroups([]))
   }, [])
   const chosen = groups?.find((g) => g.id === groupId)
-  const people = chosen?.members.filter((m) => m.active) ?? (assignee && groupId === (group?.id ?? '') ? [assignee] : [])
+  // Whoever has it now stays choosable, so saving something else doesn't take it from them.
+  const people = chosen?.members.filter((m) => m.active && (m.works?.[work] !== false || m.id === assignee?.id)) ?? (assignee && groupId === (group?.id ?? '') ? [assignee] : [])
   return (
     <>
       <label hidden={!show('group')}>

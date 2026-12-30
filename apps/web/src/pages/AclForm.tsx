@@ -166,8 +166,10 @@ export default function AclForm() {
               ))}
             </select>
             <span className="hint">
-              {draft.field
-                ? 'Once a field has a rule, only the people its rules let in may use it. They still need the record rule too.'
+              {draft.field && list.closed[draft.table]?.includes(draft.field)
+                ? 'With no active rule, only admins may use this field. Its rules decide who else may. They still need the record rule too.'
+                : draft.field
+                  ? 'Once a field has a rule, only the people its rules let in may use it. They still need the record rule too.'
                 : fields.length
                   ? 'Or pick one field to narrow who may use it.'
                   : 'This table has no fields to narrow for this operation.'}

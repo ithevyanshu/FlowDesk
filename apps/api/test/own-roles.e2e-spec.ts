@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { createApp, createUser } from './helpers.js';
+import { createApp, createUser, signUp } from './helpers.js';
 
 describe('Admins changing their own roles (e2e)', () => {
   let app: INestApplication<App>;
@@ -14,14 +14,11 @@ describe('Admins changing their own roles (e2e)', () => {
   beforeAll(async () => {
     app = await createApp();
     // A workspace of its own, so its admins are known: just the owner.
-    const res = await http()
-      .post('/api/signup')
-      .send({
+    const res = await signUp(app, {
         organisation: { name: `Roles ${randomUUID().slice(0, 8)}`, kind: 'company' },
         admin: { name: 'Owner', email: `owner-${randomUUID()}@example.com`, password: 'test-password-123' },
         timeZone: 'Asia/Kolkata',
-      })
-      .expect(201);
+      });
     owner = cookieOf(res);
     ownerId = res.body.id;
   });

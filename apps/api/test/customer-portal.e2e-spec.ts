@@ -6,7 +6,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import type { Db } from '../src/database/db.js';
 import { MailboxClient, type MailboxSettings, type OpenMailbox } from '../src/inbound-mail/mailbox.client.js';
-import { createApp, createUser, deliverEmails, mailbox, signIn, type TestUser } from './helpers.js';
+import { createApp, createUser, deliverEmails, mailbox, type TestUser, signInFirst, signUp } from './helpers.js';
 
 /** Everything a customer may call. A new endpoint is refused until someone adds it here on purpose. */
 const OPEN = [
@@ -34,7 +34,7 @@ const OPEN = [
   'GET /api/tickets/:ref/attachments/:id',
 ].sort();
 /** What a sign-in makes no difference to: open to anyone, or opened by a token of its own (approval links, MCP). */
-const PUBLIC = ['/api', '/api/health', '/api/auth/sign-in', '/api/auth/sign-out', '/api/signup', '/api/approval-links/:token', '/api/leave-links/:token', '/api/mcp', '/api/pull', '/api/pull/', '/api/pull/config-sets', '/api/pull/config-sets/:id', '/api/pull/clone'];
+const PUBLIC = ['/api', '/api/health', '/api/auth/sign-in', '/api/auth/sign-out', '/api/auth/two-step', '/api/auth/forgot-password', '/api/auth/reset-password', '/api/signup', '/api/signup/confirm', '/api/approval-links/:token', '/api/leave-links/:token', '/api/mcp', '/api/pull', '/api/pull/', '/api/pull/config-sets', '/api/pull/config-sets/:id', '/api/pull/clone'];
 
 class FakeMailbox extends MailboxClient {
   messages: { uid: number; receivedAt: Date; source: Buffer }[] = [];
@@ -84,7 +84,7 @@ describe('The customer portal (e2e)', () => {
     const contact = await made('/contacts', { name: `${name} ${run}`, email: email(name.toLowerCase()), company });
     const { body } = await send('put', `/contacts/${contact.id}/portal`, { companyTickets }).expect(200);
     expect(body.contact.portal).toEqual({ companyTickets });
-    const cookie = await signIn(app, contact.email, body.temporaryPassword);
+    const cookie = await signInFirst(app, contact.email, body.temporaryPassword);
     return { id: contact.id, accountId: body.contact.account.id, email: contact.email, cookie };
   };
   const raise = (title: string, cookie: string) => made('/tickets', { type: 'incident', title, description: 'It stopped.' }, cookie);
@@ -93,7 +93,7 @@ describe('The customer portal (e2e)', () => {
     box.messages.push({
       uid: box.messages.length + 1,
       receivedAt: new Date(),
-      source: Buffer.from([`Message-ID: <${randomUUID()}@x>`, `From: Someone <${from}>`, 'To: help@example.com', 'Subject: Mail is down', 'Content-Type: text/plain', '', 'Nothing arrives.'].join('\r\n')),
+      source: Buffer.from(['Authentication-Results: mx.example.com; dmarc=pass', `Message-ID: <${randomUUID()}@x>`, `From: Someone <${from}>`, 'To: help@example.com', 'Subject: Mail is down', 'Content-Type: text/plain', '', 'Nothing arrives.'].join('\r\n')),
     });
     const { body } = await send('post', '/inbound-mail/check').expect(200);
     return body.emails[0] as { outcome: string; ticket: { number: string } | null };
@@ -103,10 +103,7 @@ describe('The customer portal (e2e)', () => {
     process.env.SECRETS_KEY = randomBytes(32).toString('base64');
     app = await createApp(undefined, (b) => b.overrideProvider(MailboxClient).useValue(box));
     db = app.get<Db>(getDrizzleToken());
-    const res = await http()
-      .post('/api/signup')
-      .send({ organisation: { name: `Portal ${run}`, kind: 'company' }, admin: { name: 'Portal Admin', email: `portal-${run}@example.com`, password: 'crm-password-123' }, timeZone: 'Asia/Kolkata' })
-      .expect(201);
+    const res = await signUp(app, { organisation: { name: `Portal ${run}`, kind: 'company' }, admin: { name: 'Portal Admin', email: `portal-${run}@example.com`, password: 'crm-password-123' }, timeZone: 'Asia/Kolkata' });
     admin = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('__Host-sid='))!.split(';')[0];
     await send('patch', '/organisation', { crmEnabled: true }).expect(200);
     [agent, colleague] = await Promise.all([createUser(app, admin, ['agent']), createUser(app, admin)]);
@@ -130,6 +127,8 @@ describe('The customer portal (e2e)', () => {
       const url = r.path.replace(/\/?[:*]\w+/g, (p) => `/${p.includes('ref') ? 'INC0001001' : randomUUID()}`);
       const method = (r.method === '_ALL' ? 'post' : r.method.toLowerCase()) as 'get' | 'post' | 'put' | 'patch' | 'delete';
       const { status } = await http()[method](url).set('Cookie', ana.cookie).send({});
+      // Asks for a second step first, which a customer can't have.
+      if (status === 401 && ['/api/me/two-step/recovery-codes', '/api/me/two-step/off'].includes(r.path)) continue;
       if (status !== 403) answered.push(`${r.name} → ${status}`);
     }
     expect(answered).toEqual([]);
@@ -325,7 +324,7 @@ describe('The customer portal (e2e)', () => {
     await send('patch', '/organisation', { crmEnabled: true }).expect(200);
 
     // Another company: what they saw of the first one stays behind, except what they raised.
-    const cookie = await signIn(app, dee.email, (await send('post', `/contacts/${dee.id}/portal/password`).expect(200)).body.temporaryPassword);
+    const cookie = await signInFirst(app, dee.email, (await send('post', `/contacts/${dee.id}/portal/password`).expect(200)).body.temporaryPassword);
     const own = await raise('Dee’s', cookie);
     expect((await numbers(cookie)).length).toBeGreaterThan(1);
     const { body: moved } = await send('patch', `/contacts/${dee.id}`, { company: globex.number }).expect(200);
@@ -337,7 +336,7 @@ describe('The customer portal (e2e)', () => {
     await get('/me', cookie).expect(401);
     const again = (await send('put', `/contacts/${dee.id}/portal`, {}).expect(200)).body;
     expect(again.contact.account.id).toBe(dee.accountId);
-    const last = await signIn(app, dee.email, again.temporaryPassword);
+    const last = await signInFirst(app, dee.email, again.temporaryPassword);
     await send('post', `/contacts/${dee.id}/erase`).expect(200);
     await get('/me', last).expect(401);
     await http().post('/api/auth/sign-in').send({ email: dee.email, password: again.temporaryPassword }).expect(401);
@@ -347,7 +346,7 @@ describe('The customer portal (e2e)', () => {
   });
 
   it('takes emails from outsiders as customers, whose password opens nothing until they’re a contact', async () => {
-    await send('put', '/inbound-mail', { enabled: true, address: 'help@example.com', host: 'imap.example.com', port: 993, security: 'tls', username: 'u', password: 'mailbox-password', folder: 'INBOX', unknownSenders: 'create' }).expect(200);
+    await send('put', '/inbound-mail', { enabled: true, address: 'help@example.com', host: 'imap.example.com', port: 993, security: 'tls', username: 'u', password: 'mailbox-password', folder: 'INBOX', unknownSenders: 'create', authServer: 'mx.example.com' }).expect(200);
     const from = email('eve');
     expect((await receive(from)).outcome).toBe('ticket');
     const eve = (await seen('/users', admin)).find((u: { email: string }) => u.email === from);
@@ -357,7 +356,7 @@ describe('The customer portal (e2e)', () => {
     const contact = await made('/contacts', { name: `Eve ${run}`, email: from, company: globex.number });
     const given = (await send('put', `/contacts/${contact.id}/portal`, {}).expect(200)).body;
     expect(given.contact.account.id).toBe(eve.id);
-    const cookie = await signIn(app, from, given.temporaryPassword);
+    const cookie = await signInFirst(app, from, given.temporaryPassword);
     expect(await numbers(cookie)).toHaveLength(1);
   });
 

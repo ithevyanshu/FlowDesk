@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { createApp, createUser, signIn, type TestUser } from './helpers.js';
+import { createApp, createUser, type TestUser, signInFirst, signUp } from './helpers.js';
 
 /** The customer's side of the CRM: what's shared with them, what they ask, and what stays inside. */
 describe('The CRM portal (e2e)', () => {
@@ -23,15 +23,12 @@ describe('The CRM portal (e2e)', () => {
   const customer = async (name: string, company: string | null) => {
     const contact = await made('/contacts', { name, email: `${name.toLowerCase()}-${run}@example.com`, company, jobTitle: 'Buyer', notes: SECRET });
     const { body } = await send('put', `/contacts/${contact.id}/portal`, { companyTickets: false }).expect(200);
-    return { id: contact.id as string, cookie: await signIn(app, contact.email, body.temporaryPassword) };
+    return { id: contact.id as string, cookie: await signInFirst(app, contact.email, body.temporaryPassword) };
   };
 
   beforeAll(async () => {
     app = await createApp();
-    const res = await request(app.getHttpServer())
-      .post('/api/signup')
-      .send({ organisation: { name: `Crm portal ${run}`, kind: 'company' }, admin: { name: 'Portal Admin', email: `crmportal-${run}@example.com`, password: 'crm-password-123' }, timeZone: 'Asia/Kolkata' })
-      .expect(201);
+    const res = await signUp(app, { organisation: { name: `Crm portal ${run}`, kind: 'company' }, admin: { name: 'Portal Admin', email: `crmportal-${run}@example.com`, password: 'crm-password-123' }, timeZone: 'Asia/Kolkata' });
     admin = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('__Host-sid='))!.split(';')[0];
     await send('patch', '/organisation', { crmEnabled: true }).expect(200);
     owner = await createUser(app, admin, ['sales']);

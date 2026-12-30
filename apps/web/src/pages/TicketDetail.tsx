@@ -16,31 +16,32 @@ import { TimeLog } from '../TimeLog'
 import { AffectedPeople, MergeTicket } from '../MergeTicket'
 import { ErrorLine, LinkedRecords, Loading } from '../RecordParts'
 import {
-  api,
-  can,
-  ApiError,
-  ATTACHMENT_ACCEPT,
-  formatDate,
-  formatSize,
-  isStaff,
-  isStaffRoles,
-  MAX_ATTACHMENT_BYTES,
-  MAX_ATTACHMENTS,
-  PRIORITY_LABEL,
-  STATUS_LABEL,
-  TYPE_LABEL,
   type Activity,
+  api,
+  ApiError,
   type ApprovalChain,
+  ATTACHMENT_ACCEPT,
+  can,
   type Category,
   type Comment,
+  formatDate,
+  formatSize,
   type Group,
+  isStaff,
+  isStaffRoles,
+  type LinkedTicket,
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS,
   type NoteKind,
   type Page,
   type Priority,
-  type LinkedTicket,
+  PRIORITY_LABEL,
+  readsTickets,
+  STATUS_LABEL,
   type SubtaskListItem,
   type Ticket,
   type TicketStatus,
+  TYPE_LABEL,
   type User,
 } from '../api'
 import { RecordHeader } from '../Record'
@@ -109,7 +110,7 @@ export default function TicketDetail({ user }: { user: User }) {
   return (
     <section className="detail">
       <RecordHeader
-        back={{ to: !isStaff(user) ? '/tickets?requester=me' : ticket.type === 'incident' ? '/incidents' : '/requests', label: !isStaff(user) ? 'My tickets' : ticket.type === 'incident' ? 'Incidents' : 'Service requests' }}
+        back={{ to: !readsTickets(user) ? '/tickets?requester=me' : ticket.type === 'incident' ? '/incidents' : '/requests', label: !readsTickets(user) ? 'My tickets' : ticket.type === 'incident' ? 'Incidents' : 'Service requests' }}
         number={ticket.number}
         title={ticket.title}
         badges={
@@ -272,7 +273,7 @@ export default function TicketDetail({ user }: { user: User }) {
 
 /** The problem behind an incident: link one, change it, or raise a new one from here. */
 function TicketProblem({ ticket, user, onChanged }: { ticket: Ticket; user: User; onChanged: () => void }) {
-  const mayLink = isStaff(user) && can(user, 'problems', 'write') && can(user, 'incidents', 'write')
+  const mayLink = can(user, 'problems', 'write') && (user.roles.includes('problem_manager') || (isStaff(user) && can(user, 'incidents', 'write')))
   const set = (problem: string | null) => api(`/tickets/${ticket.number}/problem`, { method: 'PUT', body: { problem } }).then(onChanged)
   return (
     <LinkedRecords
@@ -287,7 +288,7 @@ function TicketProblem({ ticket, user, onChanged }: { ticket: Ticket; user: User
       onAdd={mayLink ? set : undefined}
       onRemove={mayLink ? () => set(null) : undefined}
     >
-      {!ticket.problem && can(user, 'problems', 'create') && isStaff(user) && (
+      {!ticket.problem && can(user, 'problems', 'create') && mayLink && (
         <Link className="button secondary small" to={`/problems/new?incident=${ticket.number}`}>
           New problem
         </Link>
@@ -492,7 +493,7 @@ function EditPanel({ me, ticket, rules, onChanged }: { me: User; ticket: Ticket;
 
   // Only members of the chosen group can be assigned; with no group, any agent.
   const group = groups.find((g) => g.id === groupId)
-  const people = group ? group.members.filter((m) => m.active) : agents
+  const people = group ? group.members.filter((m) => m.active && m.works?.tickets !== false) : agents
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

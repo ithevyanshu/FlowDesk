@@ -423,7 +423,7 @@ export class DealsService {
     if (!id) return null;
     const person = await this.db.query.users.findFirst({ where: and(eq(users.id, id), inOrg(users.orgId)), columns: { id: true, name: true, active: true, roles: true } });
     if (!person?.active) throw new BadRequestException('The owner must be an active person');
-    if (!this.worksDeals(person)) throw new BadRequestException(`${person.name} can’t see deals: give them the Sales role first`);
+    if (!this.worksDeals(person)) throw new BadRequestException(`${person.name} can’t see deals: give them the Sales or Sales manager role first`);
     return person;
   }
 

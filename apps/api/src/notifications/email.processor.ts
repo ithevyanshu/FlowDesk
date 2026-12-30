@@ -5,16 +5,17 @@ import { UnrecoverableError, type Job } from 'bullmq';
 import type { Type } from '@nestjs/common';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../database/db.js';
-import { activities, approvals, changes, companies, contacts, deals, emailThreads, groups, mailboxes, noticeUpdates, services, serviceSubscriptions, statusNotices, ticketComments, tickets, users } from '../database/schema.js';
+import { activities, approvals, changes, companies, contacts, deals, emailThreads, groups, mailboxes, noticeUpdates, notifications, services, serviceSubscriptions, statusNotices, ticketComments, tickets, users } from '../database/schema.js';
 import { ChangeMail } from './change.mail.js';
 import { EMAILS_QUEUE, type EmailJob } from './email.jobs.js';
 import { FollowUpMail } from './follow-up.mail.js';
 import { HrMail, HrMailSource } from './hr.mail.js';
-import type { ChangeEvent, FollowUpEvent, HrEvent, StatusEvent, TicketEvent } from './notification-events.js';
+import type { ChangeEvent, FollowUpEvent, HrEvent, RuleEvent, StatusEvent, TicketEvent } from './notification-events.js';
 import { maySignIn } from '../crm/portal-access.js';
 import { isCustomer, type User } from '../users/user.js';
 import { LINK_DAYS, signApprovalLink } from '../tickets/approval-links.js';
 import { appUrl } from './layout.js';
+import { RuleMail } from './rule.mail.js';
 import { SentEmailsRepository } from './sent-emails.repository.js';
 import { StatusMail } from './status.mail.js';
 import { TicketMail } from './ticket.mail.js';
@@ -46,7 +47,7 @@ export class EmailProcessor extends WorkerHost {
   private async send({ key, userId, event }: EmailJob) {
     const recipient = await this.db.query.users.findFirst({ where: eq(users.id, userId) });
     if (!recipient?.active) return 'nothing to send';
-    const mail = 'ticketId' in event ? await this.ticketMail(event, recipient) : 'changeId' in event ? await this.changeMail(event, recipient) : 'noticeId' in event ? await this.statusMail(event, recipient) : 'hrId' in event ? await this.hrMail(event, recipient) : await this.followUpMail(event, recipient);
+    const mail = 'ticketId' in event ? await this.ticketMail(event, recipient) : 'changeId' in event ? await this.changeMail(event, recipient) : 'noticeId' in event ? await this.statusMail(event, recipient) : 'hrId' in event ? await this.hrMail(event, recipient) : 'notificationId' in event ? await this.ruleMail(event, recipient) : await this.followUpMail(event, recipient);
     if (!mail) return 'nothing to send';
     // Answers to a ticket's email go to the workspace's support mailbox, when it has one.
     const replyTo = 'ticketId' in event ? await this.db.query.mailboxes.findFirst({ where: and(eq(mailboxes.orgId, recipient.orgId), eq(mailboxes.enabled, true)), columns: { address: true } }) : null;
@@ -126,6 +127,13 @@ export class EmailProcessor extends WorkerHost {
   private async hrMail(event: HrEvent, recipient: Pick<User, 'id' | 'name' | 'orgId'>) {
     const content = await this.hr.compose(event, recipient);
     return content && { mailable: HrMail, data: { recipient: { name: recipient.name }, content } };
+  }
+
+  /** What a rule had to tell them; nothing when it was deleted meanwhile (a contact was erased), or for a customer who can't sign in any more. */
+  private async ruleMail(event: RuleEvent, recipient: Pick<User, 'id' | 'name' | 'roles'>) {
+    const told = await this.db.query.notifications.findFirst({ where: and(eq(notifications.id, event.notificationId), eq(notifications.userId, recipient.id)) });
+    if (!told || !(await maySignIn(this.db, recipient))) return null;
+    return { mailable: RuleMail, data: { recipient: { name: recipient.name }, title: told.title, body: told.body, url: told.url } };
   }
 
   /** The follow-ups that are still theirs and still to do; nothing when there are none left. */

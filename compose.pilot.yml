@@ -57,7 +57,8 @@ services:
       WEB_ORIGIN: ${APP_URL}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:?set SEED_ADMIN_EMAIL in .env.pilot}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?set SEED_ADMIN_PASSWORD in .env.pilot}
-      SIGNUP: ${SIGNUP:-open}
+      # Whoever reaches the page could make a workspace of their own: open it on purpose.
+      SIGNUP: ${SIGNUP:-closed}
       SECRETS_KEY: ${SECRETS_KEY:-}
       # Tickets by email (Workspace page): off reads no mailbox; on allows a mail server on the LAN.
       INBOUND_MAIL: ${INBOUND_MAIL:-on}

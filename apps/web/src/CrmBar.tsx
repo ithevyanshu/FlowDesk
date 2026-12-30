@@ -1,4 +1,4 @@
-import { can, isStaff, type User } from './api'
+import { can, type User, usesDesk } from './api'
 import { GlobalSearch } from './GlobalSearch'
 import { crmLinks, useRecordVisits } from './nav/modules'
 import { initNav } from './nav/navStore'
@@ -8,7 +8,7 @@ import { SectionBar } from './SectionBar'
 export function CrmBar({ user, onSignedOut, onChanged }: { user: User; onSignedOut: () => void; onChanged: (user: User) => void }) {
   initNav(user.id)
   useRecordVisits(user)
-  const desk = isStaff(user) ? [{ to: '/dashboards', label: 'Service desk' }] : can(user, 'incidents', 'read') || can(user, 'requests', 'read') ? [{ to: '/portal', label: 'Self-service portal' }] : []
+  const desk = usesDesk(user) ? [{ to: '/dashboards', label: 'Service desk' }] : can(user, 'incidents', 'read') || can(user, 'requests', 'read') ? [{ to: '/portal', label: 'Self-service portal' }] : []
   return (
     <SectionBar user={user} name="CRM" home="/crm" links={crmLinks(user)} away={user.hrEnabled ? [...desk, { to: '/hr', label: 'HR' }] : desk} onSignedOut={onSignedOut} onChanged={onChanged}>
       <GlobalSearch />

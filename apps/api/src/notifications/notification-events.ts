@@ -49,9 +49,16 @@ export interface HrEvent {
   userIds: string[];
 }
 
-export type NotificationEvent = TicketEvent | ChangeEvent | StatusEvent | FollowUpEvent | HrEvent;
+/** What a notification rule told someone, by email: the text is the notification's. */
+export interface RuleEvent {
+  type: 'rule';
+  notificationId: string;
+  userId: string;
+}
+
+export type NotificationEvent = TicketEvent | ChangeEvent | StatusEvent | FollowUpEvent | HrEvent | RuleEvent;
 
 /** The record an event is about: its emails go out in order. */
-export const subjectOf = (event: NotificationEvent) => ('ticketId' in event ? event.ticketId : 'changeId' in event ? event.changeId : 'noticeId' in event ? event.noticeId : 'hrId' in event ? event.hrId : event.ownerId);
+export const subjectOf = (event: NotificationEvent) => ('ticketId' in event ? event.ticketId : 'changeId' in event ? event.changeId : 'noticeId' in event ? event.noticeId : 'hrId' in event ? event.hrId : 'notificationId' in event ? event.notificationId : event.ownerId);
 
 export const NOTIFICATION_TOPIC = 'ticket.notification';

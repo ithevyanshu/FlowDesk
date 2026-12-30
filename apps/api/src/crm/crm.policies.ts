@@ -93,6 +93,6 @@ export class DealPolicy {
 
   /** The stages every deal goes through. */
   setUp(user: User | null) {
-    return hasRole(user, 'admin') && this.access.inUse('deals', user!.orgId);
+    return hasRole(user, 'admin', 'sales_manager') && this.access.inUse('deals', user!.orgId);
   }
 }

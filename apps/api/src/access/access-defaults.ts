@@ -17,6 +17,13 @@ export const ACL_FIELDS: Partial<Record<AccessTable, { field: string; label: str
   users: [{ field: 'roles', label: 'Roles', operations: ['write'] }],
 };
 
+/** Switching off a rule about one of these must not open it to whoever has the record: the requester has the ticket. */
+export const CLOSED_FIELDS: Partial<Record<AccessTable, string[]>> = {
+  incidents: ['work_notes', 'requester'],
+  requests: ['work_notes', 'requester'],
+  users: ['roles'],
+};
+
 function ticketFields(kind: string) {
   return [
     { field: 'priority', label: 'Priority', operations: ['write'] as AclOperation[] },
@@ -37,6 +44,8 @@ export const TABLE_CONDITIONS: Partial<Record<AccessTable, AclCondition[]>> = {
 };
 
 const STAFF: Role[] = ['agent', 'manager', 'admin'];
+/** Problems, changes and assets take a role of their own: agents work tickets. */
+const LEADS: Role[] = ['manager', 'admin'];
 
 const ticketRules = (table: 'incidents' | 'requests', noun: string): RuleSpec[] => [
   { table, operation: 'read', roles: ['requester'], condition: 'requested_by_me', description: `Requesters see the ${noun} raised by or for them.` },
@@ -64,17 +73,17 @@ export const DEFAULT_RULES: RuleSpec[] = [
   { table: 'subtasks', operation: 'create', roles: STAFF, description: 'The desk splits incidents and requests into subtasks.' },
   { table: 'subtasks', operation: 'write', roles: STAFF, description: 'The desk works every subtask.' },
 
-  { table: 'problems', operation: 'read', roles: STAFF, description: 'The desk sees every problem.' },
-  { table: 'problems', operation: 'create', roles: STAFF, description: 'The desk raises problems behind incidents.' },
-  { table: 'problems', operation: 'write', roles: STAFF, description: 'The desk works problems and links incidents to them.' },
+  { table: 'problems', operation: 'read', roles: LEADS, description: 'Managers see every problem.' },
+  { table: 'problems', operation: 'create', roles: LEADS, description: 'Managers raise problems behind incidents.' },
+  { table: 'problems', operation: 'write', roles: LEADS, description: 'Managers work problems and link incidents to them.' },
 
-  { table: 'changes', operation: 'read', roles: STAFF, description: 'The desk sees every change and the change calendar.' },
-  { table: 'changes', operation: 'create', roles: STAFF, description: 'The desk raises changes.' },
-  { table: 'changes', operation: 'write', roles: STAFF, description: 'The desk plans and carries out changes. Their boards approve them.' },
+  { table: 'changes', operation: 'read', roles: LEADS, description: 'Managers see every change and the change calendar.' },
+  { table: 'changes', operation: 'create', roles: LEADS, description: 'Managers raise changes.' },
+  { table: 'changes', operation: 'write', roles: LEADS, description: 'Managers plan and carry out changes. Their boards approve them.' },
 
-  { table: 'assets', operation: 'read', roles: STAFF, description: 'The desk sees every asset and what depends on it.' },
-  { table: 'assets', operation: 'create', roles: STAFF, description: 'The desk adds assets.' },
-  { table: 'assets', operation: 'write', roles: STAFF, description: 'The desk keeps assets and their relationships up to date.' },
+  { table: 'assets', operation: 'read', roles: LEADS, description: 'Managers see every asset and what depends on it.' },
+  { table: 'assets', operation: 'create', roles: LEADS, description: 'Managers add assets.' },
+  { table: 'assets', operation: 'write', roles: LEADS, description: 'Managers keep assets and their relationships up to date.' },
 
   { table: 'companies', operation: 'read', roles: STAFF, description: 'The desk sees every company, once the CRM is on.' },
   { table: 'companies', operation: 'create', roles: STAFF, description: 'The desk adds companies.' },
@@ -130,6 +139,46 @@ export const DEFAULT_RULES: RuleSpec[] = [
   { table: 'status_notices', operation: 'create', roles: STAFF, description: 'The desk posts status notices.' },
   { table: 'status_notices', operation: 'write', roles: STAFF, description: 'The desk updates and resolves status notices.' },
 ];
+
+/**
+ * What each module role opens. Rules of their own rather than names added to the others', so an admin
+ * can switch one off, and so migration 0045 could add them without touching a rule somebody changed.
+ */
+const each = (roles: Role[], tables: AccessTable[], operations: AclOperation[], description: string): RuleSpec[] =>
+  tables.flatMap((table) => operations.map((operation) => ({ table, operation, roles, description })));
+const RW: AclOperation[] = ['read', 'create', 'write'];
+const ALL_MODULE_ROLES: Role[] = ['viewer', 'problem_manager', 'change_manager', 'asset_manager', 'knowledge_editor', 'desk_setup', 'people_admin'];
+
+export const MODULE_RULES: RuleSpec[] = [
+  // The help articles and the status page are everyone's; knowledge editors and desk setup get more of them below.
+  ...each(ALL_MODULE_ROLES, ['knowledge', 'services', 'status_notices'], ['read'], 'People with a module role read help articles and the status page, like everyone else.'),
+
+  ...each(
+    ['viewer'],
+    ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'companies', 'contacts', 'users', 'groups', 'reports', 'slas'],
+    ['read'],
+    'Viewers read every desk module and change nothing.',
+  ),
+  ...(['incidents', 'requests'] as const).map((table): RuleSpec => ({ table, operation: 'read', field: 'work_notes', roles: ['viewer', 'problem_manager'], description: 'Viewers and problem managers read work notes.' })),
+
+  ...each(['problem_manager'], ['problems'], RW, 'Problem managers work every problem.'),
+  ...each(['problem_manager'], ['incidents'], ['read'], 'Problem managers read incidents, to find and link those behind a problem.'),
+  ...each(['change_manager'], ['changes'], RW, 'Change managers plan and carry out changes, and set up how they run.'),
+  ...each(['asset_manager'], ['assets'], RW, 'Asset managers keep assets and their classes.'),
+  ...each(['problem_manager', 'change_manager', 'asset_manager'], ['users', 'groups'], ['read'], 'They choose who a record belongs to.'),
+  ...each(['change_manager'], ['assets'], ['read'], 'Change managers see the assets a change is about.'),
+  ...each(['knowledge_editor'], ['knowledge'], ['create', 'write'], 'Knowledge editors write, publish and archive articles.'),
+
+  ...each(['desk_setup'], ['categories', 'catalog', 'groups', 'slas', 'services', 'status_notices'], ['create', 'write'], 'Desk setup keeps the catalog, categories, groups, SLAs and status page.'),
+  ...each(['desk_setup'], ['groups', 'slas', 'users'], ['read'], 'Desk setup sees the groups, SLAs and people it sets up.'),
+
+  ...each(['people_admin'], ['users'], RW, 'People admins add and change people, except admins and HR (fixed in FlowDesk).'),
+  { table: 'users', operation: 'write', field: 'roles', roles: ['people_admin'], description: 'People admins give roles, except Admin and HR (fixed in FlowDesk).' },
+  ...each(['people_admin'], ['groups'], ['read'], 'People admins see who is in which group.'),
+
+  ...each(['sales_manager'], ['companies', 'contacts', 'deals'], RW, 'Sales managers work every deal, and its company and contacts, once the CRM is on.'),
+];
+DEFAULT_RULES.push(...MODULE_RULES);
 
 /** The rules a new workspace starts with: the same access each role always had. */
 export const defaultRules = (orgId: string) => DEFAULT_RULES.map((spec) => ({ orgId, ...toRow(spec) }));

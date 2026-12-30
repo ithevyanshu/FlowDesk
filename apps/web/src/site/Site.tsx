@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
-import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router'
 import { api, ApiError, type User } from '../api'
 import { Logo } from '../Logo'
 import { useMode } from '../theme'
@@ -11,16 +11,17 @@ import './site.css'
 interface Props {
   /** Null when nobody is signed in. */
   user: User | null
-  onSignedIn: (user: User) => void
   /** The existing sign-in screen, shown at /sign-in. */
   signIn: ReactNode
+  /** The same for a forgotten password, at /forgot-password. */
+  forgot: ReactNode
 }
 
 /**
  * The public face of FlowDesk: what it is, how to run it, help and the legal pages, and
  * sign-up for a new workspace. Signed-in people see the same pages, with a way back to the app.
  */
-export default function PublicSite({ user, onSignedIn, signIn }: Props) {
+export default function PublicSite({ user, signIn, forgot }: Props) {
   const { pathname } = useLocation()
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -28,7 +29,8 @@ export default function PublicSite({ user, onSignedIn, signIn }: Props) {
   return (
     <Routes>
       <Route path="/sign-in" element={signIn} />
-      <Route path="/sign-up" element={<SignUp onSignedIn={onSignedIn} />} />
+      <Route path="/forgot-password" element={forgot} />
+      <Route path="/sign-up" element={<SignUp />} />
       <Route
         path="*"
         element={
@@ -382,7 +384,7 @@ function SelfHosting() {
 
       <h2>Who can sign up</h2>
       <p>
-        Anyone who reaches your server can create a workspace of their own; nobody can join yours without an admin adding them. To stop new workspaces, set <code>SIGNUP=closed</code> in <code>.env.pilot</code> and start it again.
+        Nobody, unless you say so: people join your workspace only when an admin adds them. To let anyone who reaches your server make a workspace of their own, set <code>SIGNUP=open</code> in <code>.env.pilot</code>, with real email (<code>SMTP_URL</code>), and start it again.
       </p>
 
       <h2>Keeping it safe</h2>
@@ -404,7 +406,7 @@ const FAQ: [string, ReactNode][] = [
   ['How do I add my team?', 'Admins add people one by one under Users, or import a spreadsheet of names, emails and roles.'],
   [
     'What do the roles do?',
-    'Requesters raise and follow tickets. Agents work them. Managers also see their groups’ load. Approvers decide requests. Sales people see customers and deals, not tickets. HR keeps employee records, which admins can’t open. Admins set everything up.',
+    'Requesters raise and follow tickets. Agents work them. Managers work every part of the desk and see their groups’ load. One part can also have its own role, such as problems, changes, assets, help articles or setup, and viewers read it all. Approvers decide requests. Sales people see customers and deals, not tickets. HR keeps employee records, which admins can’t open. Admins set everything up.',
   ],
   ['When does an SLA count?', 'P1 and P2 count around the clock. P3 and P4 count working hours only, and every clock pauses while a ticket is on hold.'],
   ['Why can’t I resolve a ticket?', 'It still has open subtasks, or a field your admin made required when resolving is empty. The page says which.'],
@@ -500,13 +502,14 @@ function Privacy() {
 
       <h2>What we keep</h2>
       <ul>
-        <li>Account details: name, email, roles and a hashed password, never the password itself.</li>
+        <li>Account details: name, email, roles and a hashed password, never the password itself. With two-step sign-in, also the key your authenticator app uses, encrypted, and hashed recovery codes.</li>
         <li>What you write and attach in tickets, comments, subtasks, articles and the workspace’s other records, such as assets, changes and time logged.</li>
-        <li>Emails to a workspace’s support address, if it connects one: the text and files become a ticket or a reply, and we list who sent what, and when.</li>
+        <li>Emails to a workspace’s support address, if it connects one: the text and files become a ticket or a reply, and we list who sent what, and when. An email nothing proves is from its sender is only listed until an admin lets it in.</li>
         <li>Customers, if a workspace keeps them: the names, emails, phone numbers, job titles and employers of people it deals with, notes about them, what they ask in their portal, and its calls, meetings and deals with them.</li>
         <li>Employees, if a workspace keeps their records: job, department, manager and work contact details; employment type, status and dates; and private details, which are date of birth, home address, emergency contact, bank account, PAN and UAN. Also their leave: dates, type, balances and the reason they gave, which may say something about their health; and, if the employer keeps attendance, when they came in and left, never where from; and, if it works out pay here, what they’re paid and what’s taken off; and their goals and reviews. Private details, pay, reviews, reasons for leave and documents about them, such as contracts and identity papers, are stored encrypted.</li>
         <li>Job candidates, if a workspace hires with FlowDesk: name, email, phone, CV, where they came from, notes, interviews and what interviewers thought, and any offer. Everything but the name and how far they are is stored encrypted.</li>
         <li>Conversations with AI agents, if a workspace adds one: the messages and what the agent looked up or did.</li>
+        <li>Notifications: what your workspace’s rules told you about its records, by email or under the bell, and whether you’ve read it.</li>
         <li>A history of changes, so every record shows who did what and when.</li>
         <li>Sign-in sessions, held in a cookie that only keeps you signed in. No advertising or tracking cookies. Your browser also remembers choices such as the theme and your recent pages.</li>
         <li>Server logs, to keep the service running and find faults.</li>
@@ -528,7 +531,7 @@ function Privacy() {
       </p>
 
       <h2>Why</h2>
-      <p>To run the service you signed up for, to send the emails it sends about your tickets, and to keep it secure.</p>
+      <p>To run the service you signed up for, to send you emails and notifications about your tickets and the records your workspace’s rules cover, and to keep it secure.</p>
 
       <h2>Who else sees it</h2>
       <p>
@@ -544,7 +547,9 @@ function Privacy() {
       <h2>How long</h2>
       <p>While your workspace exists, employee records included, apart from these, which are deleted sooner:</p>
       <ul>
+        <li>What you typed to create a workspace, if you never opened the link: deleted after a day, when the next person signs up.</li>
         <li>AI conversations: 90 days after they start.</li>
+        <li>Notifications: 90 days.</li>
         <li>The list of emails received: a year, while the mailbox stays connected. Tickets made from them stay.</li>
         <li>Server logs: 30 days.</li>
         <li>Records of people who have left their employer: as long as the employer decides. It deletes them.</li>
@@ -564,8 +569,8 @@ function Privacy() {
 
 type Kind = 'company' | 'individual'
 
-function SignUp({ onSignedIn }: { onSignedIn: (user: User) => void }) {
-  const navigate = useNavigate()
+function SignUp() {
+  const [sentTo, setSentTo] = useState('')
   const [open, setOpen] = useState<boolean | null>(null)
   const [kind, setKind] = useState<Kind>('company')
   const [error, setError] = useState('')
@@ -583,15 +588,14 @@ function SignUp({ onSignedIn }: { onSignedIn: (user: User) => void }) {
     setBusy(true)
     setError('')
     try {
-      const user = await api<User>('/signup', {
+      await api('/signup', {
         body: {
           organisation: { name: form.get('organisation'), kind },
-          admin: { name: form.get('name'), email: form.get('email'), password: form.get('password') },
+          admin: { name: form.get('name'), email: form.get('email') },
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         },
       })
-      navigate('/', { replace: true })
-      onSignedIn(user)
+      setSentTo(String(form.get('email')))
     } catch (e) {
       setError(
         e instanceof ApiError && (e.status === 409 || e.status === 403)
@@ -599,7 +603,7 @@ function SignUp({ onSignedIn }: { onSignedIn: (user: User) => void }) {
           : e instanceof ApiError && e.status === 429
             ? 'Too many attempts. Wait a minute, then try again.'
             : e instanceof ApiError && e.status === 400
-              ? 'Check the form: the password needs at least 12 characters, and the name at least 2.'
+              ? 'Check the form: names need at least 2 characters.'
               : 'Could not create the workspace. Try again.',
       )
     } finally {
@@ -628,6 +632,15 @@ function SignUp({ onSignedIn }: { onSignedIn: (user: User) => void }) {
             <Link to="/sign-in" className="button">
               Sign in
             </Link>
+          </div>
+        ) : sentTo ? (
+          <div className="site-form" role="status">
+            <h2>Check your inbox</h2>
+            <p>We sent a link to {sentTo}. Open it to choose your password, and your workspace is ready. It works once, for a day.</p>
+            <p className="site-small">Nothing after a few minutes? Look in your spam folder, or try again.</p>
+            <button type="button" className="secondary" onClick={() => setSentTo('')}>
+              Use another address
+            </button>
           </div>
         ) : (
           <form className="site-form" onSubmit={submit}>
@@ -658,13 +671,9 @@ function SignUp({ onSignedIn }: { onSignedIn: (user: User) => void }) {
             </label>
             <label>
               Work email
-              <input name="email" type="email" required autoComplete="email" />
-            </label>
-            <label>
-              Password
-              <input name="password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" aria-describedby="pw-help" />
-              <span id="pw-help" className="site-small">
-                At least 12 characters. You’ll be this workspace’s admin.
+              <input name="email" type="email" required autoComplete="email" aria-describedby="email-help" />
+              <span id="email-help" className="site-small">
+                We send a link here to finish. You’ll be this workspace’s admin.
               </span>
             </label>
             <label className="site-check">
@@ -679,7 +688,7 @@ function SignUp({ onSignedIn }: { onSignedIn: (user: User) => void }) {
               </p>
             )}
             <button type="submit" className="big" disabled={busy || open === null}>
-              {busy ? 'Creating your workspace…' : 'Create workspace'}
+              {busy ? 'Sending…' : 'Continue'}
             </button>
           </form>
         )}

@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { INSIDE_ROLES } from '../database/schema.js';
-import { isStaff, type Role } from './user.js';
+import { joinsGroups, type Role } from './user.js';
 import { normalizeEmail } from './normalize-email.js';
 
 /** Most rows one import takes: a team, not a directory sync. */
@@ -102,7 +102,7 @@ export function readImport(text: string, groupNames: string[]): { rows: ImportRo
     if (groupName) {
       group = groupsByName.get(groupName.toLowerCase()) ?? null;
       if (!group) return bad(`No group called ${groupName}`);
-      if (!isStaff({ roles })) return bad('Only agents, managers and admins join a group');
+      if (!joinsGroups({ roles })) return bad('Only agents, managers, admins and problem, change or asset managers join a group');
     }
     rows.push({ line, name, email, roles, group });
   });

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
+import { Link } from '../../nav/Link'
 import { api, formatDate } from '../../api'
 import { useHrMe } from '../../hr'
 import { daysText, LEAVE_STATE_LABEL, LeaveState, spanText, todayText, useLoad, type LeaveRequest, type LeaveSpan, type LeaveStateName } from '../../leave'

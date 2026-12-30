@@ -1,13 +1,18 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post } from '@nestjs/common';
-import { CurrentUser, SignInService } from '@nestjs/authentication';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post } from '@nestjs/common';
+import { CurrentUser, SessionService, SignInService } from '@nestjs/authentication';
 import { changePasswordSchema, type ChangePasswordDto } from '../auth/auth.schemas.js';
 import { AuthorizationService, Can } from '@nestjs/authorization';
 import { AccessService } from '../access/access.service.js';
 import { OpenToCustomers } from '../access/customer-access.js';
 import { FieldsService } from '../fields/fields.service.js';
 import { CredentialsService } from '../auth/credentials.service.js';
-import type { User } from './user.js';
+import { DuringSetup } from '../auth/account-guard.js';
+import { PasswordLinks } from '../auth/password-links.js';
+import { TwoStepService } from '../auth/two-step.service.js';
+import { orgId } from '../tenancy/tenant.js';
+import { hasRole, type User } from './user.js';
 import { UserPolicy } from './user.policy.js';
+import { checkAccountLimits, checkRolesGiven } from './account-limits.js';
 import { UsersRepository } from './users.repository.js';
 import { UserImportService } from './user-import.service.js';
 import { temporaryPassword } from './user-import.js';
@@ -15,6 +20,9 @@ import {
   createUserSchema,
   idSchema,
   importUsersSchema,
+  resetPasswordSchema,
+  tokenIdSchema,
+  type ResetPasswordDto,
   type ImportUsersDto,
   updateUserSchema,
   type CreateUserDto,
@@ -24,6 +32,8 @@ import {
 } from './users.schemas.js';
 import { HrPeopleService } from '../hr/hr-people.service.js';
 import { RateLimit } from '../rate-limits/rate-limit.decorator.js';
+
+const LINKS_ONLY = 'Only an admin sets someone’s password. Email them a link to choose their own instead.';
 
 @Controller()
 export class UsersController {
@@ -36,10 +46,14 @@ export class UsersController {
     private readonly authorizationService: AuthorizationService,
     private readonly fields: FieldsService,
     private readonly hrPeople: HrPeopleService,
+    private readonly passwordLinks: PasswordLinks,
+    private readonly twoStep: TwoStepService,
+    private readonly sessions: SessionService,
   ) {}
 
   @Get('me')
   @OpenToCustomers()
+  @DuringSetup()
   @Can.Anyone()
   me(@CurrentUser() user: User) {
     return this.accessService.session(user);
@@ -59,6 +73,7 @@ export class UsersController {
    */
   @Post('me/password')
   @OpenToCustomers()
+  @DuringSetup()
   @HttpCode(200)
   @Can.Anyone()
   @RateLimit('signin')
@@ -66,9 +81,10 @@ export class UsersController {
     if (!(await this.credentialsService.verify(user.email, body.currentPassword))) {
       throw new BadRequestException('The current password is wrong');
     }
-    await this.credentialsService.setPassword(user.id, body.newPassword, { temporary: false });
-    await this.signInService.signOutEverywhere(user.id);
-    await this.signInService.signIn(user.id, { method: 'password' });
+    await this.credentialsService.setPassword(user.id, user.id, body.newPassword, { temporary: false });
+    // Not a new sign-in: that would ask for the second step again.
+    const here = await this.signInService.rotateSession();
+    await this.sessions.revokeAll(user.id, { except: here?.session.id });
     return this.accessService.session({ ...user, passwordChangeRequired: false });
   }
 
@@ -82,11 +98,15 @@ export class UsersController {
   @Can(UserPolicy, 'create')
   async create(@CurrentUser() me: User, @Body({ schema: createUserSchema }) body: CreateUserDto) {
     if (body.roles?.some((r) => r !== 'requester')) await this.authorizationService.authorize(UserPolicy, 'setRoles', me);
+    checkRolesGiven(me, body.roles);
+    if (body.password && !hasRole(me, 'admin')) throw new ForbiddenException(LINKS_ONLY);
     const { custom: input, ...account } = body;
     const custom = this.fields.prepare('users', { values: this.fields.valuesOf('users', account), custom: input, scope: 'create' });
-    const user = await this.credentialsService.register({ ...account, temporary: true });
+    // With no password to hand over, one nobody has ever seen: they choose theirs from the email.
+    const user = await this.credentialsService.register({ ...account, password: account.password ?? temporaryPassword(), temporary: true });
     if (Object.keys(custom).length) await this.usersRepository.update(user.id, { custom });
-    return { ...user, custom };
+    if (!account.password) this.passwordLinks.request(user.email);
+    return { ...user, custom, linkSent: !account.password };
   }
 
   /**
@@ -99,22 +119,65 @@ export class UsersController {
   async import(@CurrentUser() me: User, @Body({ schema: importUsersSchema }) body: ImportUsersDto) {
     // A file sets everyone's roles, so it needs the right to give roles as well.
     await this.authorizationService.authorize(UserPolicy, 'setRoles', me);
-    const actorId = me.id;
-    return this.userImportService.import(actorId, body.csv, body.dryRun);
+    return this.userImportService.import(me, body.csv, body.dryRun, hasRole(me, 'admin') ? body.passwords : 'email');
   }
 
-  /** Gives a user a new temporary password, returned once, and signs them out everywhere. */
+  /**
+   * `temporary` gives them a new password, returned once, and signs them out everywhere. `email` sends
+   * them a link instead, and changes nothing until they use it: the only way for someone who isn't an
+   * admin, who would otherwise know a password to someone else's account.
+   */
   @Post('users/:id/reset-password')
   @HttpCode(200)
   @Can(UserPolicy, 'manage')
-  async resetPassword(@CurrentUser() me: User, @Param('id', { schema: idSchema }) id: string) {
-    if (!(await this.usersRepository.update(id, {}))) throw new NotFoundException();
+  async resetPassword(@CurrentUser() me: User, @Param('id', { schema: idSchema }) id: string, @Body({ schema: resetPasswordSchema }) { by }: ResetPasswordDto) {
+    const person = await this.changeable(me, id);
+    if (by === 'email') {
+      this.passwordLinks.request(person.email);
+      return { sentTo: person.email };
+    }
+    if (!hasRole(me, 'admin')) throw new ForbiddenException(LINKS_ONLY);
     await this.hrPeople.checkAccountChange(me, id, { password: true });
     const password = temporaryPassword();
-    await this.credentialsService.setPassword(id, password, { temporary: true });
+    await this.credentialsService.setPassword(me.id, id, password, { temporary: true });
     await this.signInService.signOutEverywhere(id);
     await this.hrPeople.passwordReset(me, id);
     return { temporaryPassword: password };
+  }
+
+  /** For whoever helps someone who lost their phone. They sign in with their password, and set it up again. */
+  @Post('users/:id/two-step/reset')
+  @HttpCode(204)
+  @Can(UserPolicy, 'manage')
+  async resetTwoStep(@CurrentUser() me: User, @Param('id', { schema: idSchema }) id: string) {
+    if (id === me.id) throw new BadRequestException('Turn off your own on your account page');
+    await this.changeable(me, id);
+    await this.hrPeople.checkAccountChange(me, id, { password: true });
+    await this.twoStep.reset(me, id);
+  }
+
+  /** How someone gets in besides their password: a second step, and the tokens their assistants use. */
+  @Get('users/:id/sign-in')
+  @Can(UserPolicy, 'manage')
+  async signInOf(@CurrentUser() me: User, @Param('id', { schema: idSchema }) id: string) {
+    await this.changeable(me, id);
+    return { twoStep: await this.twoStep.isOn(id), tokens: await this.credentialsService.tokensOf(id) };
+  }
+
+  @Delete('users/:id/tokens/:token')
+  @HttpCode(204)
+  @Can(UserPolicy, 'manage')
+  async revokeToken(@CurrentUser() me: User, @Param('id', { schema: idSchema }) id: string, @Param('token', { schema: tokenIdSchema }) token: string) {
+    await this.changeable(me, id);
+    if (!(await this.credentialsService.revokeTokens(id, orgId(), me.id, token))) throw new NotFoundException('Token not found');
+  }
+
+  /** The person, when this one may change their account. */
+  private async changeable(me: User, id: string) {
+    const person = await this.usersRepository.update(id, {});
+    if (!person) throw new NotFoundException();
+    checkAccountLimits(me, person);
+    return person;
   }
 
   @Patch('users/:id')
@@ -126,15 +189,18 @@ export class UsersController {
     if (changes.roles && id === me.id && me.roles.includes('admin') && !changes.roles.includes('admin') && !(await this.usersRepository.otherActiveAdmins(me.id))) {
       throw new BadRequestException('You’re the only admin here. Make someone else an admin first, then remove it from yourself.');
     }
+    const person = await this.usersRepository.update(id, {});
     const before = await this.usersRepository.customOf(id);
-    if (!before) throw new NotFoundException();
+    if (!person || !before) throw new NotFoundException();
+    checkAccountLimits(me, person, changes);
+    if (password && !hasRole(me, 'admin')) throw new ForbiddenException(LINKS_ONLY);
     const custom = this.fields.prepare('users', { values: this.fields.valuesOf('users', changes), custom: input, before, scope: 'update' });
     const roles = await this.hrPeople.checkAccountChange(me, id, { ...changes, password });
     const user = await this.usersRepository.update(id, { ...changes, roles, ...(input && { custom }) });
     if (!user) throw new NotFoundException();
     if (password) {
       // A reset: the old password and every session using it stop working.
-      await this.credentialsService.setPassword(id, password, { temporary: true });
+      await this.credentialsService.setPassword(me.id, id, password, { temporary: true });
       await this.signInService.signOutEverywhere(id);
       await this.hrPeople.passwordReset(me, id);
     }

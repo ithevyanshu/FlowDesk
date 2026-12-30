@@ -1,0 +1,16 @@
+# HTTPS for the pilot, on top of compose.pilot.yml (docs/pilot.md, "Turning on HTTPS"):
+#   docker compose -f compose.pilot.yml -f compose.https.yml --env-file .env.pilot up -d --build
+# Needs certs/fullchain.pem and certs/privkey.pem for the name in APP_URL, which must start with https://.
+services:
+  api:
+    environment:
+      COOKIE_SECURE: "true"
+
+  web:
+    ports: ["${HTTPS_PORT:-443}:443"]
+    environment:
+      HTTPS_PORT: ${HTTPS_PORT:-443}
+    volumes:
+      - ${CERTS_DIR:-./certs}:/etc/nginx/certs:ro
+      # The image fills in HTTPS_PORT and writes the result over the plain http settings.
+      - ./docker/nginx.https.conf:/etc/nginx/templates/default.conf.template:ro

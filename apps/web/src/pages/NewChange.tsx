@@ -140,6 +140,7 @@ export default function NewChange() {
         )}
         <div className="form-row">
           <AssignmentInputs
+            work="changes"
             key={`who:${key}`}
             group={template?.assignedGroupId ? { id: template.assignedGroupId, name: template.groupName ?? '' } : null}
             show={rules.show}

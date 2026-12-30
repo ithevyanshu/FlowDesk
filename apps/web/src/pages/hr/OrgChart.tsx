@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { Link } from '../../nav/Link'
 import { api } from '../../api'
 import { RecordHeader } from '../../Record'
 import { ErrorLine, Loading } from '../../RecordParts'

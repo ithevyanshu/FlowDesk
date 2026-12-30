@@ -11,6 +11,7 @@ import {
   CRM_TABLES,
   groupMembers,
   organisations,
+  ROLES,
   ticketAffected,
   tickets,
   users,
@@ -18,15 +19,23 @@ import {
   type AclCondition,
   type AclOperation,
   type TicketType,
+  type TwoStepRule,
 } from '../database/schema.js';
+import { asksTwoStep } from '../auth/two-step.js';
 import { orgId } from '../tenancy/tenant.js';
 import { hasRole, isCustomer, type User } from '../users/user.js';
 import { CUSTOMER_CAN } from './customer-access.js';
-import { ACL_FIELDS, DEFAULT_RULES, defaultRules, TABLE_CONDITIONS, type RuleSpec } from './access-defaults.js';
+import { ACL_FIELDS, CLOSED_FIELDS, DEFAULT_RULES, defaultRules, TABLE_CONDITIONS, type RuleSpec } from './access-defaults.js';
 import { ConfigRecorder } from '../config-sets/recorder.service.js';
+
+/** Roles nobody has who only asks for help: a contact with one of these is the workspace's own person. */
+const WORK_HERE = ROLES.filter((r) => !['requester', 'approver', 'list_editor', 'customer'].includes(r));
 
 export type AclRule = typeof aclRules.$inferSelect;
 export type RuleInput = Omit<RuleSpec, 'locked'> & { active?: boolean };
+
+/** As much of a person as a rule looks at, when no record comes into it. */
+type Who = Pick<User, 'orgId' | 'roles'>;
 
 /** What a rule's condition needs to know about a ticket. */
 export interface TicketFacts {
@@ -52,7 +61,8 @@ export const tableFor = (type: TicketType): 'incidents' | 'requests' => (type ==
  *
  * A record operation is allowed when an active rule for its table and operation (with no field)
  * names one of the user's roles, or no roles, and its condition holds for the record. A field is
- * narrowed only when it has rules of its own: then one of those must let the user in too.
+ * narrowed only when it has rules of its own: then one of those must let the user in too. Fields
+ * that would give something away without a rule (CLOSED_FIELDS) are then for admins only.
  */
 @Injectable()
 export class AccessService implements OnModuleInit {
@@ -61,6 +71,8 @@ export class AccessService implements OnModuleInit {
   private crm = new Set<string>();
   /** The workspaces with employee records on. */
   private hr = new Set<string>();
+  /** Who each workspace asks for a second step at sign-in. */
+  private twoStep = new Map<string, TwoStepRule>();
 
   constructor(
     @InjectDrizzle() private readonly db: Db,
@@ -75,11 +87,17 @@ export class AccessService implements OnModuleInit {
   async reload() {
     const [rules, orgs] = await Promise.all([
       this.db.select().from(aclRules).orderBy(aclRules.table, aclRules.operation, aclRules.createdAt),
-      this.db.select({ id: organisations.id, crm: organisations.crmEnabled, hr: organisations.hrEnabled }).from(organisations),
+      this.db.select({ id: organisations.id, crm: organisations.crmEnabled, hr: organisations.hrEnabled, twoStep: organisations.twoStep }).from(organisations),
     ]);
     this.rules = rules;
     this.crm = new Set(orgs.filter((o) => o.crm).map((o) => o.id));
     this.hr = new Set(orgs.filter((o) => o.hr).map((o) => o.id));
+    this.twoStep = new Map(orgs.map((o) => [o.id, o.twoStep]));
+  }
+
+  /** Whether this person's workspace asks them for a second step at sign-in. */
+  asksTwoStep(user: User) {
+    return asksTwoStep(this.twoStep.get(user.orgId), user);
   }
 
   // ---------------------------------------------------------------- checks
@@ -100,7 +118,7 @@ export class AccessService implements OnModuleInit {
   }
 
   /** Rules that apply to this person for a table and operation; field undefined means record rules. */
-  private matching(user: User | null | undefined, table: AccessTable, operation: AclOperation, field: string | null = null) {
+  private matching(user: Who | null | undefined, table: AccessTable, operation: AclOperation, field: string | null = null) {
     // Rules are for people here, one that names nobody ("everyone") included.
     if (!user || isCustomer(user) || !this.inUse(table, user.orgId)) return [];
     return this.rules.filter(
@@ -118,7 +136,7 @@ export class AccessService implements OnModuleInit {
    * Could this person do this to some record of the table? For tables without conditions that is
    * the answer; for tickets it says whether to show the list, the form or the button at all.
    */
-  can(user: User | null | undefined, table: AccessTable, operation: AclOperation) {
+  can(user: Who | null | undefined, table: AccessTable, operation: AclOperation) {
     if (isCustomer(user)) return !!CUSTOMER_CAN[table]?.includes(operation);
     return this.matching(user, table, operation).length > 0;
   }
@@ -147,13 +165,13 @@ export class AccessService implements OnModuleInit {
 
   /**
    * May this person read or change this field? Fields without rules of their own follow the
-   * record. Give the ticket to check its conditions; without one, any rule that could apply counts.
+   * record, except the ones in CLOSED_FIELDS: without a rule those are for admins only. Give the ticket to check its conditions; without one, any rule that could apply counts.
    */
   async canField(user: User | null | undefined, table: AccessTable, operation: AclOperation, field: string, ticket?: TicketFacts) {
     // Without rules of its own a field follows the record, which would hand customers the desk's fields.
     if (!user || isCustomer(user)) return false;
     const hasRules = this.rules.some((r) => r.orgId === user.orgId && r.active && r.table === table && r.operation === operation && r.field === field);
-    if (!hasRules) return true;
+    if (!hasRules) return !CLOSED_FIELDS[table]?.includes(field) || hasRole(user, 'admin');
     const rules = this.matching(user, table, operation, field);
     return ticket ? this.holds(user, rules, ticket) : rules.length > 0;
   }
@@ -268,7 +286,7 @@ export class AccessService implements OnModuleInit {
   private raisedAtCompany(): SQL {
     return sql`exists (select 1 from ${contacts} c join ${users} u on u.id = ${tickets.requesterId}
       where c.org_id = ${tickets.orgId} and c.company_id = ${tickets.companyId} and (c.user_id = u.id or c.email = u.email)
-      and not (u.roles::text[] && array['agent', 'manager', 'admin', 'sales', 'hr']))`;
+      and not (u.roles::text[] && array[${sql.raw(WORK_HERE.map((r) => `'${r}'`).join(', '))}]))`;
   }
 
   /** Their own tickets are theirs to reply on, close and reopen; the others are to read. */
@@ -343,7 +361,7 @@ export class AccessService implements OnModuleInit {
   }
 
   list() {
-    return { rules: this.ours().filter((r) => this.inUse(r.table)), fields: ACL_FIELDS, conditions: TABLE_CONDITIONS, tables: ACCESS_TABLES.filter((t) => this.inUse(t)) };
+    return { rules: this.ours().filter((r) => this.inUse(r.table)), fields: ACL_FIELDS, closed: CLOSED_FIELDS, conditions: TABLE_CONDITIONS, tables: ACCESS_TABLES.filter((t) => this.inUse(t)) };
   }
 
   get(id: string) {

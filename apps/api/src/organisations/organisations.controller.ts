@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   Body,
-  ConflictException,
   Controller,
   Delete,
   ForbiddenException,
@@ -20,7 +19,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { serveFile, StorageDisk, uploadToDisk, type StoredUpload } from '@nestjs/storage';
 import type { Request, Response } from 'express';
-import { CurrentUser, PasswordHasher, Public, SignInService } from '@nestjs/authentication';
+import { CurrentUser, Public, SignInService } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { eq } from 'drizzle-orm';
@@ -28,26 +27,24 @@ import { AccessService } from '../access/access.service.js';
 import { OpenToCustomers } from '../access/customer-access.js';
 import type { Db } from '../database/db.js';
 import { auditLog, organisations } from '../database/schema.js';
-import { provisionOrganisation } from '../tenancy/provision.js';
 import { orgId, setOrg } from '../tenancy/tenant.js';
 import { hasRole, isCustomer, type User } from '../users/user.js';
 import { UsersRepository } from '../users/users.repository.js';
-import { signUpSchema, updateOrganisationSchema, type SignUpDto, type UpdateOrganisationDto } from './organisations.schemas.js';
+import { MfaService } from '@nestjs/authentication';
+import { SignUpService } from './sign-up.service.js';
+import { signUpOpen } from './sign-up.js';
+import { confirmSignUpSchema, signUpSchema, updateOrganisationSchema, type ConfirmSignUpDto, type SignUpDto, type UpdateOrganisationDto } from './organisations.schemas.js';
 import { PlanLimitsService } from '../rate-limits/plan-limits.service.js';
 import { LIMIT_KEYS, LIMIT_LABELS, PLAN_LIMITS } from '../rate-limits/plans.js';
 import { HrPeopleService } from '../hr/hr-people.service.js';
 import { backupKey } from '../cloning/clone-file.js';
+import { twoStepKey } from '../auth/two-step.js';
+import { DuringSetup } from '../auth/account-guard.js';
 import { RateLimit } from '../rate-limits/rate-limit.decorator.js';
-
-/** Sign-up is open unless the operator closes it: SIGNUP=closed. */
-export const signUpOpen = () => process.env.SIGNUP !== 'closed';
 
 /** A workspace logo: a picture, checked from its bytes, small enough for a header. */
 export const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 export const MAX_LOGO_SIZE = 512 * 1024;
-
-const isUniqueViolation = (e: unknown) =>
-  (e as { code?: string })?.code === '23505' || (e as { cause?: { code?: string } })?.cause?.code === '23505';
 
 /**
  * Workspaces: an organisation (a company, or one person running their own desk) signs up and
@@ -58,7 +55,8 @@ export class OrganisationsController {
   constructor(
     @InjectDrizzle() private readonly db: Db,
     private readonly users: UsersRepository,
-    private readonly passwordHasher: PasswordHasher,
+    private readonly signUps: SignUpService,
+    private readonly mfa: MfaService,
     private readonly signInService: SignInService,
     private readonly access: AccessService,
     private readonly disk: StorageDisk,
@@ -75,45 +73,36 @@ export class OrganisationsController {
     return { open: signUpOpen() };
   }
 
-  /** Makes a workspace and its first admin, and signs them in. Limited like sign-in. */
+  /**
+   * Emails a link that makes the workspace. The answer is the same whether or not the address has an
+   * account, so this form tells nobody who uses FlowDesk. Limited like sign-in.
+   */
   @Public()
   @Post('signup')
+  @HttpCode(202)
+  @RateLimit('signin')
+  signUp(@Body({ schema: signUpSchema }) body: SignUpDto) {
+    this.signUps.request(body);
+    return { sent: true };
+  }
+
+  /** From the link: makes the workspace and its first admin, and signs them in. */
+  @Public()
+  @Post('signup/confirm')
   @HttpCode(201)
   @RateLimit('signin')
-  async signUp(@Body({ schema: signUpSchema }) body: SignUpDto) {
-    if (!signUpOpen()) throw new ForbiddenException('This server doesn’t take new workspaces. Ask whoever runs it for an account.');
-    // One account per email, in every workspace: signing in finds the workspace by it.
-    if (await this.users.findByEmail(body.admin.email)) {
-      throw new ConflictException('That email already has an account. Sign in instead, or use another email.');
-    }
-    let created: { orgId: string; adminId: string };
-    try {
-      created = await provisionOrganisation(this.db, {
-        name: body.organisation.name,
-        kind: body.organisation.kind,
-        timeZone: body.timeZone,
-        admin: {
-          email: body.admin.email,
-          name: body.admin.name,
-          passwordHash: await this.passwordHasher.hash(body.admin.password),
-          passwordChangeRequired: false,
-        },
-      });
-    } catch (e) {
-      if (isUniqueViolation(e)) throw new ConflictException('That email already has an account. Sign in instead, or use another email.');
-      throw e;
-    }
-    // The new workspace's access rules, in memory with everyone else's.
-    await this.access.reload();
+  async confirmSignUp(@Body({ schema: confirmSignUpSchema }) { token, password }: ConfirmSignUpDto) {
+    const created = await this.signUps.confirm(token, password);
     setOrg(created.orgId);
     const user = (await this.users.findById(created.adminId))!;
     await this.signInService.signIn(user.id, { method: 'password' });
-    return { ...user, access: this.access.summaryFor(user) };
+    return this.access.session(user);
   }
 
   /** Customers get its name and brand, not how it's set up. */
   @Get('organisation')
   @OpenToCustomers()
+  @DuringSetup()
   @Can.Anyone()
   async forUser(@CurrentUser() user: User) {
     const org = await this.get();
@@ -135,6 +124,7 @@ export class OrganisationsController {
       requireTime: org.requireTime,
       crmEnabled: org.crmEnabled,
       hrEnabled: org.hrEnabled,
+      twoStep: org.twoStep,
       currency: org.currency,
       /** Changes whenever the logo does, so browsers never show an old one. */
       logoUrl: org.logoKey ? `/api/organisation/logo?v=${org.updatedAt.getTime()}` : null,
@@ -242,12 +232,17 @@ export class OrganisationsController {
     if (!hasRole(user, 'admin')) throw new ForbiddenException('Only admins change the workspace');
     const before = await this.get();
     const changes: Record<string, { from: unknown; to: unknown }> = {};
-    for (const key of ['name', 'kind', 'brandName', 'showFlowdesk', 'requireTime', 'crmEnabled', 'hrEnabled', 'currency'] as const) {
+    for (const key of ['name', 'kind', 'brandName', 'showFlowdesk', 'requireTime', 'crmEnabled', 'hrEnabled', 'twoStep', 'currency'] as const) {
       if (body[key] !== undefined && body[key] !== before[key]) changes[key] = { from: before[key], to: body[key] };
     }
     if (changes.hrEnabled?.to) {
       if (!backupKey()) throw new BadRequestException('Set SECRETS_KEY on this server first: employees’ private details are stored encrypted with it');
       if (!firstHrUserId && !(await this.hrPeople.holders()).some((p) => p.active)) throw new BadRequestException('Choose who works in HR. They open the records and give others the HR role; admins can’t.');
+    }
+    if (changes.twoStep && changes.twoStep.to !== 'optional') {
+      if (!twoStepKey()) throw new BadRequestException('Set SECRETS_KEY on this server first: authenticators are stored encrypted with it');
+      // Whoever asks it of others has tried it, and can still get in to change it back.
+      if (!(await this.mfa.isEnrolled(user.id))) throw new BadRequestException('Turn on two-step sign-in for yourself first, on your account page');
     }
     if (!Object.keys(changes).length && !firstHrUserId) return before;
     await this.db.transaction(async (tx) => {
@@ -260,7 +255,7 @@ export class OrganisationsController {
       await tx.insert(auditLog).values({ orgId: orgId(), entityType: 'organisation', entityId: orgId(), actorId: user.id, action: 'updated', changes });
     });
     // Who has access to companies, contacts, deals and employee records turns on these.
-    if (changes.crmEnabled || changes.hrEnabled) await this.access.reload();
+    if (changes.crmEnabled || changes.hrEnabled || changes.twoStep) await this.access.reload();
     return this.get();
   }
 }

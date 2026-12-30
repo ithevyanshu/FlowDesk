@@ -38,7 +38,7 @@ export default function AccessTokens() {
     setError('')
     try {
       const res = await api<{ name: string; token: string }>('/tokens', {
-        body: { name: String(values.get('name')).trim(), access: values.get('access'), expiresInDays: days === 'never' ? null : Number(days) },
+        body: { name: String(values.get('name')).trim(), access: values.get('access'), expiresInDays: Number(days) },
       })
       setMade(res)
       form.reset()
@@ -93,7 +93,6 @@ export default function AccessTokens() {
             <option value="30">In 30 days</option>
             <option value="90">In 90 days</option>
             <option value="365">In a year</option>
-            <option value="never">Never (until revoked)</option>
           </select>
         </label>
         <Notice error={error} />
@@ -107,7 +106,7 @@ export default function AccessTokens() {
       {made && (
         <div className="callout ok token-made" role="status">
           <p>
-            <strong>{made.name}</strong>: copy it now. It won’t be shown again.
+            <strong>{made.name}</strong>: copy it now. It won’t be shown again. It stops working when you change your password.
           </p>
           <code className="token-value">{made.token}</code>
           <button type="button" className="secondary" onClick={() => copy(made.token, 'token')}>

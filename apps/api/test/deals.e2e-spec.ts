@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { createApp, createUser, signIn, type TestUser } from './helpers.js';
+import { createApp, createUser, signIn, type TestUser, signUp } from './helpers.js';
 
 const cookieOf = (res: request.Response) =>
   ([] as string[])
@@ -45,14 +45,11 @@ describe('Deals (e2e)', () => {
   const get = (path: string, cookie = sales.cookie) => http().get(`/api${path}`).set('Cookie', cookie);
   const workspace = async (who: string) => {
     const cookie = cookieOf(
-      await http()
-        .post('/api/signup')
-        .send({
+      await signUp(app, {
           organisation: { name: `${who} ${run}`, kind: 'company' },
           admin: { name: `${who} Admin`, email: `${who.toLowerCase()}-${run}@example.com`, password: 'deal-password-123' },
           timeZone: 'Asia/Kolkata',
-        })
-        .expect(201),
+        }),
     );
     await send('patch', '/organisation', { crmEnabled: true }, cookie).expect(200);
     return cookie;

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAIL_SECURITY, UNKNOWN_SENDERS } from '../database/schema.js';
+import { MAIL_SECURITY, SENDER_CHECKS, UNKNOWN_SENDERS } from '../database/schema.js';
 
 export const mailboxSchema = z
   .object({
@@ -14,6 +14,16 @@ export const mailboxSchema = z
     password: z.string().min(1).max(1000).optional(),
     folder: z.string().trim().min(1).max(200).default('INBOX'),
     unknownSenders: z.enum(UNKNOWN_SENDERS),
+    senderCheck: z.enum(SENDER_CHECKS).default('verified'),
+    /** What the mail server calls itself at the start of the Authentication-Results it adds, e.g. mx.google.com. */
+    authServer: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z0-9.:_-]{0,253}$/, 'Give the name only, such as mx.google.com')
+      .nullable()
+      .default(null)
+      .transform((v) => v || null),
   })
   .strict();
 export type MailboxDto = z.infer<typeof mailboxSchema>;

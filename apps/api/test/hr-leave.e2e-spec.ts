@@ -164,6 +164,11 @@ describe('Leave (e2e)', () => {
     await load(csv);
     expect(await balance(colleague)).toBe(5.75);
     expect(await load(csv)).toMatchObject({ ok: false });
+
+    // Whoever brings the file in can't give themselves days, and each person's log says what they got.
+    expect(await load(`employee,leave_type,days\n${hr.number},Earned leave,40\n`)).toMatchObject({ ok: false, added: 0, problems: [{ line: 2 }] });
+    const log = (await get(`/hr/employees/${colleague.number}/log`, hr.cookie).expect(200)).body as { action: string; changes: object }[];
+    expect(log.find((l) => l.action === 'leave_opening_imported')?.changes).toEqual({ 'Earned leave': { from: null, to: 4.5 } });
   });
 
   it('carries forward what a new year keeps and drops the rest, once', async () => {

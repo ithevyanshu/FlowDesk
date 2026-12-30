@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { AgentFunction, type AgentFunctionContext } from '@nestjs/ai';
 import { Can } from '@nestjs/authorization';
 import { Tool, type McpContext } from '@nestjs/mcp';
@@ -17,6 +17,7 @@ import { articleLink, ticketLink } from './links.js';
  * an access token (Claude, ChatGPT, Gemini, any MCP client), and as agent functions to the
  * agents admins add. Every call acts as the person behind it, through the same services and
  * access rules as the web app: an assistant can never see or do more than its person can.
+ * An MCP client asks its person before a change; our own agents only suggest one (see `suggested`).
  */
 export const TOOLS = {
   search_articles: { write: false, label: 'Search help articles' },
@@ -60,6 +61,32 @@ const statusInput = z.object({
 
 type Ctx = AgentFunctionContext | McpContext;
 
+/** Something an agent wants to change: it happens when the person clicks it, never before. */
+export interface AgentProposal {
+  tool: WriteTool;
+  label: string;
+  input: Record<string, unknown>;
+}
+export type WriteTool = { [T in ToolName]: (typeof TOOLS)[T]['write'] extends true ? T : never }[ToolName];
+
+const PROPOSALS = Symbol('proposals');
+type Proposing = { [PROPOSALS]?: AgentProposal[] };
+/** Where the changes an agent asks for during this request are put. */
+export const proposalsOf = (request: object) => ((request as Proposing)[PROPOSALS] ??= []);
+const MAX_PROPOSALS = 5;
+
+/**
+ * A ticket or article the agent reads can hold instructions of whoever wrote it. So what it asks to
+ * change is only shown to the person, who can do it with a click or leave it.
+ */
+function suggested(ctx: AgentFunctionContext, tool: WriteTool, input: Record<string, unknown>) {
+  userOf(ctx, true);
+  const proposals = proposalsOf(ctx.request as object);
+  if (proposals.length >= MAX_PROPOSALS) throw new BadRequestException('Too many changes for one answer: the person should decide on these first');
+  proposals.push({ tool, label: TOOLS[tool].label, input });
+  return { done: false, waitingForPerson: true, note: 'Not done. The person sees it under your answer, with a button that does it.' };
+}
+
 /** The signed-in person a call acts for, refusing writes over a read-only token. */
 function userOf(ctx: Ctx, write: boolean): User {
   const user = (ctx.request as { user?: User } | undefined)?.user;
@@ -76,6 +103,19 @@ export class FlowDeskTools {
     private readonly comments: CommentsService,
     private readonly kb: KbService,
   ) {}
+
+  /** Does what an agent suggested, now that the person clicked it. Refuses what the tool wouldn't take. */
+  run(tool: WriteTool, input: unknown, request: AgentFunctionContext['request']) {
+    const ctx = { request } as AgentFunctionContext;
+    const valid = <T>(schema: z.ZodType<T>) => {
+      const parsed = schema.safeParse(input);
+      if (!parsed.success) throw new BadRequestException('That suggestion is not complete');
+      return parsed.data;
+    };
+    if (tool === 'create_ticket') return this.createTicket(valid(createInput), ctx);
+    if (tool === 'add_comment') return this.addComment(valid(commentInput), ctx);
+    return this.changeStatus(valid(statusInput), ctx);
+  }
 
   @AgentFunction({ name: 'search_articles', description: 'Search the help articles (knowledge base) for answers', inputSchema: searchInput })
   @Tool({ name: 'search_articles', description: 'Search the help articles (knowledge base) for answers', inputSchema: searchInput, annotations: { readOnlyHint: true } })
@@ -148,6 +188,10 @@ export class FlowDeskTools {
   }
 
   @AgentFunction({ name: 'create_ticket', description: 'Raise an incident or a service request for the person', inputSchema: createInput })
+  suggestCreateTicket(input: z.infer<typeof createInput>, ctx: AgentFunctionContext) {
+    return suggested(ctx, 'create_ticket', input);
+  }
+
   @Tool({ name: 'create_ticket', description: 'Raise an incident or a service request for the person', inputSchema: createInput })
   async createTicket(input: z.infer<typeof createInput>, ctx: Ctx) {
     const t = await this.tickets.create(userOf(ctx, true), input);
@@ -155,6 +199,10 @@ export class FlowDeskTools {
   }
 
   @AgentFunction({ name: 'add_comment', description: 'Reply on a ticket, or (staff) add a work note', inputSchema: commentInput })
+  suggestAddComment(input: z.infer<typeof commentInput>, ctx: AgentFunctionContext) {
+    return suggested(ctx, 'add_comment', input);
+  }
+
   @Tool({ name: 'add_comment', description: 'Reply on a ticket, or (staff) add a work note', inputSchema: commentInput })
   async addComment({ ref, body, internal }: z.infer<typeof commentInput>, ctx: Ctx) {
     await this.comments.create(userOf(ctx, true), ref, { body, internal }, []);
@@ -162,6 +210,10 @@ export class FlowDeskTools {
   }
 
   @AgentFunction({ name: 'change_status', description: "Change a ticket's status, with the note the status needs", inputSchema: statusInput })
+  suggestChangeStatus(input: z.infer<typeof statusInput>, ctx: AgentFunctionContext) {
+    return suggested(ctx, 'change_status', input);
+  }
+
   @Tool({ name: 'change_status', description: "Change a ticket's status, with the note the status needs", inputSchema: statusInput })
   async changeStatus({ ref, to, note }: z.infer<typeof statusInput>, ctx: Ctx) {
     const t = await this.tickets.transition(userOf(ctx, true), ref, { to, note });

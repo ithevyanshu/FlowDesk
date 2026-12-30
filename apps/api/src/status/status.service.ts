@@ -19,7 +19,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { TicketMergeService } from '../tickets/ticket-merge.service.js';
 import { TicketsService } from '../tickets/tickets.service.js';
-import { isCustomer, isStaff, type User } from '../users/user.js';
+import { isCustomer, usesDesk, type User } from '../users/user.js';
 import type { CreateNoticeDto, ListNoticesQuery, NoticeUpdateDto, ServiceDto, UpdateNoticeDto } from './status.schemas.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -291,7 +291,7 @@ export class StatusService {
     if (!rows.length) return [];
     const ids = rows.map((r) => r.id);
     const ticketIds = [...new Set(rows.flatMap((r) => (r.ticketId ? [r.ticketId] : [])))];
-    const staff = isStaff(user);
+    const staff = usesDesk(user);
     const outside = isCustomer(user);
     const [on, updates, incidents, visible] = await Promise.all([
       this.db

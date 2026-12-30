@@ -68,7 +68,7 @@ export class PortalAccessService {
     }
     // Last, so that whatever failed above leaves an account nobody can sign in to as this person.
     if (existing) {
-      await this.credentials.setPassword(existing.id, password, { temporary: true });
+      await this.credentials.setPassword(user.id, existing.id, password, { temporary: true });
       await this.sessions.signOutEverywhere(existing.id);
     }
     return { contact: await this.contactsService.findOne(user, id), temporaryPassword: password };
@@ -80,7 +80,7 @@ export class PortalAccessService {
     const account = await this.linked(contact.userId);
     if (!account || !isCustomer(account) || !account.passwordHash) throw new BadRequestException('This contact can’t sign in');
     const password = temporaryPassword();
-    await this.credentials.setPassword(account.id, password, { temporary: true });
+    await this.credentials.setPassword(user.id, account.id, password, { temporary: true });
     await this.sessions.signOutEverywhere(account.id);
     await this.audit(this.db, id, user.id, 'portal_password_reset', {});
     return { temporaryPassword: password };

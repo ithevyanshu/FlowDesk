@@ -25,6 +25,6 @@ export class ChangePolicy {
 
   /** Boards, templates and blackout windows: how every change is run. */
   manage(user: User) {
-    return hasRole(user, 'admin');
+    return hasRole(user, 'admin', 'change_manager');
   }
 }

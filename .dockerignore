@@ -3,6 +3,8 @@
 **/*.tsbuildinfo
 **/.env
 .env.pilot
+certs
+backups
 apps/api/storage
 coverage
 .git

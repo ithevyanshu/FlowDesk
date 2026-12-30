@@ -88,12 +88,15 @@ describe('Attendance (e2e)', () => {
     const bad = await importing([`${lead.number},${day},09:00,18:00`, `EMP9999999,${day},09:00,18:00`, `${colleague.number},2026-13-45,09:00,18:00`, `${colleague.number},${day},9am,18:00`]);
     expect(bad).toMatchObject({ ok: false, added: 0, problems: [{ line: 3 }, { line: 4 }, { line: 5 }] });
     const good = [`${lead.number},${day},9:00,18:00`, `${colleague.number},${day},09:30,`];
+    expect(await importing([`${hr.number},${day},09:00,18:00`])).toMatchObject({ ok: false, added: 0, problems: [{ line: 2 }] });
     expect(await importing(good, true)).toMatchObject({ ok: true, added: 2 });
     expect(dayOf((await get(`/hr/employees/${lead.number}/attendance?month=${month}`, hr.cookie)).body).state).toBe('absent');
     await importing(good);
     await importing(good);
     expect(dayOf((await get(`/hr/employees/${lead.number}/attendance?month=${month}`, hr.cookie)).body)).toMatchObject({ state: 'present', source: 'import' });
     expect(dayOf((await get(`/hr/employees/${colleague.number}/attendance?month=${month}`, hr.cookie)).body)).toMatchObject({ state: 'missed_out', late: true });
+    const log = (await get(`/hr/employees/${lead.number}/log`, hr.cookie).expect(200)).body as { action: string; changes: object }[];
+    expect(log.find((l) => l.action === 'attendance_imported')?.changes).toMatchObject({ days: { from: null, to: 1 } });
     await send('patch', '/hr/settings', { selfCheckIn: false }, hr.cookie).expect(200);
     await send('post', '/hr/attendance/check', { action: 'in' }, lead.cookie).expect(400);
   });

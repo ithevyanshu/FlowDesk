@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { randomUUID } from 'node:crypto';
-import { createApp, createUser, signInAdmin, type TestUser } from './helpers.js';
+import { createApp, createUser, signInAdmin, type TestUser, signUp } from './helpers.js';
 
 const cookieOf = (res: request.Response) =>
   ([] as string[])
@@ -59,10 +59,7 @@ describe('Table fields (e2e)', () => {
     // A workspace of its own, with the CRM on.
     const run = randomUUID().slice(0, 8);
     const own = cookieOf(
-      await http()
-        .post('/api/signup')
-        .send({ organisation: { name: `Lists ${run}`, kind: 'company' }, admin: { name: 'Lists Admin', email: `lists-${run}@example.com`, password: 'lists-password-123' }, timeZone: 'Asia/Kolkata' })
-        .expect(201),
+      await signUp(app, { organisation: { name: `Lists ${run}`, kind: 'company' }, admin: { name: 'Lists Admin', email: `lists-${run}@example.com`, password: 'lists-password-123' }, timeZone: 'Asia/Kolkata' }),
     );
     await http().patch('/api/organisation').set('Cookie', own).send({ crmEnabled: true }).expect(200);
     const make = (path: string, body: object) => http().post(`/api${path}`).set('Cookie', own).send(body).expect(201);

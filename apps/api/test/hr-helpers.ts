@@ -4,7 +4,7 @@ import { getDrizzleToken } from '@nestjs/drizzle';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import type { Db } from '../src/database/db.js';
-import { createApp, createUser, type TestUser } from './helpers.js';
+import { createApp, createUser, type TestUser, signUp } from './helpers.js';
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 export interface HrPerson extends TestUser {
@@ -25,10 +25,7 @@ export async function hrWorkspace() {
   const http = () => request(app.getHttpServer());
   const send = (method: Method, path: string, body: object | undefined, cookie: string) => http()[method](`/api${path}`).set('Cookie', cookie).send(body);
   const get = (path: string, cookie: string) => http().get(`/api${path}`).set('Cookie', cookie);
-  const signedUp = await http()
-    .post('/api/signup')
-    .send({ organisation: { name: `HR ${run}`, kind: 'company' }, admin: { name: 'HR Admin', email: `hr-admin-${run}@example.com`, password: 'people-password-123' }, timeZone: 'Asia/Kolkata' })
-    .expect(201);
+  const signedUp = await signUp(app, { organisation: { name: `HR ${run}`, kind: 'company' }, admin: { name: 'HR Admin', email: `hr-admin-${run}@example.com`, password: 'people-password-123' }, timeZone: 'Asia/Kolkata' });
   const admin = ([] as string[])
     .concat(signedUp.headers['set-cookie'] ?? [])
     .find((c) => c.startsWith('__Host-sid='))!

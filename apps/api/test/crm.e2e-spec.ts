@@ -5,7 +5,7 @@ import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import type { Db } from '../src/database/db.js';
-import { createApp, createUser, signIn, type TestUser } from './helpers.js';
+import { createApp, createUser, signIn, type TestUser, signUp } from './helpers.js';
 
 const cookieOf = (res: request.Response) =>
   ([] as string[])
@@ -33,14 +33,11 @@ describe('CRM (e2e)', () => {
   const get = (path: string, cookie = agent.cookie) => http().get(`/api${path}`).set('Cookie', cookie);
   const workspace = async (who: string) =>
     cookieOf(
-      await http()
-        .post('/api/signup')
-        .send({
+      await signUp(app, {
           organisation: { name: `${who} ${run}`, kind: 'company' },
           admin: { name: `${who} Admin`, email: `${who.toLowerCase()}-${run}@example.com`, password: 'crm-password-123' },
           timeZone: 'Asia/Kolkata',
-        })
-        .expect(201),
+        }),
     );
   const company = async (name: string, body: object = {}) => (await post('/companies', { name, ...body }).expect(201)).body;
   const contact = async (name: string, body: object = {}) => (await post('/contacts', { name, ...body }).expect(201)).body;
@@ -64,7 +61,7 @@ describe('CRM (e2e)', () => {
 
     expect((await get('/me')).body.access.companies).toMatchObject({ read: true, create: true, write: true });
     expect((await get('/tables')).body).toHaveProperty('companies');
-    expect((await get('/acl-rules', admin)).body.rules.filter((r: { table: string }) => r.table === 'contacts')).toHaveLength(6);
+    expect((await get('/acl-rules', admin)).body.rules.filter((r: { table: string }) => r.table === 'contacts')).toHaveLength(10);
     // The workspace next door hasn't.
     await get('/companies', other).expect(403);
   });

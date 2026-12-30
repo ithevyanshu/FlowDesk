@@ -1,7 +1,7 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuthorizationService } from '@nestjs/authorization';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, eq, isNotNull, notExists, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, ne, notExists, lt, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../database/db.js';
 import { approvals, auditLog, catalogItems, changes, groups, tickets, users } from '../database/schema.js';
@@ -76,6 +76,8 @@ export class ApprovalsService {
         and(
           inOrg(tickets.orgId),
           eq(approvals.approverId, user.id),
+          ne(tickets.requesterId, user.id),
+          ne(tickets.createdById, user.id),
           eq(approvals.state, 'pending'),
           eq(tickets.status, 'pending_approval'),
           // Their turn: no earlier step is still pending.
@@ -109,6 +111,7 @@ export class ApprovalsService {
     if (!current) throw new ConflictException('This request is not waiting for approval');
     if (approvalId && current.id !== approvalId) throw new ConflictException('This approval has already been decided');
     if (!(await this.authorizationService.can(TicketPolicy, 'decideApproval', user, ticket, { approverId: current.approver.id }))) {
+      if (user.id === ticket.requesterId || user.id === ticket.createdById) throw new ForbiddenException('You raised this request, so someone else approves it');
       throw new ForbiddenException(
         steps.some((s) => s.approver.id === user.id && s.state === 'pending')
           ? `Waiting for ${current.approver.name} to decide first`

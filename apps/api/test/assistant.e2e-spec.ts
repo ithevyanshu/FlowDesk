@@ -179,7 +179,7 @@ describe('Branding, access tokens, MCP and AI agents (e2e)', () => {
         .expect(404);
     });
 
-    it('chats, calling only its tools, as the person it talks to', async () => {
+    it('chats, calling only its tools, and changes something only when its person clicks', async () => {
       model.reply(
         { toolCalls: [{ name: 'create_ticket', input: { type: 'incident', title: 'VPN drops every hour' } }] },
         (call) => `Done: ${JSON.stringify(call.toolResults[0]?.output)}`,
@@ -191,8 +191,20 @@ describe('Branding, access tokens, MCP and AI agents (e2e)', () => {
         .expect(200);
       expect(model.lastCall?.tools.sort()).toEqual(['create_ticket', 'search_articles']);
       expect(model.lastCall?.instructions).toContain(requester.name);
-      expect(res.body.actions).toEqual([{ tool: 'create_ticket', label: 'Raise incidents and requests' }]);
-      const number = /INC\d+/.exec(res.body.reply)?.[0];
+      expect(res.body.actions).toEqual([]);
+      expect(res.body.reply).toContain('waitingForPerson');
+      const [proposal, ...more] = res.body.proposals;
+      expect(more).toEqual([]);
+      expect(proposal).toMatchObject({ tool: 'create_ticket', input: { type: 'incident', title: 'VPN drops every hour' } });
+      const before = await http().get('/api/tickets?requester=me&q=VPN%20drops%20every').set('Cookie', requester.cookie).expect(200);
+      expect(before.body.total).toBe(0);
+      const act = (body: object, cookie = requester.cookie) => http().post(`/api/agents/${agentId}/actions`).set('Cookie', cookie).send(body);
+      await act({ tool: 'create_ticket', input: { type: 'incident', title: 'x' } }).expect(400);
+      // A tool this agent wasn't given.
+      await act({ tool: 'add_comment', input: { ref: 'INC0001001', body: 'hi' } }).expect(403);
+      const done = await act({ tool: proposal.tool, input: proposal.input, sessionId: res.body.sessionId }).expect(200);
+      expect(done.body.sessionId).toBe(res.body.sessionId);
+      const number = /INC\d+/.exec(done.body.reply)?.[0];
       expect(number).toBeDefined();
       const ticket = await http().get(`/api/tickets/${number}`).set('Cookie', requester.cookie).expect(200);
       expect(ticket.body.requester.id).toBe(requester.id);
@@ -212,7 +224,7 @@ describe('Branding, access tokens, MCP and AI agents (e2e)', () => {
     it('records each session: who, which agent, where, every message, its tools and tickets', async () => {
       model.reply(
         { toolCalls: [{ name: 'create_ticket', input: { type: 'incident', title: 'Printer jams on every page' } }] },
-        (call) => `Raised ${String((call.toolResults[0]?.output as { number?: string } | undefined)?.number)}`,
+        'Check it and click.',
       );
       const first = await http()
         .post(`/api/agents/${agentId}/chat`)
@@ -220,6 +232,8 @@ describe('Branding, access tokens, MCP and AI agents (e2e)', () => {
         .send({ messages: [{ role: 'user', content: 'The printer jams, raise it please' }], page: '/portal' })
         .expect(200);
       expect(first.body.sessionId).toEqual(expect.any(String));
+      const { tool, input } = first.body.proposals[0];
+      const acted = await http().post(`/api/agents/${agentId}/actions`).set('Cookie', requester.cookie).send({ tool, input, sessionId: first.body.sessionId }).expect(200);
       model.reply('Anything else?');
       const second = await http()
         .post(`/api/agents/${agentId}/chat`)
@@ -239,16 +253,19 @@ describe('Branding, access tokens, MCP and AI agents (e2e)', () => {
       await http().get('/api/agent-sessions').set('Cookie', requester.cookie).expect(403);
       const list = await http().get('/api/agent-sessions').set('Cookie', admin).expect(200);
       const row = list.body.find((s: { id: string }) => s.id === first.body.sessionId);
-      const number = /INC\d+/.exec(first.body.reply)![0];
-      expect(row).toMatchObject({ userId: requester.id, agentName: 'Ask IT', surface: 'desk', page: '/portal', messageCount: 4, toolCalls: 1, tickets: [number], endedAt: null });
+      const number = /INC\d+/.exec(acted.body.reply)![0];
+      expect(row).toMatchObject({ userId: requester.id, agentName: 'Ask IT', surface: 'desk', page: '/portal', messageCount: 6, toolCalls: 2, tickets: [number], endedAt: null });
       const { body: session } = await http().get(`/api/agent-sessions/${first.body.sessionId}`).set('Cookie', admin).expect(200);
       expect(session.messages.map((m: { role: string; content: string }) => [m.role, m.content])).toEqual([
         ['user', 'The printer jams, raise it please'],
-        ['assistant', `Raised ${number}`],
+        ['assistant', 'Check it and click.'],
+        ['user', 'Yes, do it.'],
+        ['assistant', acted.body.reply],
         ['user', 'Thanks'],
         ['assistant', 'Anything else?'],
       ]);
-      expect(session.messages[1].tools).toEqual([{ tool: 'create_ticket', label: 'Raise incidents and requests', input: expect.objectContaining({ title: 'Printer jams on every page' }), ok: true }]);
+      expect(session.messages[1].tools).toMatchObject([{ tool: 'create_ticket', label: 'Suggested: Raise incidents and requests' }]);
+      expect(session.messages[3].tools).toEqual([{ tool: 'create_ticket', label: 'Raise incidents and requests', input: expect.objectContaining({ title: 'Printer jams on every page' }), ok: true }]);
 
       // Someone else can't add to it or end it: their message starts a session of their own.
       model.reply('Hi');

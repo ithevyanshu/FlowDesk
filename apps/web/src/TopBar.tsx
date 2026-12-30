@@ -1,16 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { AgentPanelToggle } from './DeskAgentPanel'
 import { GlobalSearch } from './GlobalSearch'
 import { Link, useLocation } from 'react-router'
 import { Check, ChevronDown, House, IdCard, LayoutDashboard, KeyRound, LogOut, Menu, Plug, X } from 'lucide-react'
 import { api, AVAILABILITY_LABEL, AVAILABILITY_NOTE, isCustomer, isStaff, type Availability, type User } from './api'
 import { brandLabel, HeaderBrand, useBrand } from './brand'
+import { PortalContext } from './nav/addresses'
 import { ModuleSearch } from './nav/ModuleSearch'
 import { NavMenus, NavPanel } from './nav/Navigator'
 import { getHomepage, loadUserSettings, setHomepage } from './dashboards'
 import { CurrentConfigSet } from './CurrentConfigSet'
 import { useRecordVisits } from './nav/modules'
 import { initNav } from './nav/navStore'
+import { NotificationBell } from './NotificationBell'
 import { ThemePicker } from './ThemePicker'
 
 const ICON = { size: 16, strokeWidth: 1.5 } as const
@@ -74,6 +76,7 @@ export function TopBar({ user, onSignedOut, onChanged }: { user: User; onSignedO
         {user.roles.includes('admin') && <CurrentConfigSet />}
         <GlobalSearch />
         {isStaff(user) && <AgentPanelToggle />}
+        {!isCustomer(user) && <NotificationBell />}
         <AccountMenu
           user={user}
           open={open === 'account'}
@@ -100,6 +103,7 @@ export function AccountMenu({
   onChanged: (user: User) => void
 }) {
   const { pathname, search } = useLocation()
+  const at = useContext(PortalContext)
   const availability = user.availability ?? 'available'
   const [error, setError] = useState('')
   // Whether someone is free to take work, and AI assistants, are for people here.
@@ -173,7 +177,7 @@ export function AccountMenu({
           {!outside && <div className="menu-sep" />}
           <ThemePicker userId={isCustomer(user) ? null : user.id} />
           {user.hrEnabled && (
-            <Link role="menuitem" className="menu-item" to={pathname.startsWith('/hr') ? '/hr/me' : '/account/details'}>
+            <Link role="menuitem" className="menu-item" to={at === 'hr' ? '/hr/me' : at ? '/account/details' : '/people/me'}>
               <IdCard {...ICON} />
               My details
             </Link>
@@ -207,7 +211,7 @@ export function AccountMenu({
           )}
           <Link role="menuitem" className="menu-item" to="/account/password">
             <KeyRound {...ICON} />
-            Change password
+            {isCustomer(user) ? 'Change password' : 'Password and two-step sign-in'}
           </Link>
           {!outside && (
             <Link role="menuitem" className="menu-item" to="/account/tokens">

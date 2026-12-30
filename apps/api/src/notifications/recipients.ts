@@ -3,6 +3,8 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../database/db.js';
 import { changes, groupMembers, groups, serviceSubscriptions, ticketAffected, ticketComments, tickets, users } from '../database/schema.js';
+import { AccessService } from '../access/access.service.js';
+import { isStaff } from '../users/user.js';
 import type { ChangeEvent, NotificationEvent, StatusEvent, TicketEvent } from './notification-events.js';
 
 interface Audience {
@@ -15,10 +17,13 @@ const NOBODY: Audience = { ids: [], actor: null };
 /** Who an event is emailed to: active users, never the person who made the change. */
 @Injectable()
 export class Recipients {
-  constructor(@InjectDrizzle() private readonly db: Db) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Db,
+    private readonly access: AccessService,
+  ) {}
 
   async for(event: NotificationEvent): Promise<string[]> {
-    const { ids, actor } = 'ticketId' in event ? await this.forTicket(event) : 'changeId' in event ? await this.forChange(event) : 'noticeId' in event ? await this.forService(event) : { ids: 'hrId' in event ? event.userIds : [event.ownerId], actor: null };
+    const { ids, actor } = 'ticketId' in event ? await this.forTicket(event) : 'changeId' in event ? await this.forChange(event) : 'noticeId' in event ? await this.forService(event) : { ids: 'hrId' in event ? event.userIds : ['notificationId' in event ? event.userId : event.ownerId], actor: null };
     const wanted = [...new Set(ids.filter((id): id is string => !!id && id !== actor))];
     if (!wanted.length) return [];
     const active = await this.db
@@ -30,7 +35,7 @@ export class Recipients {
 
   private async forChange(event: ChangeEvent): Promise<Audience> {
     if (event.type === 'change_approval_needed') return { ids: [event.approverId], actor: null };
-    if (event.type === 'change_assigned') return { ids: event.assigneeId ? [event.assigneeId] : event.groupId ? await this.members(event.groupId) : [], actor: event.actorId };
+    if (event.type === 'change_assigned') return { ids: event.assigneeId ? [event.assigneeId] : event.groupId ? await this.members(event.groupId, 'changes') : [], actor: event.actorId };
     const change = await this.db.query.changes.findFirst({ where: eq(changes.id, event.changeId), columns: { createdById: true, assigneeId: true } });
     return { ids: change ? [change.createdById, change.assigneeId] : [], actor: event.actorId };
   }
@@ -68,7 +73,7 @@ export class Recipients {
       case 'assigned':
         actor = event.actorId;
         // A person, else everyone in the group's queue.
-        ids = event.assigneeId ? [event.assigneeId] : event.groupId ? await this.members(event.groupId) : [];
+        ids = event.assigneeId ? [event.assigneeId] : event.groupId ? await this.members(event.groupId, 'tickets') : [];
         break;
       case 'approval_needed':
         ids = [event.approverId];
@@ -107,8 +112,13 @@ export class Recipients {
     return rows.map((r) => r.id);
   }
 
-  private async members(groupId: string) {
-    const rows = await this.db.select({ id: groupMembers.userId }).from(groupMembers).where(eq(groupMembers.groupId, groupId));
-    return rows.map((r) => r.id);
+  /** Those in the group who work this kind of record: the others can't open what the email is about. */
+  private async members(groupId: string, work: 'tickets' | 'changes') {
+    const rows = await this.db
+      .select({ id: users.id, orgId: users.orgId, roles: users.roles })
+      .from(groupMembers)
+      .innerJoin(users, eq(users.id, groupMembers.userId))
+      .where(eq(groupMembers.groupId, groupId));
+    return rows.filter((r) => (work === 'tickets' ? isStaff(r) : this.access.can(r, 'changes', 'write'))).map((r) => r.id);
   }
 }

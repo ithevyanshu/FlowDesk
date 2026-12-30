@@ -3,6 +3,7 @@ import { extname } from 'node:path';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
 } from '@nestjs/common';
@@ -12,6 +13,7 @@ import { StorageDisk } from '@nestjs/storage';
 import { and, eq, getTableColumns, inArray, ne, or, sql } from 'drizzle-orm';
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { AccessService } from '../access/access.service.js';
+import { SIGN_UP_CLOSED, signUpOpen } from '../organisations/sign-up.js';
 import { decryptSecret, encryptSecret } from '../assistant/secrets.js';
 import { appUrl } from '../assistant/links.js';
 import {
@@ -39,6 +41,8 @@ import {
   CloneFileError,
   decodeClone,
   encodeClone,
+  MAX_CLONE_BYTES,
+  oneCopyAtATime,
   type CloneManifest,
   type CloneMode,
   type ClonePayload,
@@ -134,7 +138,7 @@ export class CloneService {
       /** Refreshing needs one: the backup taken first is encrypted with it. */
       backupKey: !!backupKey(),
       secretsKey: !!process.env.SECRETS_KEY,
-      signupOpen: process.env.SIGNUP_OPEN !== 'false',
+      signupOpen: signUpOpen(),
     };
   }
 
@@ -205,11 +209,20 @@ export class CloneService {
     return { manifest, tables, files };
   }
 
-  async export(
+  /** `pullKey` is the one another FlowDesk used, when it wasn't downloaded by hand. */
+  export(
     actorId: string,
     org: string,
     options: ExportOptions,
-    /** The pull key another FlowDesk used, when it wasn't downloaded by hand. */
+    pullKey?: string,
+  ) {
+    return oneCopyAtATime(() => this.exportNow(actorId, org, options, pullKey));
+  }
+
+  private async exportNow(
+    actorId: string,
+    org: string,
+    options: ExportOptions,
     pullKey?: string,
   ): Promise<{ filename: string; bytes: Buffer; manifest: CloneManifest }> {
     if (options.mode === 'move' && !transferKey()) {
@@ -221,6 +234,10 @@ export class CloneService {
     const payload = await this.collect(org, options);
     const { manifest } = payload;
     const { bytes } = encodeClone(payload);
+    if (bytes.length > MAX_CLONE_BYTES)
+      throw new BadRequestException(
+        'This workspace is too big to copy: the file would be over 100 MB',
+      );
     await this.db.insert(auditLog).values({
       orgId: org,
       entityType: 'organisation',
@@ -465,11 +482,21 @@ export class CloneService {
     }
   }
 
-  async restore(
+  /** A restore makes a new workspace, as signing up does: closed for one, closed for both. */
+  checkMayMake() {
+    if (!signUpOpen()) throw new ForbiddenException(SIGN_UP_CLOSED);
+  }
+
+  restore(actorId: string, bytes: Buffer, options: RestoreOptions) {
+    return oneCopyAtATime(() => this.restoreNow(actorId, bytes, options));
+  }
+
+  private async restoreNow(
     actorId: string,
     bytes: Buffer,
     options: RestoreOptions,
   ): Promise<CloneReport> {
+    this.checkMayMake();
     const payload = await this.open(bytes, options.trust);
     const { manifest } = payload;
     const test = manifest.mode === 'test';
@@ -701,7 +728,14 @@ export class CloneService {
         if (!ctx.existing) row.createdAt = now;
         row.updatedAt = now;
         // Employee records stay where they were: whoever wants them here turns them on.
-        if (!ctx.undo) Object.assign(row, { hrEnabled: false, employeeCounter: 1000 });
+        if (!ctx.undo) {
+          Object.assign(row, { hrEnabled: false, employeeCounter: 1000 });
+          // What a workspace may use is the operator's to say here, never the file's.
+          delete row.plan;
+          delete row.rateLimits;
+          // Nobody's authenticator comes along, so nobody could pass a rule that asks for one.
+          row.twoStep = 'optional';
+        }
         // A kept logo stays where it is; else the clone's comes in under a new key.
         if (!('logoKey' in ctx.orgPatch))
           row.logoKey = row.logoKey
@@ -724,6 +758,19 @@ export class CloneService {
             passwordChangeRequired: false,
             availability: 'offline',
           });
+        return true;
+      case 'mfa_authenticators':
+      case 'mfa_recovery_codes':
+        // Sealed for the account they were made for, on the server they were made on: carried over, they'd lock its owner out.
+        return ctx.undo;
+      case 'notification_rules':
+        // They take note of what's here before they tell anyone. A copy's email nobody until an admin there turns them on.
+        Object.assign(row, { startedAt: null, tellExisting: false, lastSentAt: null, lastError: null });
+        if (!ctx.undo) {
+          if (row.active && !ctx.notes.some((n) => n.startsWith('Notification rules')))
+            ctx.notes.push('Notification rules arrived switched off: turn on the ones you want here.');
+          row.active = false;
+        }
         return true;
       case 'ai_agents': {
         const key = row.apiKey;

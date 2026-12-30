@@ -7,7 +7,7 @@ import type { App } from 'supertest/types.js';
 import { InMemoryDisk } from '@nestjs/storage';
 import { CloneRefreshService } from '../src/cloning/refresh.service.js';
 import type { Db } from '../src/database/db.js';
-import { createApp, signIn, signInAdmin } from './helpers.js';
+import { createApp, signIn, signInAdmin, settle, signUp } from './helpers.js';
 
 const cookieOf = (res: request.Response) =>
   ([] as string[])
@@ -83,17 +83,14 @@ describe('Cloning (e2e)', () => {
     delete process.env.TRANSFER_KEY;
     app = await createApp(disk);
     db = app.get<Db>(getDrizzleToken());
-    const res = await http()
-      .post('/api/signup')
-      .send({
+    const res = await signUp(app, {
         organisation: { name: `Source ${tag}`, kind: 'company' },
         admin: owner,
         timeZone: 'Asia/Kolkata',
-      })
-      .expect(201);
+      });
     source = cookieOf(res);
     // Someone else, a ticket mentioning them, a reply with a file.
-    const made = await http()
+    await http()
       .post('/api/users')
       .set('Cookie', source)
       .send({
@@ -103,10 +100,7 @@ describe('Cloning (e2e)', () => {
         password: helper.password,
       })
       .expect(201);
-    await http()
-      .patch(`/api/users/${made.body.id}`)
-      .set('Cookie', source)
-      .send({ passwordChangeRequired: false });
+    await settle(app, helper.email);
     ticket = (
       await http()
         .post('/api/tickets')
@@ -304,6 +298,17 @@ describe('Cloning (e2e)', () => {
     ).toMatch(/set the same TRANSFER_KEY/);
   });
 
+  it('takes no plan or limits from the file', async () => {
+    await db.execute(sql`update organisations set plan = 'enterprise', rate_limits = '{"apiPerMinute": 99999}' where name = ${`Source ${tag}`}`);
+    const file = await exportClone('test');
+    await db.execute(sql`update organisations set plan = 'standard', rate_limits = '{}' where name = ${`Source ${tag}`}`);
+    const name = `Limits ${tag}`;
+    await restore(source, file, { name, trust: 'true', adminName: 'Lim', adminEmail: `lim-${tag}@example.com`, adminPassword: 'limits-password-1' }).expect(201);
+    const { rows } = await db.execute<{ plan: string; rate_limits: unknown }>(sql`select plan, rate_limits from organisations where name = ${name}`);
+    expect(rows[0].plan).not.toBe('enterprise');
+    expect(JSON.stringify(rows[0].rate_limits ?? {})).not.toContain('99999');
+  });
+
   it('is for admins, and refuses files that aren’t clones', async () => {
     const admin = await signInAdmin(app);
     await restore(admin, Buffer.from('not a clone'), {
@@ -354,14 +359,11 @@ describe('Cloning (e2e)', () => {
       password: 'tara-password-123',
     };
     const name = `Target ${tag}`;
-    const made = await http()
-      .post('/api/signup')
-      .send({
+    const made = await signUp(app, {
         organisation: { name, kind: 'company' },
         admin: tara,
         timeZone: 'Asia/Kolkata',
-      })
-      .expect(201);
+      });
     const target = cookieOf(made);
     const uma = {
       name: `Uma User ${tag}`,

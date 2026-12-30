@@ -1,4 +1,5 @@
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
+import { Link } from '../../nav/Link'
 import { formatDate } from '../../api'
 
 import { monthText } from '../../attendance'

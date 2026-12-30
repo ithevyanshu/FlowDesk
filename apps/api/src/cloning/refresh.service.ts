@@ -44,6 +44,8 @@ import {
   CloneFileError,
   decodeClone,
   encodeClone,
+  oneCopyAtATime,
+  MAX_BACKUP_UNPACKED,
   type ClonePayload,
 } from './clone-file.js';
 import { CLONE_TABLES } from './clone-tables.js';
@@ -122,7 +124,16 @@ export class CloneRefreshService {
     await this.confirmed(org, confirm);
   }
 
-  async refresh(
+  refresh(
+    actorId: string,
+    org: string,
+    bytes: Buffer,
+    options: RefreshOptions,
+  ) {
+    return oneCopyAtATime(() => this.refreshNow(actorId, org, bytes, options));
+  }
+
+  private async refreshNow(
     actorId: string,
     org: string,
     bytes: Buffer,
@@ -162,14 +173,16 @@ export class CloneRefreshService {
       createdAt: current.createdAt,
       hrEnabled: current.hrEnabled,
       employeeCounter: current.employeeCounter,
+      // Set here, whatever the clone says.
+      plan: current.plan,
+      rateLimits: current.rateLimits,
+      twoStep: current.twoStep,
     };
     if (options.keepBranding)
       Object.assign(orgPatch, {
         logoKey: current.logoKey,
         brandName: current.brandName,
         showFlowdesk: current.showFlowdesk,
-        plan: current.plan,
-        rateLimits: current.rateLimits,
       });
     const agentKeys = new Map<string, Row>();
     if (options.keepAgentKeys) {
@@ -261,7 +274,16 @@ export class CloneRefreshService {
   }
 
   /** Puts the workspace back as it was before its latest refresh. */
-  async undo(actorId: string, org: string, backupId: string, confirm: string) {
+  undo(actorId: string, org: string, backupId: string, confirm: string) {
+    return oneCopyAtATime(() => this.undoNow(actorId, org, backupId, confirm));
+  }
+
+  private async undoNow(
+    actorId: string,
+    org: string,
+    backupId: string,
+    confirm: string,
+  ) {
     const key = this.key();
     await this.confirmed(org, confirm);
     const [backup] = await this.db
@@ -299,6 +321,7 @@ export class CloneRefreshService {
       ({ payload } = decodeClone(
         await this.disk.getBuffer(backup.storageKey),
         key,
+        MAX_BACKUP_UNPACKED,
       ));
     } catch (e) {
       if (e instanceof CloneFileError)
@@ -446,7 +469,7 @@ export class CloneRefreshService {
           .where(eq(transferLinks.orgId, org)),
       ),
     ) as Row[];
-    const { bytes } = encodeClone(payload, key);
+    const { bytes } = encodeClone(payload, key, MAX_BACKUP_UNPACKED);
     const storageKey = `clone-backup-${randomUUID()}.flowdesk-clone`;
     await this.disk.put(storageKey, bytes);
     written.push(storageKey);

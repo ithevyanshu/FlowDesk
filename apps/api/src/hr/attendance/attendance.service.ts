@@ -8,9 +8,9 @@ import { attendanceCorrections, attendanceDays as records, employees, leaveReque
 import { NotificationsService } from '../../notifications/notifications.service.js';
 import { inOrg, orgId } from '../../tenancy/tenant.js';
 import type { User } from '../../users/user.js';
-import { csvRows, isDay, type CsvResult } from '../csv.js';
+import { csvRows, isDay, OWN_ROW, type CsvResult } from '../csv.js';
 import { EmployeesService, type Employee } from '../employees.service.js';
-import { hrPeople, logHr, type Tx } from '../hr-people.service.js';
+import { byEmployee, hrPeople, logHr, logHrEach, type Tx } from '../hr-people.service.js';
 import { HrSettingsService } from '../hr-settings.service.js';
 import { leaveDays, plusDays } from '../leave/leave-days.js';
 import { LeaveService } from '../leave/leave.service.js';
@@ -253,6 +253,7 @@ export class AttendanceService {
       const [day, start, end] = [at('day'), at('in').padStart(5, '0'), at('out') && at('out').padStart(5, '0')];
       const time = /^([01]\d|2[0-3]):[0-5]\d$/;
       if (!employee) bad('Nobody has that employee number or work email');
+      else if (employee.userId === user.id) bad(OWN_ROW);
       else if (!isDay(day)) bad('day should look like 2026-12-31');
       else if (!time.test(start) || (end && !time.test(end))) bad('in and out should look like 09:30');
       else if (seen.has(`${employee.id}:${day}`)) bad('That person and day are in the file twice');
@@ -273,6 +274,11 @@ export class AttendanceService {
             .values(values.slice(i, i + 500))
             .onConflictDoUpdate({ target: [records.employeeId, records.day], set: { checkIn: sql`excluded.check_in`, checkOut: sql`excluded.check_out`, source: 'import', updatedAt: now } });
         await logHr(tx, user, 'attendance_imported', null, { days: { from: null, to: values.length } });
+        const lines = [...byEmployee(values)].map(([id, own]) => {
+          const days = own.map((v) => v.day).sort();
+          return [id, { days: { from: null, to: own.length }, period: { from: null, to: `${days[0]} to ${days.at(-1)}` } }] as const;
+        });
+        await logHrEach(tx, user, 'attendance_imported', new Map(lines));
       });
     return { ok: true, problems, added: values.length };
   }

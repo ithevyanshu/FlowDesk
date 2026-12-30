@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link } from '../../nav/Link'
 import { formatDay } from '../../hr'
 import { useLoad } from '../../leave'
 import { RecordHeader } from '../../Record'

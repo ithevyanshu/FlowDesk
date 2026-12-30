@@ -133,6 +133,19 @@ describe('Access control rules (e2e)', () => {
     expect((after as { internal: boolean }[]).some((c) => c.internal)).toBe(false);
   });
 
+  it('leaves work notes to admins, not everyone, when their rules are switched off', async () => {
+    const { body: ticket } = await http().post('/api/tickets').set('Cookie', requester.cookie).send({ type: 'incident', title: 'Closed field' }).expect(201);
+    const notes = async (cookie: string) => ((await http().get(`/api/tickets/${ticket.number}/comments`).set('Cookie', cookie).expect(200)).body as { internal: boolean }[]).filter((c) => c.internal).length;
+    await http().post(`/api/tickets/${ticket.number}/comments`).set('Cookie', agent.cookie).field('body', 'Between us').field('internal', 'true').expect(201);
+    expect(await notes(agent.cookie)).toBe(1);
+    for (const rule of (await rules()).filter((r) => r.table === 'incidents' && r.field === 'work_notes')) await change(rule.id, { active: false }).expect(200);
+    expect(await notes(requester.cookie)).toBe(0);
+    expect(await notes(agent.cookie)).toBe(0);
+    expect(await notes(admin)).toBe(1);
+    await http().post('/api/acl-rules/reset').set('Cookie', admin).expect(200);
+    expect(await notes(agent.cookie)).toBe(1);
+  });
+
   it('keeps built-in rules: admins always manage users, and everyone reads categories', async () => {
     const locked = (await rules()).filter((r) => r.locked);
     expect(locked.map((r) => `${r.table}.${r.operation}${r.field ? `.${r.field}` : ''}`).sort()).toEqual(

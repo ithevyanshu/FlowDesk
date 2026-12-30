@@ -42,6 +42,26 @@ Stops it and keeps the data. `up -d` starts it again.
 
 The pilot is separate from development: its own containers, database and files. The development stack (`docker-compose.yml`, `pnpm dev:api`, `pnpm dev:web`) can run beside it.
 
+## Turning on HTTPS
+
+Over plain HTTP anyone on the network can read passwords and tickets. HTTPS needs two things from you:
+
+- **A name for this PC**, such as `flowdesk.example.com`, that colleagues' computers resolve to its address. A certificate can't be made for a bare address like `192.168.1.10` by most providers.
+- **A certificate for that name** that their browsers trust: from your company's own authority, or a public one such as Let's Encrypt (a DNS check works for a server that isn't on the internet).
+
+Then:
+
+1. Put the certificate with its chain in `certs/fullchain.pem` and its key in `certs/privkey.pem` (never committed; `CERTS_DIR` in `.env.pilot` names another folder).
+2. In `.env.pilot`, set `APP_URL=https://<the name>`. For a port other than 443, set `HTTPS_PORT` and add it to `APP_URL`.
+3. Allow the port as in step 4 of *Before the week starts*, with `-LocalPort 443`.
+4. Start it with both files, and use both in every later `docker compose` command:
+
+   ```powershell
+   docker compose -f compose.pilot.yml -f compose.https.yml --env-file .env.pilot up -d --build
+   ```
+
+Port 80 then only sends people on to HTTPS, the session cookie is sent over HTTPS alone, and browsers refuse plain HTTP for this name for a year. Everyone signs in again once. When you renew the certificate, replace the two files and restart `web`.
+
 ## Sending real email
 
 While `SMTP_URL` is empty, every email stays in Mailpit at `http://localhost:8026` on this PC. To send real email:
@@ -61,23 +81,25 @@ To go back to Mailpit, empty `SMTP_URL` and `SMTP_STARTTLS`, then restart the AP
 ## Approving and raising tickets by email
 
 - **Approve and Reject buttons** in approval emails need `SECRETS_KEY` set in `.env.pilot`. They open `APP_URL`, so from a phone they work only on the office network.
-- **Tickets by email** need a real mailbox that accepts a password over IMAP, set up on the *Workspace* page; Mailpit can't be one. They also need `SECRETS_KEY`, and real outgoing email for people to get answers. If the mail server is on the office network, set `MAILBOX_PRIVATE_HOSTS=on` in `.env.pilot` and restart the API; with `SIGNUP=open`, that lets anyone who makes a workspace try addresses on the network, so close sign-up first. `INBOUND_MAIL=off` stops reading every mailbox. See *Tickets by email* in `docs/guide.md`.
+- **Tickets by email** need a real mailbox that accepts a password over IMAP, set up on the *Workspace* page; Mailpit can't be one. They also need `SECRETS_KEY`, real outgoing email for people to get answers, and the name of your mail server in the settings: until then every email is held for an admin. See *Who it's from* in the guide. If the mail server is on the office network, set `MAILBOX_PRIVATE_HOSTS=on` in `.env.pilot` and restart the API; with `SIGNUP=open`, that lets anyone who makes a workspace try addresses on the network, so close sign-up first. `INBOUND_MAIL=off` stops reading every mailbox. See *Tickets by email* in `docs/guide.md`.
 - **Pulling from another FlowDesk** (the *Connections* page) works with `https://` servers on the internet. For one on the office network, set `PULL_PRIVATE_HOSTS=on` in `.env.pilot` and restart the API; as above, close sign-up first. See *Pulling from another FlowDesk* in `docs/guide.md`.
 
 ## Set it up for the team (admin, about 30 minutes)
 
 1. **Sign in** at `http://192.168.1.10` with `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` from `.env.pilot`. You're asked to choose your own password first.
-2. **Access control** (*Administration, Access control*): the default rules suit most teams. Requesters raise and follow their own incidents and requests; agents and managers work every ticket; only admins manage people, groups and setup. Change a rule only if the team works differently, for example if agents should only see tickets in their groups, or shouldn't see the user directory. Check *SLA definitions* too, and give the **List editor** role to whoever should choose the columns on lists.
+2. **Access control** (*Administration, Access control*): the default rules suit most teams. Requesters raise and follow their own incidents and requests; agents and managers work every ticket; problems, changes and assets take a manager or the role for each (*Problem manager*, *Change manager*, *Asset manager*); admins manage people, groups and setup, and can share that out with *People admin* and *Desk setup*. Change a rule only if the team works differently, for example if agents should only see tickets in their groups, or shouldn't see the user directory. Check *SLA definitions* too, and give the **List editor** role to whoever should choose the columns on lists.
 3. **Categories and routing** (*Administration, Categories and routing*): check that each category goes to the pilot team's group.
 4. **The team's group** (*Administration, Groups*, then the group): set its manager (they get SLA escalations). Members are added here, or by the import in step 6.
 5. **Service catalog** (*Administration, Service catalog*): check the items the team fulfils, and the approver chain on each item that needs approval.
 6. **People** (*Administration, Users*, then **Import from a file**): download the template, fill one row per person (`name, email, roles, group`), choose the file, **Check file**, then **Create accounts**. Roles are separated by `;`: an agent who also approves is `agent;approver`. Only agents, managers and admins join a group.
-7. **Hand over passwords.** The import shows each temporary password once: **Download passwords**, then give each person theirs in person or by chat, never in a shared channel. Each person chooses their own password at first sign-in. Delete the downloaded file afterwards.
+7. **Passwords.** With real email, leave *Passwords* on *Email each person a link* and there's nothing to hand over. While emails go to Mailpit, choose *Give me temporary passwords*, which shows each once: **Download passwords**, then give each person theirs in person or by chat, never in a shared channel. Each person chooses their own password at first sign-in. Delete the downloaded file afterwards.
 8. **Help articles** (*Knowledge, Knowledge base*): edit or archive the four starter articles, and add a few answers the team gives often. Requesters see them when they search and while they describe a problem.
 
 Optional: **Tables and fields** (*Administration, Tables and fields*) adds columns the team needs, such as an asset tag on incidents, and makes fields mandatory or hidden, for every record or only in some states. Start with none and add them when the team asks.
 
-If someone forgets their password: *Users*, open the person, **Reset password**. It shows a new temporary password once and signs them out everywhere.
+If someone forgets their password: with real email they use *Forgot your password?* on the sign-in page. Without it: *Users*, open the person, **Give a temporary password**. It's shown once, signs them out everywhere and ends their access tokens.
+
+Turn on two-step sign-in for the admins (*account menu, Password and two-step sign-in*); the *Workspace* page can ask it of everyone who can do a lot.
 
 ## What to tell the pilot team
 
@@ -112,11 +134,11 @@ If someone forgets their password: *Users*, open the person, **Reset password**.
 
 ## Security for a week on the office network
 
-- **Plain HTTP.** Passwords and tickets cross the office network unencrypted, which is why the pilot sets `COOKIE_SECURE=false`. Acceptable for a week on a trusted network; ask pilot users not to reuse a password from another service. Anything beyond the pilot needs HTTPS, with `COOKIE_SECURE=true` (the default).
+- **Plain HTTP.** Passwords and tickets cross the office network unencrypted, which is why the pilot sets `COOKIE_SECURE=false`. Acceptable for a week on a trusted network; ask pilot users not to reuse a password from another service. Anything beyond the pilot needs HTTPS: see *Turning on HTTPS*.
 - **Closed by default.** Only the web app is published on the network (port 80). The database, Redis and the API are reachable only from the other containers; Mailpit only from this PC.
 - **Sign-in limits.** 10 attempts a minute per person and address (`SIGNIN_LIMIT`), and 60 a minute from one address (`SIGNIN_IP_LIMIT`); more get *Too many attempts*.
 - **Usage limits.** The workspace's plan (standard unless changed) limits requests, AI messages, topic steps and new records per person; admins see them under *Workspace*. See *Plans and rate limits* in [guide.md](guide.md).
-- **Accounts.** Anyone who reaches the server can sign up a new organisation, which gets its own empty workspace; nobody can sign up into yours. Set `SIGNUP=closed` in `.env.pilot` to turn that off. Inside your workspace only admins create accounts. A deactivated person is signed out at their next click.
+- **Accounts.** Nobody can sign up: `SIGNUP` is `closed` unless `.env.pilot` says `open`, which needs real email. In your workspace only admins and people admins create accounts. A deactivated person is signed out at their next click.
 
 ## End of the week: review
 

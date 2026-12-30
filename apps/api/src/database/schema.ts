@@ -35,15 +35,33 @@ const updatedAt = () =>
 
 /**
  * list_editor chooses the columns everyone sees on each list; sales works deals, and no tickets (isStaff).
+ * viewer to people_admin each open part of the desk, without its tickets to work (users/user.ts, usesDesk);
+ * sales_manager is sales with everyone's deals, and the stages.
  * customer is someone from outside with a contact here: never together with another role, given only
  * from the contact's page, and with access fixed in code (access/customer-access.ts), not by rules.
  * hr works employee records: given only by someone who has it already (hr/hr-people.service.ts), never
  * by an admin, and with access fixed in code too (hr/hr-access.service.ts).
  */
-export const ROLES = ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor', 'sales', 'customer', 'hr'] as const;
+export const ROLES = ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor', 'sales', 'customer', 'hr', 'viewer', 'problem_manager', 'change_manager', 'asset_manager', 'knowledge_editor', 'desk_setup', 'people_admin', 'sales_manager'] as const;
 export type Role = (typeof ROLES)[number];
 /** The roles an admin gives people here, and that access rules name. */
-export const INSIDE_ROLES = ['requester', 'agent', 'approver', 'manager', 'admin', 'list_editor', 'sales'] as const satisfies readonly Role[];
+export const INSIDE_ROLES = [
+  'requester',
+  'agent',
+  'approver',
+  'manager',
+  'admin',
+  'list_editor',
+  'sales',
+  'sales_manager',
+  'viewer',
+  'problem_manager',
+  'change_manager',
+  'asset_manager',
+  'knowledge_editor',
+  'desk_setup',
+  'people_admin',
+] as const satisfies readonly Role[];
 export const roleEnum = pgEnum('role', ROLES);
 
 /** What a person shows the desk: whether to route work to them now. */
@@ -166,6 +184,10 @@ export interface VirtualAgentSettings {
   agentId: string | null
 }
 
+/** privileged: admins, managers, HR and people admins. everyone: everyone but customers. */
+export const TWO_STEP_RULES = ['optional', 'privileged', 'everyone'] as const;
+export type TwoStepRule = (typeof TWO_STEP_RULES)[number];
+
 export const organisations = pgTable('organisations', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
@@ -197,11 +219,32 @@ export const organisations = pgTable('organisations', {
   crmEnabled: boolean('crm_enabled').notNull().default(false),
   /** Employee records. Off, nobody can open them, HR people included; the records stay. */
   hrEnabled: boolean('hr_enabled').notNull().default(false),
+  /** Who can't work here without a second step at sign-in. Anyone may turn it on for themselves. */
+  twoStep: text('two_step').$type<TwoStepRule>().notNull().default('optional'),
   /** What every deal's value is in (ISO 4217). Changing it relabels amounts; nothing is converted. */
   currency: text('currency').notNull().default('INR'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/** Workspaces asked for on the sign-up page, until the link in the email is used: nothing is made before that. */
+export const signUps = pgTable(
+  'sign_ups',
+  {
+    /** SHA-256 of the link's token. */
+    id: text('id').primaryKey(),
+    email: text('email').notNull(),
+    details: jsonb('details').$type<SignUpDetails>().notNull(),
+    expiresAt: at('expires_at').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('sign_ups_email_idx').on(t.email)],
+);
+export interface SignUpDetails {
+  organisation: { name: string; kind: 'company' | 'individual' };
+  timeZone: string;
+  adminName: string;
+}
 
 /** The workspace a row belongs to. */
 const orgId = () =>
@@ -1108,7 +1151,20 @@ export const listLayouts = pgTable(
 );
 
 /** Whose menu a section can be kept to. The menu is the desk's; admins see every section. */
-export const MENU_ROLES = ['agent', 'manager', 'approver', 'list_editor', 'hr'] as const satisfies readonly Role[];
+export const MENU_ROLES = [
+  'agent',
+  'manager',
+  'approver',
+  'list_editor',
+  'hr',
+  'viewer',
+  'problem_manager',
+  'change_manager',
+  'asset_manager',
+  'knowledge_editor',
+  'desk_setup',
+  'people_admin',
+] as const satisfies readonly Role[];
 export type MenuRole = (typeof MENU_ROLES)[number];
 export interface MenuTopic {
   label: string;
@@ -1131,6 +1187,91 @@ export const menuSections = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex('menu_sections_org_name_uq').on(t.orgId, sql`lower(${t.name})`)],
+);
+
+/** The tables a notification rule can watch. HR's aren't among them: its records are closed to the admins who write rules. */
+export const RULE_TABLES = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'companies', 'contacts', 'deals'] as const satisfies readonly AccessTable[];
+export type RuleTable = (typeof RULE_TABLES)[number];
+/** Who a rule tells: people on the record, and people chosen by name, group or role. */
+export interface RuleRecipients {
+  /** Keys of the table's people in notification-rules/rule-tables.ts: assignee, requester, group… */
+  people: string[];
+  userIds: string[];
+  groupIds: string[];
+  roles: Role[];
+}
+
+/**
+ * Tells people when a record starts to meet some conditions. Checked every minute against what's
+ * stored, so it sees every change however it was made, and conditions that time alone makes true.
+ */
+export const notificationRules = pgTable(
+  'notification_rules',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    name: text('name').notNull(),
+    table: text('table').$type<RuleTable>().notNull(),
+    /** An encoded query, as lists use (conditions/conditions.ts). Empty: every record, so each new one. */
+    conditions: text('conditions').notNull().default(''),
+    recipients: jsonb('recipients').$type<RuleRecipients>().notNull(),
+    /** Both may hold {{number}} and the like, filled in from the record. */
+    subject: text('subject').notNull(),
+    message: text('message').notNull().default(''),
+    byEmail: boolean('by_email').notNull().default(true),
+    inApp: boolean('in_app').notNull().default(true),
+    /** Tell them again this often while the record still meets the conditions; null: once. */
+    repeatHours: integer('repeat_hours'),
+    /** Whether records that meet the conditions when the rule starts are told about, or only later ones. */
+    tellExisting: boolean('tell_existing').notNull().default(false),
+    active: boolean('active').notNull().default(true),
+    /** When it took note of what met the conditions already; null: it hasn't yet, since it was made, changed or switched on. */
+    startedAt: at('started_at'),
+    lastSentAt: at('last_sent_at'),
+    /** Why the last check failed; null when it went well. */
+    lastError: text('last_error'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('notification_rules_org_name_uq').on(t.orgId, sql`lower(${t.name})`)],
+);
+
+/** The records that meet a rule's conditions now, so each is told about once until it stops meeting them. */
+export const notificationMatches = pgTable(
+  'notification_matches',
+  {
+    ruleId: uuid('rule_id')
+      .notNull()
+      .references(() => notificationRules.id, { onDelete: 'cascade' }),
+    recordId: uuid('record_id').notNull(),
+    /** Null while there's been nobody to tell: it's assigned to no one yet, say. */
+    toldAt: at('told_at'),
+  },
+  (t) => [primaryKey({ columns: [t.ruleId, t.recordId] })],
+);
+
+/** What a rule told someone: shown under the bell, emailed, or both. Kept for 90 days. */
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    ruleId: uuid('rule_id').references(() => notificationRules.id, { onDelete: 'set null' }),
+    /** The record it's about; null when it's about several. */
+    recordId: uuid('record_id'),
+    title: text('title').notNull(),
+    body: text('body').notNull().default(''),
+    /** Where it leads in the web app, from /. */
+    url: text('url').notNull(),
+    byEmail: boolean('by_email').notNull(),
+    inApp: boolean('in_app').notNull(),
+    readAt: at('read_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.userId, t.createdAt), index().on(t.ruleId, t.createdAt), index().on(t.recordId), index().on(t.createdAt)],
 );
 
 /** A field's setting in one state: overrides the field's own mandatory and hidden. */
@@ -1723,7 +1864,10 @@ export type MailSecurity = (typeof MAIL_SECURITY)[number];
 /** An email from an address without an account here: nothing happens, or they get a requester account. */
 export const UNKNOWN_SENDERS = ['ignore', 'create'] as const;
 export type UnknownSenders = (typeof UNKNOWN_SENDERS)[number];
-export const INBOUND_OUTCOMES = ['processing', 'ticket', 'comment', 'ignored', 'failed'] as const;
+/** verified: act only on email whose sender the mail server confirmed. none: trust the From line, which anyone can write. */
+export const SENDER_CHECKS = ['verified', 'none'] as const;
+export type SenderCheck = (typeof SENDER_CHECKS)[number];
+export const INBOUND_OUTCOMES = ['processing', 'ticket', 'comment', 'ignored', 'failed', 'held'] as const;
 export type InboundOutcome = (typeof INBOUND_OUTCOMES)[number];
 
 /** The support mailbox whose emails become tickets: one per workspace, read over IMAP. */
@@ -1742,6 +1886,9 @@ export const mailboxes = pgTable('mailboxes', {
   passwordEncrypted: text('password_encrypted').notNull(),
   folder: text('folder').notNull().default('INBOX'),
   unknownSenders: text('unknown_senders').$type<UnknownSenders>().notNull().default('ignore'),
+  senderCheck: text('sender_check').$type<SenderCheck>().notNull().default('verified'),
+  /** The name the mail server signs its own checks with (the start of Authentication-Results). Null: none is trusted yet. */
+  authServer: text('auth_server'),
   /** How far it was read: the last message's UID, valid while the folder keeps its UIDVALIDITY. */
   uidValidity: text('uid_validity'),
   lastUid: integer('last_uid').notNull().default(0),
@@ -1769,6 +1916,9 @@ export const inboundEmails = pgTable(
     note: text('note'),
     ticketId: uuid('ticket_id').references(() => tickets.id, { onDelete: 'set null' }),
     attempts: integer('attempts').notNull().default(1),
+    /** Where it is in the mailbox, to read it again when an admin lets a held one in. */
+    uid: integer('uid'),
+    uidValidity: text('uid_validity'),
     receivedAt: at('received_at').notNull(),
     createdAt: createdAt(),
   },

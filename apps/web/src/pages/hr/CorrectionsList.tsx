@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link } from '../../nav/Link'
 import { api, formatDate } from '../../api'
 import type { Correction } from '../../hr'
 import { RecordHeader } from '../../Record'

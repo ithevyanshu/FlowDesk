@@ -5,7 +5,7 @@ import { AuthorizationService } from '@nestjs/authorization';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { LockNotAcquiredError, Locks } from '@nestjs/locks';
 import { StorageDisk, uploadToDisk, type StoredUpload } from '@nestjs/storage';
-import { and, count, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { simpleParser, type Attachment, type ParsedMail } from 'mailparser';
 import { AccessService } from '../access/access.service.js';
 import { decryptSecret, encryptSecret } from '../assistant/secrets.js';
@@ -18,7 +18,7 @@ import { TicketPolicy } from '../tickets/ticket.policy.js';
 import { TicketsService } from '../tickets/tickets.service.js';
 import type { User } from '../users/user.js';
 import { UsersRepository } from '../users/users.repository.js';
-import { answers, ignoreReason, numberIn, ownText, plainSubject } from './email-text.js';
+import { answers, ignoreReason, numberIn, ownText, plainSubject, senderCheck } from './email-text.js';
 import type { MailboxDto } from './inbound-mail.schemas.js';
 import { MailboxClient, MailboxError, type MailboxMessage } from './mailbox.client.js';
 
@@ -28,6 +28,8 @@ type Outcome = Pick<typeof inboundEmails.$inferSelect, 'outcome'> & { note?: str
 const PER_POLL = 50;
 /** New tickets one sender can raise by email in an hour: a stop for mail loops no header gives away. */
 const TICKETS_PER_HOUR = 20;
+/** New accounts emails can make in an hour, from however many addresses. The rest wait for an admin. */
+const NEW_PEOPLE_PER_HOUR = 20;
 /** An email that keeps failing for a reason of ours is given up after this many polls. */
 const ATTEMPTS = 3;
 const KEEP_DAYS = 365;
@@ -90,6 +92,8 @@ export class InboundMailService {
         username: row.username,
         folder: row.folder,
         unknownSenders: row.unknownSenders,
+        senderCheck: row.senderCheck,
+        authServer: row.authServer,
         lastPollAt: row.lastPollAt,
         lastOkAt: row.lastOkAt,
         lastError: row.lastError,
@@ -148,6 +152,57 @@ export class InboundMailService {
     return this.overview();
   }
 
+  // ---------------------------------------------------------------- held emails
+
+  /** Reads a held email again, and handles it as if its sender had been proved: the admin says so. */
+  async release(user: User, id: string) {
+    const row = await this.mine();
+    if (!row) throw new BadRequestException('Set up the mailbox first');
+    const back = 'It isn’t in the mailbox any more. Ask them to write again.';
+    try {
+      await this.locks.withLock(`inbound-mail:${orgId()}`, async () => {
+        const [email] = await this.db.update(inboundEmails).set({ outcome: 'processing' }).where(this.held(id)).returning();
+        if (!email) throw new NotFoundException('That email isn’t held');
+        const hold = () => this.db.update(inboundEmails).set({ outcome: 'held' }).where(eq(inboundEmails.id, id));
+        let done = false;
+        try {
+          await this.client.open({ ...row, password: decryptSecret(row.passwordEncrypted) }, async (box) => {
+            if (!email.uid || email.uidValidity !== box.uidValidity) throw new ConflictException(back);
+            for await (const message of box.after(email.uid - 1, 1)) {
+              const { mail, messageId } = await this.parse(row, message);
+              if (message.uid !== email.uid || !mail || messageId !== email.messageId) break;
+              await this.audit(this.db, user.id, { 'held email let in': { from: null, to: `${email.fromAddress}: ${email.subject}`.slice(0, 200) } });
+              done = await this.finish(row, email, mail, true);
+              return;
+            }
+            throw new ConflictException(back);
+          });
+        } catch (e) {
+          if (!done) await hold();
+          throw e instanceof MailboxError ? new BadRequestException(e.message) : e;
+        }
+        if (!done) {
+          await hold();
+          throw new ConflictException('It could not be handled just now. Try again in a moment.');
+        }
+      });
+    } catch (e) {
+      if (e instanceof LockNotAcquiredError) throw new ConflictException('The mailbox is being read right now. Try again in a moment.');
+      throw e;
+    }
+    return this.overview();
+  }
+
+  async discard(id: string) {
+    const gone = await this.db.update(inboundEmails).set({ outcome: 'ignored', note: 'Discarded by an admin' }).where(this.held(id)).returning({ id: inboundEmails.id });
+    if (!gone.length) throw new NotFoundException('That email isn’t held');
+    return this.overview();
+  }
+
+  private held(id: string) {
+    return and(eq(inboundEmails.id, id), eq(inboundEmails.orgId, orgId()), eq(inboundEmails.outcome, 'held'));
+  }
+
   // ---------------------------------------------------------------- reading
 
   /** Every workspace's mailbox, a few at a time; one that fails doesn't hold up the others. */
@@ -188,7 +243,7 @@ export class InboundMailService {
           for await (const message of box.after(last, PER_POLL)) {
             if (lock.signal.aborted) return;
             if (message.receivedAt >= since) {
-              if (!(await this.handle(row, message))) return; // again at the next poll
+              if (!(await this.handle(row, message, box.uidValidity))) return; // again at the next poll
               handled++;
               await box.seen(message.uid);
             }
@@ -206,8 +261,8 @@ export class InboundMailService {
     });
   }
 
-  /** One email, once. False when it should be tried again later. */
-  private async handle(box: MailboxRow, { source, receivedAt, uid }: MailboxMessage): Promise<boolean> {
+  /** The email, and what tells it from every other. */
+  private async parse(box: Pick<MailboxRow, 'uidValidity'>, { source, uid }: MailboxMessage) {
     let mail: ParsedMail | null = null;
     let unreadable = source ? null : 'Over 70 MB';
     if (source) {
@@ -218,9 +273,15 @@ export class InboundMailService {
       }
     }
     const messageId = (mail?.messageId ?? `<${source ? createHash('sha256').update(source).digest('hex') : `uid-${box.uidValidity}-${uid}`}@no-message-id>`).slice(0, 900);
+    return { mail, messageId, unreadable };
+  }
+
+  /** One email, once. False when it should be tried again later. */
+  private async handle(box: MailboxRow, message: MailboxMessage, uidValidity: string): Promise<boolean> {
+    const { mail, messageId, unreadable } = await this.parse(box, message);
     const [email] = await this.db
       .insert(inboundEmails)
-      .values({ orgId: box.orgId, messageId, fromAddress: mail?.from?.value[0]?.address?.slice(0, 320) ?? '', subject: clean(mail?.subject).slice(0, 500), receivedAt })
+      .values({ orgId: box.orgId, uid: message.uid, uidValidity, messageId, fromAddress: mail?.from?.value[0]?.address?.slice(0, 320) ?? '', subject: clean(mail?.subject).slice(0, 500), receivedAt: message.receivedAt })
       .onConflictDoUpdate({
         target: [inboundEmails.orgId, inboundEmails.messageId],
         set: { attempts: sql`${inboundEmails.attempts} + 1` },
@@ -229,7 +290,11 @@ export class InboundMailService {
       })
       .returning();
     if (!email) return true;
+    return this.finish(box, email, mail, false, unreadable);
+  }
 
+  private async finish(box: MailboxRow, email: typeof inboundEmails.$inferSelect, mail: ParsedMail | null, trusted: boolean, unreadable: string | null = null) {
+    const { messageId } = email;
     const finish = async ({ outcome, note, ticketId }: Outcome) => {
       await this.db.update(inboundEmails).set({ outcome, note: note ?? null, ticketId: ticketId ?? null }).where(eq(inboundEmails.id, email.id));
       if (ticketId) await this.db.insert(emailThreads).values({ orgId: box.orgId, messageId, ticketId }).onConflictDoNothing();
@@ -237,7 +302,7 @@ export class InboundMailService {
     };
     if (!mail) return finish({ outcome: 'failed', note: unreadable });
     try {
-      return await finish(await this.act(box, mail, email.fromAddress));
+      return await finish(await this.act(box, mail, email.fromAddress, trusted));
     } catch (e) {
       // Refused by the same rules as in the app: trying again won't change it.
       if (e instanceof HttpException && e.getStatus() < 500) return finish({ outcome: 'failed', note: e.message.slice(0, 500) });
@@ -246,7 +311,7 @@ export class InboundMailService {
     }
   }
 
-  private async act(box: MailboxRow, mail: ParsedMail, from: string): Promise<Outcome> {
+  private async act(box: MailboxRow, mail: ParsedMail, from: string, trusted: boolean): Promise<Outcome> {
     const reason = ignoreReason(mail, [box.address, box.username, ownAddress()].map((a) => a.toLowerCase()));
     if (reason) return { outcome: 'ignored', note: reason };
 
@@ -255,6 +320,11 @@ export class InboundMailService {
     const known = account && (await this.users.findById(account.id)); // active people only
     if (account && !known) return { outcome: 'ignored', note: 'The sender’s account is switched off' };
     if (!known && box.unknownSenders === 'ignore') return { outcome: 'ignored', note: 'No account has this address' };
+    // Anyone can write any address in From: without proof, it would speak for whoever's it is.
+    if (!trusted && box.senderCheck === 'verified') {
+      const { ok, server } = senderCheck(mail, box.authServer);
+      if (!ok) return { outcome: 'held', note: heldNote(box.authServer, server) };
+    }
 
     const ticket = known ? await this.ticketFor(mail) : null;
     const text = mail.text ?? '';
@@ -272,6 +342,7 @@ export class InboundMailService {
     }
 
     if (await this.overLimit(box.orgId, from)) return { outcome: 'ignored', note: `More than ${TICKETS_PER_HOUR} tickets from this address in an hour` };
+    if (!known && !trusted && (await this.manyNewPeople(box.orgId))) return { outcome: 'held', note: `More than ${NEW_PEOPLE_PER_HOUR} new people wrote in within an hour` };
     const sender = known ?? (await this.addPerson(box, mail, from));
     const { files, refused } = await this.files(mail);
     let created: { id: string };
@@ -322,6 +393,15 @@ export class InboundMailService {
       .from(inboundEmails)
       .where(and(eq(inboundEmails.orgId, org), eq(inboundEmails.fromAddress, from), eq(inboundEmails.outcome, 'ticket'), gte(inboundEmails.createdAt, new Date(Date.now() - 3_600_000))));
     return n >= TICKETS_PER_HOUR;
+  }
+
+  /** Whether strangers are writing in faster than people do: each would get an account. */
+  private async manyNewPeople(org: string) {
+    const [{ n }] = await this.db
+      .select({ n: count() })
+      .from(auditLog)
+      .where(and(eq(auditLog.orgId, org), eq(auditLog.entityType, 'user'), eq(auditLog.action, 'created'), isNull(auditLog.actorId), gte(auditLog.createdAt, new Date(Date.now() - 3_600_000))));
+    return n >= NEW_PEOPLE_PER_HOUR;
   }
 
   /**
@@ -379,6 +459,11 @@ export class InboundMailService {
 /** Another instance reading the mailbox right now is as good as reading it here. */
 const passing = (e: unknown) => {
   if (!(e instanceof LockNotAcquiredError)) throw e;
+};
+
+const heldNote = (named: string | null, seen: string | null) => {
+  if (named) return seen === named ? `${named} could not confirm who sent it` : `It has no check by ${named}${seen ? `, only by ${seen}` : ''}`;
+  return `Name the mail server whose checks to trust in the mailbox settings${seen ? `. This one was checked by ${seen}` : ''}`;
 };
 
 /** One line, without control characters. */

@@ -9,8 +9,9 @@ import { NotificationsService } from '../../notifications/notifications.service.
 import { inOrg, orgId } from '../../tenancy/tenant.js';
 import type { User } from '../../users/user.js';
 import { parseCsv } from '../../users/user-import.js';
+import { OWN_ROW } from '../csv.js';
 import { EmployeesService, type Employee } from '../employees.service.js';
-import { hrPeople, logHr, type HrActor, type Tx } from '../hr-people.service.js';
+import { byEmployee, hrPeople, logHr, logHrEach, type HrActor, type Tx } from '../hr-people.service.js';
 import { HrSettingsService } from '../hr-settings.service.js';
 import { seal, unseal } from '../private-details.js';
 import { byLeaveYear, credits, leaveDays, leaveYear, plusDays, round2, type Span } from './leave-days.js';
@@ -517,7 +518,7 @@ export class LeaveService {
     if (missing.length) return { ok: false, problems: [{ line: 1, name: '', message: `The header row needs ${missing.join(', ')}` }], added: 0 };
     if (lines.length > 5000) return { ok: false, problems: [{ line: 1, name: '', message: 'At most 5,000 rows at a time' }], added: 0 };
     const [everyone, types, opened] = await Promise.all([
-      this.db.select({ id: employees.id, number: employees.number, workEmail: employees.workEmail }).from(employees).where(inOrg(employees.orgId)),
+      this.db.select({ id: employees.id, number: employees.number, workEmail: employees.workEmail, userId: employees.userId }).from(employees).where(inOrg(employees.orgId)),
       this.types(),
       this.db.select({ employeeId: leaveEntries.employeeId, typeId: leaveEntries.typeId }).from(leaveEntries).where(and(inOrg(leaveEntries.orgId), eq(leaveEntries.key, 'opening'))),
     ]);
@@ -531,6 +532,7 @@ export class LeaveService {
       const type = types.find((t) => t.name.toLowerCase() === at(row, 'leave_type').toLowerCase());
       const days = Number(at(row, 'days'));
       if (!employee) return bad('Nobody has that employee number or work email');
+      if (employee.userId === user.id) return bad(OWN_ROW);
       if (!type || type.accrual === 'none') return bad('No leave type with a balance has that name');
       if (!at(row, 'days') || !Number.isFinite(days) || Math.abs(days) > 366) return bad('days should be a number');
       if (taken.has(`${employee.id}:${type.id}`)) return bad(`They have an opening balance of ${type.name.toLowerCase()} already`);
@@ -542,6 +544,8 @@ export class LeaveService {
       await this.db.transaction(async (tx) => {
         for (let i = 0; i < rows.length; i += 500) await tx.insert(leaveEntries).values(rows.slice(i, i + 500));
         await logHr(tx, user, 'leave_opening_imported', null, { entries: { from: null, to: rows.length } });
+        const names = new Map(types.map((t) => [t.id, t.name]));
+        await logHrEach(tx, user, 'leave_opening_imported', new Map([...byEmployee(rows)].map(([id, own]) => [id, Object.fromEntries(own.map((r) => [names.get(r.typeId)!, { from: null, to: r.days }]))])));
       });
     return { ok: true, problems, added: rows.length };
   }

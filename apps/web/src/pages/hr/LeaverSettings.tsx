@@ -1,5 +1,5 @@
 import { type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link } from '../../nav/Link'
 import { api } from '../../api'
 import { formatDay } from '../../hr'
 import { useLoad } from '../../leave'

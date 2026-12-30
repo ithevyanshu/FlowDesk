@@ -98,7 +98,7 @@ export default function NewSubtask() {
                 <select name="assigneeId" key={groupId} defaultValue="" required={rules.required('assignee')} disabled={!group}>
                   <option value="">{group ? 'Nobody yet (group queue)' : 'Choose a group first'}</option>
                   {group?.members
-                    .filter((m) => m.active)
+                    .filter((m) => m.active && m.works?.tickets !== false)
                     .map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name}

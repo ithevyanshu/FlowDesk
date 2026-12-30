@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { createApp, createUser, signInAdmin } from './helpers.js';
+import { createApp, createUser, signInAdmin, signUp } from './helpers.js';
 
 const cookieOf = (res: request.Response) =>
   ([] as string[])
@@ -89,9 +89,7 @@ describe('Config sets (e2e)', () => {
     delete process.env.TRANSFER_KEY;
     app = await createApp();
     source = await signInAdmin(app);
-    const res = await http()
-      .post('/api/signup')
-      .send({
+    const res = await signUp(app, {
         organisation: { name: `Target ${tag}`, kind: 'company' },
         admin: {
           name: 'Tara Target',

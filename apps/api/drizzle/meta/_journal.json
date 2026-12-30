@@ -316,6 +316,27 @@
       "when": 1798568140923,
       "tag": "0044_menu_sections",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798607408080,
+      "tag": "0045_module_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798609676751,
+      "tag": "0046_notification_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798618653134,
+      "tag": "0047_security",
+      "breakpoints": true
     }
   ]
 }

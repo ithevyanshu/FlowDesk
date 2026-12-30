@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import { X } from 'lucide-react'
 import { api, STATUS_LABEL, type KbArticleSummary, type Page, type TicketListItem, type User } from './api'
-import { askAgent, CHAT_ICON, ChatInput, matchTopics, MessageBubble, useScrollToEnd, type AgentSessionRef, type ChatMessage } from './ChatThread'
+import { askAgent, CHAT_ICON, ChatInput, doProposal, markProposal, matchTopics, MessageBubble, useScrollToEnd, type AgentSessionRef, type ChatMessage } from './ChatThread'
 import { useEndSessionsOnLeave } from './agentSessions'
 import { ServiceNotices } from './ServiceNotices'
 import { AgentDeskMark } from './Logo'
@@ -152,6 +152,17 @@ export function VirtualAgent({ user }: { user: User }) {
     })
   }
 
+  function propose(at: number, index: number, go: boolean) {
+    const proposal = turns[at]?.proposals?.[index]
+    const agent = info?.ai
+    if (!proposal || !agent) return
+    if (!go) return setTurns((t) => markProposal(t, at, index, 'left'))
+    void work(async () => {
+      const answer = await doProposal(agent.id, proposal, 'virtual-agent', session.current)
+      setTurns((t) => [...markProposal(t, at, index, answer.failed ? undefined : 'did'), answer])
+    })
+  }
+
   const last = turns.at(-1)
   const idle = !busy && !run.active && (turns.length === 0 || last?.role === 'assistant')
 
@@ -183,7 +194,7 @@ export function VirtualAgent({ user }: { user: User }) {
             <MessageBubble message={{ role: 'assistant', content: greeting }} />
             <ServiceNotices compact />
             {turns.map((t, i) => (
-              <MessageBubble key={i} message={t} live={i === turns.length - 1 && !busy} onTopic={startTopic} onChoice={send} />
+              <MessageBubble key={i} message={t} live={i === turns.length - 1 && !busy} busy={busy} onTopic={startTopic} onChoice={send} onProposal={(index, go) => propose(i, index, go)} />
             ))}
             {busy && <p className="chat-thinking">{info.name} is working…</p>}
             {idle && (
@@ -208,7 +219,7 @@ export function VirtualAgent({ user }: { user: User }) {
             autoFocus
             placeholder={run.active?.waiting ? 'Type your answer' : info.ai ? 'Type a message' : 'Describe the problem'}
           />
-          {info.ai && <p className="chat-foot">AI answers, acting as you. Check what matters.</p>}
+          {info.ai && <p className="chat-foot">AI answers. It changes something only when you click. Check what matters.</p>}
         </section>
       )}
     </>

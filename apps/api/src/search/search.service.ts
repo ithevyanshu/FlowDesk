@@ -33,7 +33,7 @@ import { ProblemsService } from '../problems/problems.service.js';
 import { SubtasksService } from '../subtasks/subtasks.service.js';
 import { TicketsService } from '../tickets/tickets.service.js';
 import { inOrg } from '../tenancy/tenant.js';
-import { hasRole, isStaff, type User } from '../users/user.js';
+import { hasRole, usesDesk, type User } from '../users/user.js';
 import { STATUS_LABEL } from './labels.js';
 
 /** A record a search found: what it is, what it's called, and the page that opens it. */
@@ -158,7 +158,7 @@ export class SearchService {
       },
       simple(users, 'users', this.access.can(user, 'users', 'read'), (r) => ({ title: String(r.name), detail: String(r.email), url: `/users/${String(r.id)}` })),
       simple(groups, 'groups', this.access.can(user, 'groups', 'read'), (r) => ({ title: String(r.name), url: `/groups/${String(r.id)}` })),
-      simple(categories, 'categories', isStaff(user) || this.access.can(user, 'categories', 'write'), (r) => ({
+      simple(categories, 'categories', usesDesk(user) || this.access.can(user, 'categories', 'write'), (r) => ({
         title: String(r.name),
         url: `/categories/${String(r.id)}`,
       })),

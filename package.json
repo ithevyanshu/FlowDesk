@@ -11,5 +11,10 @@
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "lint": "pnpm -r lint"
+  },
+  "pnpm": {
+    "overrides": {
+      "minimatch@>=11.0.0 <11.0.25": "^11.0.25"
+    }
   }
 }

@@ -49,8 +49,8 @@ Open http://localhost:5173 and sign in with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PAS
 ## Sign-in and roles
 
 - Email + password; sessions are `HttpOnly` cookies stored in PostgreSQL. Cross-site writes are refused.
-- Roles: `requester`, `agent`, `approver`, `manager`, `admin`, `list_editor`, `sales` (a user can have several), and two that admins can't give: `customer`, which comes with portal access, and `hr`, given by HR. Every route is closed unless it declares a policy (`@Can(...)`) or is `@Public()`.
-- Organisations sign up from the homepage (`POST /api/signup`): each gets its own workspace with the starter groups, SLAs, catalog and articles, and its first admin. `SIGNUP=closed` stops new workspaces. Inside a workspace, admins create users (`POST /api/users`).
+- Roles: `requester`, `agent`, `approver`, `manager`, `admin`, `list_editor`, `sales`, `sales_manager`, and one for each part of the desk: `viewer`, `problem_manager`, `change_manager`, `asset_manager`, `knowledge_editor`, `desk_setup` and `people_admin` (see *Roles* under Access control). A user can have several. Two are not for admins to give: `customer`, which comes with portal access, and `hr`, given by HR. Every route is closed unless it declares a policy (`@Can(...)`) or is `@Public()`.
+- Organisations sign up from the homepage (`POST /api/signup`): each gets its own workspace with the starter groups, SLAs, catalog and articles, and its first admin. The workspace is made once the link emailed to that address is opened (`POST /api/signup/confirm`), where its admin chooses a password, so sign-up needs outgoing email. The answer is the same for an address that has an account. `SIGNUP=closed` stops new workspaces, including ones made by restoring a clone. Inside a workspace, admins create users (`POST /api/users`).
 - Signed-out visitors get the public site (`apps/web/src/site/`): the homepage, Self-hosting, Help, Terms and Privacy. Terms and Privacy are plain-language drafts: fill in the operator's name, address, country, contact email and providers (`OPERATOR` in `site/paths.ts`, and the marked spots in `Site.tsx`) and have a lawyer review them before going live. The homepage's screenshots in `apps/web/public/screens/` are of the sample data.
 - **Adding SSO later:** `@nestjs/authentication` has a built-in OpenID Connect flow (Entra ID, Google, Okta). It creates the same session through `SignInService`, so `SessionAuth` and every policy stay unchanged. External accounts link to users through the `user_identities` table; `users.password_hash` is nullable for SSO-only accounts.
 
@@ -163,6 +163,23 @@ How it's sent:
 - **Production:** set `SMTP_URL` (STARTTLS on 587), `MAIL_FROM` and `APP_URL`. Apply the outbox's schema on deploy with `npx @nestjs/outbox migrate`, next to the Drizzle migrations. `OUTBOX_RELAY=off` and `MAIL_WORKER=off` turn off handing on and sending in a process that shouldn't do them.
 - Migration `0003_sent_emails` adds `sent_emails`. The outbox keeps its own tables in the `nest_outbox` schema.
 
+### Notification rules
+
+*Platform, Notification rules* (`/notification-rules`, admins only) tells people when a record starts to meet conditions you choose: every P1 incident to the managers, a warranty that ends in the next 30 days to whoever has the asset, a ticket nobody has touched for 4 hours to its group.
+
+- **What it watches:** incidents, service requests, subtasks, problems, changes, assets, companies, contacts or deals, with the same conditions as that list's *Filter*. No conditions means every new record. The form shows how many records meet them now. Employee records aren't offered: admins can't open them, and HR has its own reminders.
+- **Who it tells:** people on the record (whoever it's assigned to, the requester, the owner, everyone in its group, the group's manager, whoever created it), people and groups you name, and everyone with a role. Each person hears only about records they can open. Unlike the emails above, the person who made the change hears too, if the rule tells them.
+- **What it says:** a subject and a message, which can use `{{number}}`, `{{title}}`, `{{status}}` and `{{priority}}` where the table has them. It arrives by email, under the bell in the top bar, or both. Customers get the email only.
+- **How often:** once, when a record starts to meet the conditions; again only if it stops and later meets them. *Remind them* repeats it while the record still does. More than 5 records for one person in one check become a single notification that lists them.
+- **Records that already meet the conditions** when a rule is made, turned on or gets new conditions aren't told about, unless you tick that box.
+- *Send me a test* sends you, and nobody else, what it would say. *Told lately* on the rule shows who heard what.
+
+Rules are checked every minute against what's stored, so it doesn't matter whether a record was changed on a page, by an import or by email. If a check fails (the module was turned off, or a field it uses was deleted), the rule's page says why and the other rules carry on. A workspace can have 50 rules. Config sets carry them, naming people by email and groups by name. A clone brings them switched off.
+
+The bell shows the last 30, with how many are unread; it looks again every minute. Notifications are deleted after 90 days, and erasing a contact deletes the ones about them.
+
+For developers: `src/notification-rules/`. `rule-tables.ts` says which people and words each table has, `RuleRecords` finds records through the lists' own `listWhere`, so access rules apply, and `RuleRunner` compares them with `notification_matches`. A BullMQ job runs it (`NOTIFICATION_RULES=off` to stop it). Migration `0046_notification_rules`.
+
 ## Requester portal and knowledge base (ITSM-12)
 
 **Portal.** Requesters land on a self-service home at `/` instead of the dashboard, which stays for the desk. It has:
@@ -224,9 +241,12 @@ API:
 
 **Accounts.**
 - **Own password:** everyone can change it (key icon, or the account menu), which signs out their other devices.
-- **Temporary passwords:** a password an admin chooses is temporary: a new account, a reset (*Reset password* on the Users page), an import, or the seeded admin. The person picks their own at next sign-in.
-- **Sign-in limit:** `SIGNIN_LIMIT` attempts a minute per person and address (10 by default), and `SIGNIN_IP_LIMIT` a minute per address across all accounts (60 by default). See *Plans and rate limits*.
-- **Import:** *Users, Import people from a file* takes a CSV (`name,email,roles,group`). It checks the file first and creates everyone or no one, with each temporary password shown once.
+- **Password links:** a new account, an import or a reset emails the person a link to choose their password. It works once. *Forgot your password?* on the sign-in page sends one too, and answers the same whether or not the address has an account. All of this needs outgoing email.
+- **Temporary passwords:** an admin can hand one over instead. Until its owner has changed it, the API refuses everything but changing it and signing out. A people admin can only send links, so they never know someone's password.
+- **Two-step sign-in:** *account menu, Password and two-step sign-in* (`/account/password`) adds a code from an authenticator app, with ten recovery codes that work once each. The secret is encrypted with `SECRETS_KEY`, which must be set. On the *Workspace* page an admin who has it can ask it of admins, managers, HR and people admins, or of everyone: whoever it's asked of sets it up before doing anything else. If someone loses their phone and codes, an admin resets it on that person's page.
+- **What a password change ends:** changing or resetting a password signs out the person's other devices and ends their access tokens.
+- **Sign-in limit:** `SIGNIN_LIMIT` attempts a minute per person and address (10 by default), and `SIGNIN_IP_LIMIT` a minute per address across all accounts (60 by default), and `SIGNIN_ACCOUNT_LIMIT` per 15 minutes for one account from anywhere (30 by default). See *Plans and rate limits*.
+- **Import:** *Users, Import people from a file* takes a CSV (`name,email,roles,group`). It checks the file first and creates everyone or no one. Each person is emailed a password link, or an admin takes temporary passwords, shown once.
 
 **Pilot.** [docs/pilot.md](pilot.md) is the runbook. `compose.pilot.yml` runs the whole app on this PC for the office network: nginx serving the web app on port 80, the API, PostgreSQL, Redis, and Mailpit on `localhost:8026`. It reads `.env.pilot` (copy `.env.pilot.example`; never committed). The API migrates and seeds its database when it starts. New settings:
 - `COOKIE_SECURE`, false only for plain HTTP
@@ -257,10 +277,31 @@ Migration `0007_availability_and_access`.
 ## Access control, SLA definitions and list columns
 
 **Access control.** *Administration, Access control* (`/acl`, admins only) lists rules. A rule names a table, an operation (read, create or write), optionally one field, the roles it's for (none ticked means everyone), and for incidents and requests which records: every record, raised by or for them, in their groups, assigned to them, or in their approval chain. A deal's rule can be for every deal or only those they own.
+**Roles.** Tick them on a person's page. They add up: someone with two roles may do what either allows.
+
+| Role | What it opens |
+| --- | --- |
+| Agent | Tickets, subtasks, help articles, and companies and contacts. Not problems, changes or assets |
+| Manager | Every desk module, and SLA escalations |
+| Viewer | Reads every desk module and the reports, and changes nothing. Not deals |
+| Problem manager | Problems, and reads the incidents behind them, to link them |
+| Change manager | Changes, and *Change setup*: boards, templates and blackout windows. Reads assets |
+| Asset manager | Assets and asset classes |
+| Knowledge editor | Writes, publishes and archives help articles |
+| Desk setup | Catalog, categories, groups, SLA definitions, and the status page's services and notices |
+| People admin | Adds people, edits them, sends password links, and gives the everyday roles (requester, agent, approver, knowledge editor, list editor, sales) and those they have. Can't change admins, HR, or anyone with a wider role |
+| Sales manager | Everyone's deals and the deal stages, once the CRM is on |
+
+- The roles from *Viewer* to *People admin* give someone the desk with only their modules in the menu. Tickets are still assigned to agents, managers and admins only. Someone who should also raise tickets needs *Requester* as well.
+- Problem, change and asset managers can be in groups, and a group's problems and changes go only to members who may work them. A change manager in the board's group approves changes; so do the group's agents, who then see the changes they decide on.
+- **People admins** can't change the account of an admin or of someone in HR, make anyone an admin, or change their own roles. That is fixed in the code (`users/account-limits.ts`) and holds for anyone who isn't an admin, whatever the access rules say. It keeps the role from being a way to become an admin.
+- When a problem manager resolves a problem, its open incidents stay open, and the page lists them, unless they may also work those tickets.
+
+**Rules.**
 - Someone may do something when any active rule for that table and operation names one of their roles and its condition holds for the record. With no rule, nobody can.
 - **Field rules** narrow one field. Once a field has a rule, only the people its rules let in may use it, and they still need the record rule. Ticket fields: priority, category, assignment group and assignee (write), work notes (read and write), and raising a ticket for someone else (create). Users: roles (write).
 - Incidents and service requests have their own rules, so each type of ticket can be opened up or closed down on its own.
-- The defaults reproduce the earlier behaviour. A few built-in rules can't be changed or deleted: admins manage users and their roles, so nobody is locked out, and everyone reads categories and the catalog, which the ticket forms need. *Reset to defaults* puts the starting rules back.
+- A few built-in rules can't be changed or deleted: admins manage users and their roles, so nobody is locked out, and everyone reads categories and the catalog, which the ticket forms need. *Reset to defaults* puts the starting rules back.
 - The API checks the rules in every policy and in the ticket list's query (`AccessService`). `/api/me` carries a per-table summary that the web app uses to show only what someone can open; the ticket page gets which fields they may change. `GET`/`POST /api/acl-rules`, `PATCH`/`DELETE /api/acl-rules/:id`, `POST /api/acl-rules/reset`; each change is in the audit trail.
 
 **SLA definitions.** *SLA definitions* (`/slas`) lists the targets per priority and ticket type, with how many clocks are running on each; a definition's page has its settings and its ticket clocks as a related list. A definition for incidents or requests only wins over one for both. One active definition per priority and type. Changes apply to new tickets; open tickets keep their targets. Admins create and change them; staff read them (the `slas` table in access control).
@@ -279,6 +320,8 @@ Every table of records works the same way, on every page: click a column's name 
 **How pages are laid out.** Every page starts with the same header: a link back, the title, a line about it, its buttons on the right and related pages below. Lists and records use the full width, setup pages are narrower and forms narrower still. The home pages have their own headings.
 
 Migrations `0008_acl_rules_sla_definitions_list_layouts` (new tables; the SLA policies get names) and `0009_drop_table_access` (removes the old role × table grid). Back up before applying them to the pilot.
+
+Migration `0045_module_roles` adds the roles from *Viewer* to *Sales manager* with their rules, to every workspace. It also takes agents out of the default rules for problems, changes and assets, so **agents lose those modules until someone gives them the role**. A rule an admin has edited keeps its roles.
 
 ## Menu sections
 
@@ -351,7 +394,7 @@ The API is `POST /api/import/<table>` with `{ format, content, filename?, mappin
 **Administration → Config sets** (`/config-sets`, admins only) moves setup from one FlowDesk to another: build a catalog item on test, then move exactly that change to production. FlowDesk's take on update sets.
 
 **Recording.** Setup changes are recorded as you make them:
-- what's recorded: groups, categories, catalog items and their approvers, SLA definitions, fields and field rules, access rules, list layouts, topics and menu sections;
+- what's recorded: groups, categories, catalog items and their approvers, SLA definitions, fields and field rules, access rules, list layouts, topics, menu sections and notification rules;
 - where it goes: your *current* set, shown in the top bar as "Config set: …". With none chosen, changes go to the workspace's **Default** set, so nothing is lost;
 - one entry per record: editing a record again replaces its entry with the latest state.
 
@@ -364,7 +407,7 @@ Every service that writes these tables calls `ConfigRecorder` in the same transa
 2. **Export** it as a `.configset.json` file. Records the set points at but doesn't carry come along as they are now, "included because" the record that needs them (a group a category routes to, for example).
 3. **Retrieve** the file on the other instance. Nothing changes yet.
 4. **Preview.** Each entry shows create, update, delete, no change, **conflict** (changed on both sides, or here already with different settings), **missing reference** (points at someone or something that isn't here) or **can't be applied**. A conflict needs a choice: take the set's version, or skip it. A missing or failing row must be skipped.
-5. **Commit.** The changes are applied in one transaction, in dependency order (groups, categories, catalog, SLAs, fields, access rules, layouts, topics, menu sections), through each screen's own validation. The commit is recorded in the committer's current set, so a set can move test → staging → production.
+5. **Commit.** The changes are applied in one transaction, in dependency order (groups, categories, catalog, SLAs, fields, access rules, layouts, topics, menu sections, notification rules), through each screen's own validation. The commit is recorded in the committer's current set, so a set can move test → staging → production.
 6. **Back out.** Each record is put back as it was before the commit. This is refused if any of them changed since.
 
 **Matching.** FlowDesk remembers which record here each record from another instance became (`transfer_links`), so later sets update the same record even after a rename. The first time, records are matched by name (an SLA by priority, type and name; a field by table and key; an access rule by what it covers).
@@ -426,7 +469,7 @@ People's emails are unique per server, so a move can only land on a server its p
 - **Storage.** Old files are removed from storage once the refresh commits.
 
 **Not built yet:**
-- the background job and the command-line clone for very large workspaces (files are capped at 200 MB and handled in memory);
+- the background job and the command-line clone for very large workspaces (files are capped at 100 MB, 256 MB unpacked, and handled in memory, one at a time);
 - an `instance_admin` permission of its own.
 
 The API is `GET /api/clones/export?mode=test|move&maskText=true|false`, `POST /api/clones/restore` (multipart: `file`, `name`, `trust`, and `adminName`, `adminEmail`, `adminPassword` for a test copy), `GET /api/clones/status`, `POST /api/clones/refresh` (multipart: `file`, `confirm`, `trust`, `keepAdmins`, `keepAgentKeys`, `keepBranding`), `GET /api/clones/backups` and `POST /api/clones/backups/:id/undo` (`{ confirm }`).
@@ -456,10 +499,10 @@ The key is shown once. It stops working when it expires, when it's removed, or w
 **On the server that pulls** (`src/connections/`):
 - `SECRETS_KEY` must be set: keys are stored encrypted. The source keeps only a hash of each.
 - Addresses must be `https://`, and may not be on this machine or a private network. `PULL_PRIVATE_HOSTS=on` allows private ones, over plain `http://` too. Leave it off where strangers can make workspaces, or they could probe your network.
-- Redirects aren't followed, the address that was checked is the one connected to, and answers are capped in size and time (200 MB and 10 minutes for a clone).
+- Redirects aren't followed, the address that was checked is the one connected to, and answers are capped in size and time (100 MB and 10 minutes for a clone).
 - A proxy in front of either server must allow slow answers on `/api/pull` and `/api/connections`: the source builds the whole copy before it sends any. `docker/nginx.conf` allows 20 minutes.
 
-**Not built yet:** pulling on a schedule. A clone still has to fit in 200 MB.
+**Not built yet:** pulling on a schedule. A clone still has to fit in 100 MB.
 
 The API is `/api/pull-keys` and `/api/connections` for admins, and `/api/pull` (`GET /`, `/config-sets`, `/config-sets/:id`, `POST /clone`) for the other server, with the key in `Authorization: Bearer`. Those four count against `LINK_LIMIT` per address, and a key starts a clone at most every 30 seconds. Migration `0034_direct_pull` adds `pull_keys` and `connections`; clones never carry either.
 
@@ -488,7 +531,7 @@ Every workspace has a usage **plan** (`organisations.plan`: free, standard, busi
 | Topic steps, per minute | person | 20 | 60 | 120 | 300 |
 | New tickets, comments, subtasks and articles, per hour | person | 60 | 300 | 1,000 | 3,000 |
 
-Sign-in, sign-up and password changes are limited apart from plans: `SIGNIN_LIMIT` a minute per person and address, and `SIGNIN_IP_LIMIT` a minute per address.
+Sign-in, sign-up and password changes are limited apart from plans: `SIGNIN_LIMIT` a minute per person and address, `SIGNIN_IP_LIMIT` a minute per address, and `SIGNIN_ACCOUNT_LIMIT` per 15 minutes for one account.
 
 **How it works.** `RateLimitsModule` sets up `@nestjs/throttler` as a global guard, right after authentication so it knows who is calling. Every signed-in request counts against the per-person limit; routes marked `@RateLimit('ai' | 'topics' | 'records' | 'signin')` also count against that group. Counts live in Redis (`<QUEUE_PREFIX>:rl:*`), shared by every API process and kept across restarts; if Redis is unreachable they fall back to the process's memory. Over a limit the API answers 429 *Too many requests* with a `Retry-After-<limit>` header, and the person stays blocked for the rest of that window. `RATE_LIMITS=off` turns the plan limits off (the e2e tests do); the sign-in limits always apply.
 
@@ -521,9 +564,9 @@ update organisations set plan = 'business', rate_limits = '{"aiMessagesPerDay": 
 
 **The portal.** Everything a requester does lives under `/portal`: home, `/portal/report`, `/portal/request`, `/portal/tickets` (open, waiting for you, closed), `/portal/tickets/:ref`, `/portal/kb`, `/portal/kb/:slug` and `/portal/approvals`. People without desk access (no agent, manager or admin role) get only these and their account pages; old desk links, including those in emails, redirect to the same page in the portal. Staff can open the portal too.
 
-**Access tokens and the MCP server.** Anyone can connect an AI assistant (*account menu, Connect an AI assistant*, `/account/tokens`). A token is `fd_…`, shown once, stored as a hash, read-only or read-write, and expires after 7, 30, 90 or 365 days or never. It opens `POST /api/mcp` (Streamable HTTP) and nothing else; the session cookie doesn't open the MCP server. Its tools, all run as the token's person through the same services and access rules: `search_articles`, `read_article`, `list_tickets`, `get_ticket`, `create_ticket`, `add_comment`, `change_status`. A read-only token is refused the last three. `GET`/`POST /api/tokens`, `DELETE /api/tokens/:id`.
+**Access tokens and the MCP server.** Anyone can connect an AI assistant (*account menu, Connect an AI assistant*, `/account/tokens`). A token is `fd_…`, shown once, stored as a hash, read-only or read-write, and expires after 7, 30, 90 or 365 days, or as soon as its owner's password changes. An admin sees and revokes a person's tokens on that person's page. It opens `POST /api/mcp` (Streamable HTTP) and nothing else; the session cookie doesn't open the MCP server. Its tools, all run as the token's person through the same services and access rules: `search_articles`, `read_article`, `list_tickets`, `get_ticket`, `create_ticket`, `add_comment`, `change_status`. A read-only token is refused the last three. `GET`/`POST /api/tokens`, `DELETE /api/tokens/:id`.
 
-**AI agents.** *Administration, AI agents* (`/agents`, admins only) adds Claude, ChatGPT or Gemini with the workspace's own API key, encrypted with `SECRETS_KEY` (AES-256-GCM) and never sent back. Each agent gets the same tools as above, chosen one by one, extra instructions, and who may chat with it: everyone, staff only, or nobody. The chat button sits at the bottom right of the portal and the desk; the agent acts as the person chatting and is told to ask before changing anything. *Check connection* makes one small call to test the key. `GET /api/agents/available`, `POST /api/agents/:id/chat`, `GET`/`POST /api/agents`, `GET`/`PATCH`/`DELETE /api/agents/:id`, `POST /api/agents/:id/check`.
+**AI agents.** *Administration, AI agents* (`/agents`, admins only) adds Claude, ChatGPT or Gemini with the workspace's own API key, encrypted with `SECRETS_KEY` (AES-256-GCM) and never sent back. Each agent gets the same tools as above, chosen one by one, extra instructions, and who may chat with it: everyone, staff only, or nobody. The chat button sits at the bottom right of the portal and the desk; the agent looks things up as the person chatting. It can't change anything itself: a ticket, comment or status change it suggests appears as a card with everything it would write, and happens only when the person clicks it (`POST /api/agents/:id/actions`), so text in a ticket can't make it act. *Check connection* makes one small call to test the key. `GET /api/agents/available`, `POST /api/agents/:id/chat`, `GET`/`POST /api/agents`, `GET`/`PATCH`/`DELETE /api/agents/:id`, `POST /api/agents/:id/check`.
 
 Migration `0012_branding_tokens_agents` adds the logo and brand columns and the `api_tokens` and `ai_agents` tables. Back up before applying it to the pilot, and set `SECRETS_KEY` in `.env.pilot` before adding agents.
 
@@ -559,7 +602,7 @@ Migration `0020_ticket_links_agent_sessions` adds the `ticket_links` and `agent_
 
 ## Condition filters and the task board
 
-**Condition filters.** Every list has a *Filter* button beside *Columns*. It opens a row of three boxes, as in ServiceNow: a field, what to compare (*is*, *is not*, *contains*, *starts with*, *is one of*, *is empty*, *is more than*, *on*, *before*, *after*, *in the last N days* and the rest, depending on the field) and a value. *Add condition* adds another row, joined to the one before by *and* or *or*; an *or* binds to the condition just before it, so *Priority is P1 or Priority is P2 and Status is New* reads as (P1 or P2) and New. *Run filter* applies it. The filter then shows above the list as a breadcrumb: remove one part with its ×, click *Filtered* to change it, or *Clear filter*.
+**Condition filters.** Every list has a *Filter* button beside *Columns*. It opens a row of three boxes, as in ServiceNow: a field, what to compare (*is*, *is not*, *contains*, *starts with*, *is one of*, *is empty*, *is more than*, *on*, *before*, *after*, *in the last* or *next N days*, *older* than some days or hours and the rest, depending on the field) and a value. *Add condition* adds another row, joined to the one before by *and* or *or*; an *or* binds to the condition just before it, so *Priority is P1 or Priority is P2 and Status is New* reads as (P1 or P2) and New. *Run filter* applies it. The filter then shows above the list as a breadcrumb: remove one part with its ×, click *Filtered* to change it, or *Clear filter*.
 
 Ticket lists (incidents, requests, all tickets) and the subtasks list filter on the server, across every page, on their own fields (number, title, description, priority, status, category, requester, group, assignee, dates) and, on the incident, request and subtask lists, the columns admins added. The filter is in the address as an encoded query, ServiceNow's format (`?filter=priorityINP1,P2^status=new`), so a filtered list can be bookmarked or shared, and *Export* downloads exactly what it shows. `GET /api/tickets` and `GET /api/subtasks` take it as `filter` and refuse a field, operator or value they can't use with 400 saying which. Text compares without case; dates compare by the day they fall on in the workspace's time zone (`REPORT_TIME_ZONE`). Every other list filters the rows on screen by the text its columns show; that filter is your own and lasts while the browser tab is open.
 
@@ -575,7 +618,7 @@ A **problem** is the cause behind one or more incidents. They're numbered `PRB00
 - **Resolving** offers to resolve the open incidents too, with the same note. Each goes through the usual rules (subtasks, child tickets, required fields) and its requester is emailed. Any that can't be resolved stay open, and the page says why.
 - **Dashboard.** The *Open problems* widget lists open problems, those with the most incidents first, and how many incidents each has.
 
-Access rules cover the `problems` table: staff read, create and change them by default. Problems can have added columns, are found by global search, and can be exported, imported (matched by number; status isn't imported) and cloned. `GET`/`POST /api/problems`, `GET`/`PATCH /api/problems/:ref`, `POST /api/problems/:ref/transitions` (`resolveIncidents: true` to resolve incidents too), `GET /api/problems/:ref/activity`, `POST /api/problems/:ref/incidents`, `DELETE /api/problems/:ref/incidents/:incident`, `PUT /api/tickets/:ref/problem`. Migration `0022_problems`.
+Access rules cover the `problems` table: problem managers, managers and admins read, create and change them by default, and viewers read them. Problems can have added columns, are found by global search, and can be exported, imported (matched by number; status isn't imported) and cloned. `GET`/`POST /api/problems`, `GET`/`PATCH /api/problems/:ref`, `POST /api/problems/:ref/transitions` (`resolveIncidents: true` to resolve incidents too), `GET /api/problems/:ref/activity`, `POST /api/problems/:ref/incidents`, `DELETE /api/problems/:ref/incidents/:incident`, `PUT /api/tickets/:ref/problem`. Migration `0022_problems`.
 
 ## Change management
 
@@ -588,7 +631,7 @@ A **change** is planned work on a live service. They're numbered `CHG0001001` an
 - **Blackout windows** are set on the same setup page. A change whose window touches one needs an override reason before it can go to its board or be scheduled.
 - **Links.** A change can be linked to any number of incidents, requests and problems, from either side. It takes write access to both, and both histories record it. Requesters don't see changes.
 
-Access rules cover the `changes` table: staff read, create and change them by default. Members of a board can open the changes they're asked about either way. Changes can have added columns, are found by global search, and can be exported, imported (matched by number; a standard change needs its template's name; status isn't imported) and cloned, with boards, templates and blackouts. Boards, templates and blackouts aren't part of config sets.
+Access rules cover the `changes` table: change managers, managers and admins read, create and change them by default, and viewers read them. Members of a board can open the changes they're asked about either way. Changes can have added columns, are found by global search, and can be exported, imported (matched by number; a standard change needs its template's name; status isn't imported) and cloned, with boards, templates and blackouts. Boards, templates and blackouts aren't part of config sets.
 
 `GET`/`POST /api/changes`, `GET`/`PATCH /api/changes/:ref`, `POST …/transitions`, `GET …/activity`, `GET`/`POST …/approvals`, `POST …/links`, `DELETE …/links/:record`, `GET /api/changes/linked/:record`, `GET /api/changes/calendar?from=&to=` (up to 100 days), and `/api/change-setup` for boards, templates and blackouts. Migration `0023_changes`.
 
@@ -602,7 +645,7 @@ An **asset** is something the desk looks after: a laptop, a server, an applicati
 - **Tickets.** Incidents, requests, problems and changes can each name any number of assets, from either side. It takes write access to the ticket and read access to the asset. Both histories record it, and requesters don't see it. An asset's page shows the tickets about it that you may open.
 - **Impact.** *Also affects* on a ticket or an asset lists whatever depends on it or runs on it, directly or through others (`src/assets/asset-graph.ts`). *Connects to* doesn't count, and retired assets aren't listed.
 
-Access rules cover the `assets` table: staff read, create and change them by default. Assets are found by global search (tag, name, serial number), copied by cloning, and can be exported and imported. An import matches by asset tag; each class's details are columns called `class_` and the detail's key. Relationships are exported but not imported. Asset classes aren't part of config sets.
+Access rules cover the `assets` table: asset managers, managers and admins read, create and change them by default; viewers and change managers read them. Assets are found by global search (tag, name, serial number), copied by cloning, and can be exported and imported. An import matches by asset tag; each class's details are columns called `class_` and the detail's key. Relationships are exported but not imported. Asset classes aren't part of config sets.
 
 `GET`/`POST /api/assets`, `GET`/`PATCH /api/assets/:ref` (Sys ID or tag), `GET …/activity`, `GET …/graph`, `POST …/relations`, `POST …/relations/remove`, `POST …/links`, `DELETE …/links/:record`, `GET /api/assets/linked/:record`, and `GET`/`POST /api/asset-classes`, `PUT /api/asset-classes/:id`. Migration `0024_assets`.
 
@@ -716,9 +759,11 @@ Who works here: a directory for everyone inside, and a record of each employee t
 
 To try it in dev, run `pnpm --filter api db:samples`, then `pnpm --filter api db:samples:hr`: 14 made-up employees in six departments, with Kavya Nair in HR (`SAMPLE_PASSWORD`). Whoever knows that password can open every record, so don't load them where real employees will go.
 
-### The HR portal
+### HR in the desk and the HR portal
 
-`/hr` is a portal of its own for employee records, with its own bar: Home, People, Leave, Attendance, Payslips and Reviews, and for managers and HR also Hiring, and for HR Payroll. Everyone inside has it while HR is on: from *People, HR portal* in the desk's menu, or *HR* in the self-service portal's or the CRM's bar. Someone in HR with no desk or sales role lands there when they sign in. Every page of it is under `/hr`: `/hr/leave`, `/hr/payroll`, and `/hr/people` for employees. The old addresses under `/people` lead to them. *My details* in the account menu opens your own record where you are (`/account/details`).
+**In the desk.** Whoever uses the desk has the HR pages in the *Modules* menu, under *HR*: HR home, Directory, Organisation chart and their own details, leave, attendance, payslips and reviews, and what they answer for if they manage people. Someone who also has the HR role gets *HR work* too: adding employees, corrections, payroll, setup and the rest. These pages are under `/people` (`/people/home`, `/people/leave`, `/people/payroll`), and links in them stay in the desk.
+
+**The portal.** `/hr` is a portal of its own for employee records, with its own bar: Home, People, Leave, Attendance, Payslips and Reviews, and for managers and HR also Hiring, and for HR Payroll. Everyone inside has it while HR is on: from *HR, HR portal* in the desk's menu, or *HR* in the self-service portal's or the CRM's bar. Someone in HR with no desk or sales role lands there when they sign in. Every page of it is under `/hr`: `/hr/leave`, `/hr/payroll`, and `/hr/people` for employees. For people without the desk, addresses under `/people` lead to them, so a link works for both. *My details* in the account menu opens your own record where you are.
 
 The home page shows what waits for an answer (leave, joining and leaving tasks, corrections, interviews), your leave left, time off and payslips, and for HR the pages only they work with. The portal decides what's shown, not what's allowed: the API still does that, as in the table below.
 
@@ -739,7 +784,7 @@ The home page shows what waits for an answer (leave, joining and leaving tasks, 
 
 ### Working with it
 
-- **People** (`/hr/people`) searches and filters the directory; *Organisation chart* shows who reports to whom. Reporting lines can't loop.
+- **People** (`/hr/people`, or `/people` in the desk) searches and filters the directory; *Organisation chart* shows who reports to whom. Reporting lines can't loop.
 - **My details** (in the account menu) is a person's own record. They can't change it: they say what's wrong, and HR changes it and answers under *Corrections*.
 - **An employee isn't an account.** Someone can have a record before they have an account and after it's switched off. Linking an account lets whoever signs in with it see the whole record, so check it's the right one.
 - **Leaving.** HR sets the status to *Has left*, with the last working day. The account isn't switched off by this: an admin does that.
@@ -930,15 +975,17 @@ The email that asks someone to approve a service request has **Approve** and **R
 
 ## Tickets by email
 
-An email to the workspace's support address becomes an incident, and a reply to a ticket email becomes a comment. Admins set the mailbox up on the *Workspace* page (*Tickets by email*): support address, IMAP server, encryption, port, user name, password, folder, and what to do with email from someone without an account. Saving tries the connection at once. *Modules > Support mailbox* (`/support-mailbox`) shows whether it's connected, when it was last checked, why it fails, and the last 50 emails with what each became; *Check now* reads it without waiting.
+An email to the workspace's support address becomes an incident, and a reply to a ticket email becomes a comment. Admins set the mailbox up on the *Workspace* page (*Tickets by email*): support address, IMAP server, encryption, port, user name, password, folder, what to do with email from someone without an account, and how to tell who an email is from. Saving tries the connection at once. *Modules > Support mailbox* (`/support-mailbox`) shows whether it's connected, when it was last checked, why it fails, and the last 50 emails with what each became; *Check now* reads it without waiting.
 
 **What an email becomes**
 
 - **A new incident** raised by the sender: the subject (without *Re:* or *Fwd:*) is the title, the text is the description, and attachments go on its first comment. Routing, access rules, field rules, SLAs and the usual emails apply as in the app. If a field rule makes a field compulsory that an email can't fill, the email is marked *Failed* with the reason.
 - **A public comment**, when it answers one of a ticket's emails (`In-Reply-To` or `References` against the Message-IDs FlowDesk sent or received) or has the number in its subject as `[INC0001234]`. The sender must be allowed to reply on that ticket. Otherwise nothing on it is shown or changed: someone who can't see it gets a ticket of their own, someone who may only read it is ignored. A reply to a merged ticket goes to the one that carries on; a reply to a closed one becomes a new ticket.
-- **Nothing**, for automatic replies, bounces, newsletters and lists (`Auto-Submitted`, `Precedence`, `List-Id`, an empty `Return-Path`, delivery reports), email from FlowDesk itself, senders whose address fails the mail server's DMARC check, accounts that are switched off or belong to another workspace, and unknown senders unless the workspace gives them an account. Those accounts are requesters without a password: an admin resets it when they want to sign in.
+- **Nothing**, for automatic replies, bounces, newsletters and lists (`Auto-Submitted`, `Precedence`, `List-Id`, an empty `Return-Path`, delivery reports), email from FlowDesk itself, accounts that are switched off or belong to another workspace, and unknown senders unless the workspace gives them an account. Those accounts are requesters without a password: an admin resets it when they want to sign in.
 
 Quoted text and signatures are removed from replies; a new ticket keeps quoted text, since a forwarded message is often the point. This goes by the marks common mail programs leave (Gmail, Outlook, Apple Mail and phones, in English and a few other languages), so an unusual one can leave some quoted text behind. Attachments follow the rules for uploads (type checked from the bytes, 10 MB each, five per message); refused ones are named in the ticket and in the list. Small pictures from signatures are dropped.
+
+**Who it's from.** Anyone can write any address in *From*, so FlowDesk acts on an email only when your mail server confirms it: a DMARC pass, or an SPF or DKIM pass for the same domain, in the `Authentication-Results` header. Name that server in the settings; for Gmail and Google Workspace it's `mx.google.com`. Only its topmost header counts, since a sender can add headers of their own. Everything else is **held**: nothing happens until an admin chooses *Let it in* or *Discard* on the *Support mailbox* page. **Until the server is named, every email is held**, and the note says which server checked it. *Trust the From address* turns the check off, for a mail server only your own network can send to. When unknown senders get accounts, more than 20 new ones in an hour are held too.
 
 **No loops.** FlowDesk's emails say `Auto-Submitted: auto-generated`, so other systems don't answer them and its own mailbox ignores them. One address can raise at most 20 tickets an hour by email.
 

@@ -1,7 +1,7 @@
 import { Policy } from '@nestjs/authorization';
 import { AccessService, tableFor, type TicketFacts } from '../access/access.service.js';
 import type { TicketStatus, TicketType } from '../database/schema.js';
-import { isCustomer, isStaff, type User } from '../users/user.js';
+import { hasRole, isCustomer, isStaff, type User } from '../users/user.js';
 import { EDITABLE } from './workflow.js';
 
 export { tableFor };
@@ -37,9 +37,14 @@ export class TicketPolicy {
     return this.access.canTicket(user, 'read', ticket);
   }
 
-  /** Only the approver whose step is next decides, and only while the request waits. */
+  /**
+   * Only the approver whose step is next decides, and only while the request waits. Nobody decides one
+   * they raised: a step that landed on them (before that was a rule, or by a change of approver) is an admin's.
+   */
   decideApproval(user: User, ticket: TicketAccess, approval: { approverId: string }) {
-    return ticket.status === 'pending_approval' && approval.approverId === user.id;
+    const own = (id: string) => id === ticket.requesterId || id === ticket.createdById;
+    if (ticket.status !== 'pending_approval' || own(user.id)) return false;
+    return approval.approverId === user.id || (own(approval.approverId) && hasRole(user, 'admin'));
   }
 
   /** Change a field while the ticket is open. */

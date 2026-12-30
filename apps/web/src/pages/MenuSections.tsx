@@ -7,7 +7,7 @@ import { pagesFor } from '../nav/modules'
 import { Notice, RecordHeader } from '../Record'
 import { ErrorLine, Loading, useRun } from '../RecordParts'
 
-const ROLES = ['agent', 'manager', 'approver', 'list_editor', 'hr'] as const
+const ROLES = ['agent', 'manager', 'approver', 'list_editor', 'hr', 'viewer', 'problem_manager', 'change_manager', 'asset_manager', 'knowledge_editor', 'desk_setup', 'people_admin'] as const
 type MenuRole = (typeof ROLES)[number]
 interface Section extends MenuSection {
   roles: MenuRole[]

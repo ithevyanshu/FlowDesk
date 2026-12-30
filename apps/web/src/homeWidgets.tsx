@@ -4,16 +4,19 @@ import {
   AVAILABILITY_LABEL,
   can,
   formatDate,
+  type Group,
+  isSales,
   isStaff,
+  type Page,
   ROLE_LABEL,
   seesCustomers,
+  seesEveryDeal,
   STATUS_LABEL,
   SUBTASK_STATUS_LABEL,
-  type Group,
-  type Page,
   type SubtaskListItem,
   type TicketListItem,
   type User,
+  usesDesk,
 } from './api'
 import type { CustomerActivity } from './activities'
 import { AssetState, type AssetListItem } from './assets'
@@ -51,8 +54,10 @@ const READY: { id: string; name: string; widgets: string[] }[] = [
     widgets: ['my-open', 'my-subtask-count', 'my-approvals', 'my-raised', 'my-tickets', 'me', 'my-requests', 'my-subtasks', 'my-changes', 'my-problems', 'my-follow-ups', 'hr-task-list', 'my-assets', 'leave-left', 'time-off', 'payslips', 'attendance'],
   },
 ]
-/** The ones this person has a use for. */
-export const readyDashboards = (user: User) => READY.filter((d) => (d.id === 'crm' ? (isStaff(user) || user.roles.includes('sales')) && seesCustomers(user) : d.id === 'hr' ? !!user.hrEnabled : true))
+/** Whether the service desk's own dashboard is for them: it counts every ticket. */
+export const seesDeskFigures = (user: User) => isStaff(user) || (usesDesk(user) && can(user, 'reports', 'read') && can(user, 'groups', 'read'))
+/** The ones this person has a use for, the one they start with first. */
+export const readyDashboards = (user: User) => (usesDesk(user) && !seesDeskFigures(user) ? [...READY].reverse() : READY).filter((d) => (d.id === 'crm' ? (usesDesk(user) || isSales(user)) && seesCustomers(user) : d.id === 'hr' ? !!user.hrEnabled : true))
 
 /** Every widget of these this person may add. `hr` is their place in HR, when the workspace keeps employee records. */
 export function homeWidgets(user: User, hr: HrMe | null, T: (id: string, fallback: string) => string = (_, f) => f): HomeWidget[] {
@@ -63,14 +68,14 @@ export function homeWidgets(user: User, hr: HrMe | null, T: (id: string, fallbac
     list.push({ id, group, title, defaultW, minW: defaultW === 15 ? 10 : 15, content: show(title) })
   }
 
-  if ((staff || user.roles.includes('sales')) && seesCustomers(user)) {
+  if ((usesDesk(user) || isSales(user)) && seesCustomers(user)) {
     const deals = can(user, 'deals', 'read')
     if (deals) {
       add('CRM', 'forecast', 'Sales forecast this quarter', 20, (title) => <Figures title={title}>{(figures) => <ForecastPanel title={title} figures={figures} />}</Figures>)
       add('CRM', 'pipeline', 'Pipeline by stage', 20, (title) => <Figures title={title}>{(figures) => <PipelinePanel title={title} figures={figures} />}</Figures>)
       add('CRM', 'win-rate', 'Win rate', 20, (title) => <Figures title={title}>{(figures) => <WinRatePanel title={title} figures={figures} />}</Figures>)
       add('CRM', 'quiet', 'Deals gone quiet', 40, (title) => <Figures title={title}>{(figures) => <QuietPanel title={title} figures={figures} />}</Figures>)
-      add('CRM', 'follow-ups', 'Overdue follow-ups', 20, (title) => <FollowUps title={title} path="/activities?overdue=true&pageSize=6" everyone={staff} empty="Nothing is overdue" />)
+      add('CRM', 'follow-ups', 'Overdue follow-ups', 20, (title) => <FollowUps title={title} path="/activities?overdue=true&pageSize=6" everyone={seesEveryDeal(user)} empty="Nothing is overdue" />)
       add('CRM', 'crm-open', 'Open deals', 15, (title) => <OpenDeals title={title} />)
       add('CRM', 'crm-worth', 'Worth of open deals', 15, (title) => <OpenWorth title={title} />)
       add('CRM', 'crm-late', 'Deals past their close date', 15, (title) => <Count title={title} path={`/deals?${query({ kind: 'open', closeBefore: todayText() })}`} to={`/crm/deals?${query({ kind: 'open', closeBefore: todayText() })}`} />)
@@ -115,8 +120,8 @@ export function homeWidgets(user: User, hr: HrMe | null, T: (id: string, fallbac
   if (staff) add('Your work', 'my-tickets', 'Assigned to you', 40, (title) => <Tickets title={title} filter={mine} empty="No open ticket is assigned to you" />)
   add('Your work', 'me', 'About you', 20, (title) => <AboutYou title={title} user={user} number={hr?.number ?? null} />)
   if (tickets) add('Your work', 'my-requests', 'Tickets you raised', 40, (title) => <Tickets title={title} filter={query({ requester: 'me' })} empty="You haven’t raised a ticket yet" />)
-  if (staff) {
-    if (can(user, 'subtasks', 'read'))
+  if (usesDesk(user)) {
+    if (staff && can(user, 'subtasks', 'read'))
       add('Your work', 'my-subtasks', 'Your subtasks', 20, (title) => (
         <Records<SubtaskListItem> title={title} path="/subtasks?state=open&assignee=me" row={(s) => ({ to: `/subtasks/${s.number}`, end: SUBTASK_STATUS_LABEL[s.status] })} empty="No open subtask is yours" />
       ))
@@ -180,7 +185,7 @@ function AboutYou({ title, user, number }: { title: string; user: User; number: 
         <Fact name="Email">{user.email}</Fact>
         <Fact name="Roles">{user.roles.map((r) => ROLE_LABEL[r]).join(', ')}</Fact>
         {user.availability && <Fact name="Status">{AVAILABILITY_LABEL[user.availability]}</Fact>}
-        {isStaff(user) && can(user, 'groups', 'read') && <YourGroups id={user.id} />}
+        {usesDesk(user) && can(user, 'groups', 'read') && <YourGroups id={user.id} />}
         {number && <YourJob number={number} />}
       </dl>
     </article>

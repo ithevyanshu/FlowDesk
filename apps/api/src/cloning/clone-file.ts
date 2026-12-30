@@ -10,14 +10,20 @@ import {
   randomBytes,
 } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { z } from 'zod';
 import { transferKey } from '../config-sets/file.js';
 
 const MAGIC = Buffer.from('FDCLONE', 'ascii');
 const VERSION = 1;
 export const CLONE_FORMAT_VERSION = 1;
+const MB = 1024 * 1024;
 /** Uploads above this are refused; bigger workspaces wait for the command-line clone. */
-export const MAX_CLONE_BYTES = 200 * 1024 * 1024;
+export const MAX_CLONE_BYTES = 100 * MB;
+/** A small file can unpack to thousands of times its size, all of it in memory: stop there. */
+export const MAX_CLONE_UNPACKED = 256 * MB;
+/** Backups are this server's own, and must open again however big the workspace was: as much as a string holds. */
+export const MAX_BACKUP_UNPACKED = 511 * MB;
 
 export const CLONE_MODES = ['move', 'test'] as const;
 export type CloneMode = (typeof CLONE_MODES)[number];
@@ -54,11 +60,22 @@ const aesKey = (key: string) =>
 export function encodeClone(
   payload: ClonePayload,
   key = transferKey(),
+  unpacked = MAX_CLONE_UNPACKED,
 ): {
   bytes: Buffer;
   encrypted: boolean;
 } {
-  const zipped = gzipSync(Buffer.from(JSON.stringify(payload), 'utf8'));
+  let text: string | undefined;
+  try {
+    text = JSON.stringify(payload);
+  } catch (e) {
+    // Longer than a string can be.
+    if (!(e instanceof RangeError)) throw e;
+  }
+  const raw = text === undefined ? null : Buffer.from(text, 'utf8');
+  // Said now, rather than when the file turns out not to open.
+  if (!raw || raw.length > unpacked) throw new CloneFileError(TOO_BIG);
+  const zipped = gzipSync(raw);
   if (!key) {
     if (payload.manifest.mode === 'move')
       throw new Error(
@@ -95,9 +112,26 @@ export function backupKey(): string | null {
 
 export class CloneFileError extends Error {}
 
+const TOO_BIG = 'This workspace is too big to copy: with its files it takes more memory than one copy may';
+
+let copying = false;
+/** A whole workspace is held in memory while it's copied: a second one waits, so a few together can't stop the server. */
+export async function oneCopyAtATime<T>(work: () => Promise<T>): Promise<T> {
+  if (copying) throw new ConflictException('Another workspace is being copied right now. Try again in a minute.');
+  copying = true;
+  try {
+    return await work();
+  } catch (e) {
+    throw e instanceof CloneFileError ? new BadRequestException(e.message) : e;
+  } finally {
+    copying = false;
+  }
+}
+
 export function decodeClone(
   bytes: Buffer,
   key = transferKey(),
+  unpacked = MAX_CLONE_UNPACKED,
 ): {
   payload: ClonePayload;
   encrypted: boolean;
@@ -137,11 +171,13 @@ export function decodeClone(
   let raw: unknown;
   try {
     raw = JSON.parse(
-      gunzipSync(zipped, { maxOutputLength: 2 * 1024 * 1024 * 1024 }).toString(
-        'utf8',
-      ),
+      gunzipSync(zipped, { maxOutputLength: unpacked }).toString('utf8'),
     );
-  } catch {
+  } catch (e) {
+    if ((e as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE')
+      throw new CloneFileError(
+        `This clone unpacks to more than ${unpacked / MB} MB, too much to load here`,
+      );
     throw new CloneFileError('This clone file is damaged');
   }
   const shape = z

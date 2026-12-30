@@ -1,5 +1,6 @@
 import { type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useGo } from '../../nav/addresses'
+import { Link } from '../../nav/Link'
 import { api } from '../../api'
 import { EmployeePicker, formatDay, readEmployee, type Employee } from '../../hr'
 import { useLoad } from '../../leave'
@@ -138,8 +139,8 @@ export function HandoverPanel({ employee, onSaved }: { employee: Employee; onSav
 
 /** Only for someone who has left. There's no way back, so it asks for their number. */
 export function DeleteRecord({ employee }: { employee: Employee }) {
-  const navigate = useNavigate()
-  const { busy, error, run } = useRun(() => void navigate('/hr/people?status=left'))
+  const go = useGo()
+  const { busy, error, run } = useRun(() => void go('/hr/people?status=left'))
   return (
     <details className="leave-card">
       <summary>Delete this record</summary>

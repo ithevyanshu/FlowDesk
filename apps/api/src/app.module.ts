@@ -11,6 +11,7 @@ import { StorageModule } from '@nestjs/storage';
 import { AccessModule } from './access/access.module.js';
 import { ListsModule } from './lists/lists.module.js';
 import { MenuModule } from './menu/menu.module.js';
+import { NotificationRulesModule } from './notification-rules/notification-rules.module.js';
 import { FieldsModule } from './fields/fields.module.js';
 import { SubtasksModule } from './subtasks/subtasks.module.js';
 import { AssetsModule } from './assets/assets.module.js';
@@ -29,6 +30,9 @@ import { AppController } from './app.controller.js';
 import { AssistantModule } from './assistant/assistant.module.js';
 import { RateLimitsModule } from './rate-limits/rate-limits.module.js';
 import { TopicsModule } from './topics/topics.module.js';
+import { PASSWORD_LINK_TTL } from './auth/password-links.js';
+import { twoStepKey } from './auth/two-step.js';
+import { appUrl } from './notifications/layout.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import type { Db } from './database/db.js';
@@ -67,7 +71,10 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
       useFactory: () => ({ drizzle, connection: process.env.DATABASE_URL!, schema }),
     }),
     // Authentication must come before authorization: its guard sets request.user.
-    AuthenticationModule.forRoot({
+    AuthenticationModule.forRootAsync({
+      useFactory: () => ({
+        ...((key) => key && { mfa: { encryption: { keys: [key] }, issuer: 'FlowDesk' } })(twoStepKey()),
+        passwordReset: { url: `${appUrl()}/reset-password`, ttl: PASSWORD_LINK_TTL },
       session: {
         absoluteTtl: '14d',
         idleTtl: '1d',
@@ -76,6 +83,7 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
         // is for a plain-HTTP pilot on the office network; see docs/pilot.md.
         cookie: { secure: process.env.COOKIE_SECURE !== 'false' },
       },
+      }),
     }),
     // Right after authentication, so its guard sees who is signed in.
     RateLimitsModule,
@@ -97,6 +105,7 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     FieldsModule,
     ListsModule,
     MenuModule,
+    NotificationRulesModule,
     UsersModule,
     SettingsModule,
     OrganisationsModule,

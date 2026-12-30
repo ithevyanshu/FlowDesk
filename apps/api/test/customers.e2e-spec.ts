@@ -6,7 +6,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import type { Db } from '../src/database/db.js';
 import { MailboxClient, type MailboxSettings, type OpenMailbox } from '../src/inbound-mail/mailbox.client.js';
-import { createApp, createUser, signIn, type TestUser } from './helpers.js';
+import { createApp, createUser, signIn, type TestUser, signUp } from './helpers.js';
 
 const cookieOf = (res: request.Response) =>
   ([] as string[])
@@ -59,14 +59,11 @@ describe('Customers on tickets, assets, SLAs and time (e2e)', () => {
   const file = async (path: string, cookie = admin) => (await get(path, cookie).buffer(true).parse(binary).expect(200)).body as Buffer;
   const workspace = async (who: string) =>
     cookieOf(
-      await http()
-        .post('/api/signup')
-        .send({
+      await signUp(app, {
           organisation: { name: `${who} ${run}`, kind: 'company' },
           admin: { name: `${who} Admin`, email: `${who.toLowerCase()}-${run}@example.com`, password: 'crm-password-123' },
           timeZone: 'Asia/Kolkata',
-        })
-        .expect(201),
+        }),
     );
   const made = async (path: string, body: object, cookie?: string) => (await post(path, body, cookie).expect(201)).body;
   const raise = (body: object = {}, cookie = agent.cookie) => made('/tickets', { type: 'incident', title: 'Printer is jammed', priority: 'P2', ...body }, cookie);
@@ -83,7 +80,7 @@ describe('Customers on tickets, assets, SLAs and time (e2e)', () => {
     box.messages.push({
       uid: box.messages.length + 1,
       receivedAt: new Date(),
-      source: Buffer.from([`Message-ID: <${randomUUID()}@x>`, `From: Someone <${from}>`, `To: help@example.com`, 'Subject: Mail is down', 'Content-Type: text/plain', '', 'Nothing arrives.'].join('\r\n')),
+      source: Buffer.from(['Authentication-Results: mx.example.com; dmarc=pass', `Message-ID: <${randomUUID()}@x>`, `From: Someone <${from}>`, `To: help@example.com`, 'Subject: Mail is down', 'Content-Type: text/plain', '', 'Nothing arrives.'].join('\r\n')),
       seen: false,
     });
     const { body } = await post('/inbound-mail/check', {}, admin).expect(200);
@@ -166,7 +163,7 @@ describe('Customers on tickets, assets, SLAs and time (e2e)', () => {
 
   it('opens an email from a known customer under their company, with its SLA', async () => {
     const sla = await made('/sla-definitions', definition({ companies: [acme.number], priority: 'P3' }), admin);
-    await send('put', '/inbound-mail', { enabled: true, address: `help-${run}@example.com`, host: 'imap.example.com', port: 993, security: 'tls', username: 'u', password: 'p', folder: 'INBOX', unknownSenders: 'create' }, admin).expect(200);
+    await send('put', '/inbound-mail', { enabled: true, address: `help-${run}@example.com`, host: 'imap.example.com', port: 993, security: 'tls', username: 'u', password: 'p', folder: 'INBOX', unknownSenders: 'create', authServer: 'mx.example.com' }, admin).expect(200);
     // By the contact's own address, though its domain isn't the company's.
     const byContact = await receive(`ravi-${run}@partner.example`);
     expect(await ticket(byContact)).toMatchObject({ company: { number: acme.number }, contact: { id: ravi.id } });

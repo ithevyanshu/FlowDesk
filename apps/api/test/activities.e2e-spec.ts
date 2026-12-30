@@ -8,7 +8,7 @@ import { ActivitiesService } from '../src/crm/activities.service.js';
 import { dayIn, daysBefore, quarterOf } from '../src/crm/days.js';
 import type { Db } from '../src/database/db.js';
 import { deals } from '../src/database/schema.js';
-import { createApp, createUser, deliverEmails, mailbox, signIn, type TestUser } from './helpers.js';
+import { createApp, createUser, deliverEmails, mailbox, signIn, type TestUser, signUp } from './helpers.js';
 
 const cookieOf = (res: request.Response) =>
   ([] as string[])
@@ -45,10 +45,7 @@ describe('Activities and sales figures (e2e)', () => {
   const get = (path: string, cookie = sales.cookie) => http().get(`/api${path}`).set('Cookie', cookie);
   const workspace = async (who: string) => {
     const cookie = cookieOf(
-      await http()
-        .post('/api/signup')
-        .send({ organisation: { name: `${who} ${run}`, kind: 'company' }, admin: { name: `${who} Admin`, email: `${who.toLowerCase()}-${run}@example.com`, password: 'follow-password-123' }, timeZone: 'Asia/Kolkata' })
-        .expect(201),
+      await signUp(app, { organisation: { name: `${who} ${run}`, kind: 'company' }, admin: { name: `${who} Admin`, email: `${who.toLowerCase()}-${run}@example.com`, password: 'follow-password-123' }, timeZone: 'Asia/Kolkata' }),
     );
     await send('patch', '/organisation', { crmEnabled: true }, cookie).expect(200);
     return cookie;

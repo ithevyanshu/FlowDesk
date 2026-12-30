@@ -1,11 +1,12 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router'
-import { api, ApiError, can, canImport, isCustomer, isHr, isSales, isStaff, seesCustomers, type User } from './api'
+import { api, can, canImport, isCustomer, isHr, isSales, isStaff, seesApprovals, seesCustomers, setsUp, type User, usesDesk } from './api'
 import { Logo } from './Logo'
 import SignInScene from './SignInScene'
 import { TopBar } from './TopBar'
 import { CustomerBar, PortalBar } from './PortalBar'
 import { CrmBar } from './CrmBar'
+import { useOwnHr } from './hr'
 import { HrBar } from './HrBar'
 import CrmRequests from './pages/CrmRequests'
 import Customer from './pages/customer/Customer'
@@ -22,6 +23,8 @@ import TicketList from './pages/TicketList'
 import Approvals from './pages/Approvals'
 import Catalog from './pages/Catalog'
 import ChangePassword from './pages/ChangePassword'
+import { ChoosePassword, ForgotPassword, SignIn } from './pages/SignIn'
+import { TwoStepForced, TwoStepSettings } from './TwoStep'
 import AclForm from './pages/AclForm'
 import AclList from './pages/AclList'
 import SlaForm from './pages/SlaForm'
@@ -96,6 +99,8 @@ import { AgentPanel } from './DeskAgentPanel'
 import { VirtualAgent } from './VirtualAgent'
 import VirtualAgentSettings from './pages/VirtualAgentSettings'
 import MenuSections from './pages/MenuSections'
+import NotificationRules from './pages/NotificationRules'
+import NotificationRuleForm from './pages/NotificationRuleForm'
 import Topics from './pages/Topics'
 import TopicDesigner from './pages/TopicDesigner'
 import PublicSite from './site/Site'
@@ -127,14 +132,13 @@ import MyLeave from './pages/hr/MyLeave'
 import MyTasks from './pages/hr/MyTasks'
 import TeamLeave from './pages/hr/TeamLeave'
 import { isPublicDoc } from './site/paths'
-import { ErrorLine } from './RecordParts'
 import { RecordHeader } from './Record'
 
 export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
 
-  // The buttons in approval emails work signed out, and the same when signed in.
-  const emailLink = /^\/(leave-)?approval\//.test(window.location.pathname)
+  // Links in emails work signed out, and the same when signed in.
+  const [emailLink] = useState(() => /^\/((leave-)?approval\/|(reset-password|signup\/confirm)$)/.test(window.location.pathname))
 
   useEffect(() => {
     if (emailLink) return
@@ -149,6 +153,8 @@ export default function App() {
         <Routes>
           <Route path="/approval/:token" element={<EmailApproval />} />
           <Route path="/leave-approval/:token" element={<EmailLeave />} />
+          <Route path="/reset-password" element={<Lobby><ChoosePassword why="reset" /></Lobby>} />
+          <Route path="/signup/confirm" element={<Lobby><ChoosePassword why="sign-up" /></Lobby>} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
@@ -165,22 +171,29 @@ export default function App() {
   if (!user)
     return (
       <BrowserRouter>
-        <PublicSite user={null} onSignedIn={setUser} signIn={<SignIn onSignedIn={setUser} />} />
+        <PublicSite user={null} signIn={<Lobby><SignIn onSignedIn={setUser} /></Lobby>} forgot={<Lobby><ForgotPassword /></Lobby>} />
       </BrowserRouter>
     )
   // Help, terms and privacy stay readable when signed in.
   if (isPublicDoc(path))
     return (
       <BrowserRouter>
-        <PublicSite user={user} onSignedIn={setUser} signIn={null} />
+        <PublicSite user={user} signIn={null} forgot={null} />
       </BrowserRouter>
     )
   // Signed in already: the ways in lead to the desk.
-  if (path === '/sign-in' || path === '/sign-up') window.history.replaceState(null, '', '/')
+  if (['/sign-in', '/sign-up', '/forgot-password'].includes(path)) window.history.replaceState(null, '', '/')
+  const signOut = () => void api('/auth/sign-out', { method: 'POST' }).then(() => setUser(null))
   if (user.passwordChangeRequired)
     return (
       <Lobby>
-        <ChangePassword forced onChanged={setUser} onSignOut={() => api('/auth/sign-out', { method: 'POST' }).then(() => setUser(null))} />
+        <ChangePassword forced onChanged={setUser} onSignOut={signOut} />
+      </Lobby>
+    )
+  if (user.twoStepRequired)
+    return (
+      <Lobby>
+        <TwoStepForced onDone={setUser} onSignOut={signOut} />
       </Lobby>
     )
 
@@ -190,11 +203,13 @@ export default function App() {
       <Shell user={user} setUser={setUser} />
     </BrandProvider>
   )
-  return <BrowserRouter>{isCustomer(user) ? shell : <FieldsProvider>{shell}</FieldsProvider>}</BrowserRouter>
+  // A router of its own: the signed-out one would still be at /sign-in, which is no page here.
+  return <BrowserRouter key="app">{isCustomer(user) ? shell : <FieldsProvider>{shell}</FieldsProvider>}</BrowserRouter>
 }
 
 /**
- * Two shells: the desk (module menus, dashboard) for agents, managers and admins, and the
+ * Two shells: the desk (module menus, dashboard) for agents, managers, admins and people with a
+ * role for one part of it, and the
  * self-service portal (/portal/...) for everyone else. Each other portal keeps to addresses
  * of its own, and has its own shell: the CRM workspace (/crm), the only one sales people have; the
  * customer's account (/customer), beside the self-service portal; and the HR portal (/hr), for
@@ -205,11 +220,15 @@ export default function App() {
 const HR_PATHS = /^\/hr(\/|$)/
 const CRM_PATHS = /^\/crm(\/|$)/
 
-function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => void }) {
+function Shell({ user: signedIn, setUser }: { user: User; setUser: (u: User | null) => void }) {
+  const user = useOwnHr(signedIn)
   const location = useLocation()
-  const now = currentAddress(location.pathname, isStaff(user))
+  const now = currentAddress(location.pathname, usesDesk(user))
   if (now !== location.pathname) return <Navigate to={{ pathname: now, search: location.search, hash: location.hash }} replace />
-  const staff = isStaff(user)
+  // Everyone at the desk; what each sees there is up to the access rules.
+  const staff = usesDesk(user)
+  const works = isStaff(user)
+  const tickets = can(user, 'incidents', 'read') || can(user, 'requests', 'read')
   const sales = isSales(user)
   const desk = staff || sales
   const dashboards = /^\/dashboards(\/|$)/.test(location.pathname)
@@ -233,7 +252,52 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'contacts', 'read') && <Route path={`${at}/contacts`} element={<ContactsList me={user} />} />}
       {can(user, 'contacts', 'create') && <Route path={`${at}/contacts/new`} element={<NewContact />} />}
       {can(user, 'contacts', 'read') && <Route path={`${at}/contacts/:id`} element={<ContactDetail me={user} />} />}
-      {admin && can(user, 'deals', 'read') && <Route path={`${at}/deal-stages`} element={<DealStages />} />}
+      {setsUp(user, 'deals') && <Route path={`${at}/deal-stages`} element={<DealStages />} />}
+    </>
+  )
+  // HR's pages are in the HR portal, and in the desk for those who work there.
+  const hrPages = (home: string, people: string, at: string) => (
+    <>
+      {user.hrEnabled && (
+        <>
+          <Route path={home} element={<HrHome user={user} />} />
+          <Route path={people} element={<People />} />
+          <Route path={`${at}/me`} element={<MyDetails />} />
+          <Route path={`${people}/chart`} element={<OrgChart />} />
+          <Route path={`${at}/leave`} element={<MyLeave />} />
+          <Route path={`${at}/leave/team`} element={<TeamLeave />} />
+          <Route path={`${at}/attendance`} element={<MyAttendance />} />
+          <Route path={`${at}/attendance/team`} element={<TeamAttendance />} />
+          <Route path={`${at}/payslips`} element={<Payslips />} />
+          <Route path={`${at}/payslips/:id`} element={<PayslipPage />} />
+          <Route path={`${at}/reviews`} element={<Reviews />} />
+          <Route path={`${at}/reviews/:id`} element={<ReviewPage />} />
+          <Route path={`${at}/openings`} element={<Hiring />} />
+          <Route path={`${at}/openings/:id`} element={<OpeningPage />} />
+          <Route path={`${at}/candidates/:id`} element={<CandidatePage />} />
+          <Route path={`${at}/interviews`} element={<MyInterviews />} />
+          <Route path={`${at}/tasks`} element={<MyTasks />} />
+          <Route path={`${people}/:ref`} element={<EmployeeDetail />} />
+        </>
+      )}
+      {isHr(user) && (
+        <>
+          <Route path={`${people}/new`} element={<NewEmployee />} />
+          <Route path={`${people}/import`} element={<ImportEmployees />} />
+          <Route path={`${at}/corrections`} element={<CorrectionsList />} />
+          <Route path={`${at}/setup`} element={<HrSetup me={user} />} />
+          <Route path={`${at}/payroll`} element={<Payroll />} />
+          <Route path={`${at}/payroll/setup`} element={<PayrollSetup />} />
+          <Route path={`${at}/payroll/:id`} element={<PayrollRun />} />
+          <Route path={`${at}/payroll/inputs`} element={<PayrollInputs />} />
+          <Route path={`${at}/reviews/rounds`} element={<ReviewRounds />} />
+          <Route path={`${at}/reviews/rounds/:id`} element={<ReviewRound />} />
+          <Route path={`${at}/attendance/setup`} element={<AttendanceSetup />} />
+          <Route path={`${at}/checklists`} element={<Checklists />} />
+          <Route path={`${at}/leave/setup`} element={<LeaveSetup />} />
+          <Route path={`${at}/leave/report`} element={<LeaveReport />} />
+        </>
+      )}
     </>
   )
   const routes = (
@@ -258,47 +322,8 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {user.roles.includes('approver') && <Route path="/portal/approvals" element={<Approvals />} />}
       {!isCustomer(user) && <Route path="/account/tokens" element={<AccessTokens />} />}
       {user.hrEnabled && <Route path="/account/details" element={<MyDetails />} />}
-      {/* The HR portal. */}
-      {user.hrEnabled && (
-        <>
-          <Route path="/hr" element={<HrHome user={user} />} />
-          <Route path="/hr/people" element={<People />} />
-          <Route path="/hr/me" element={<MyDetails />} />
-          <Route path="/hr/people/chart" element={<OrgChart />} />
-          <Route path="/hr/leave" element={<MyLeave />} />
-          <Route path="/hr/leave/team" element={<TeamLeave />} />
-          <Route path="/hr/attendance" element={<MyAttendance />} />
-          <Route path="/hr/attendance/team" element={<TeamAttendance />} />
-          <Route path="/hr/payslips" element={<Payslips />} />
-          <Route path="/hr/payslips/:id" element={<PayslipPage />} />
-          <Route path="/hr/reviews" element={<Reviews />} />
-          <Route path="/hr/reviews/:id" element={<ReviewPage />} />
-          <Route path="/hr/openings" element={<Hiring />} />
-          <Route path="/hr/openings/:id" element={<OpeningPage />} />
-          <Route path="/hr/candidates/:id" element={<CandidatePage />} />
-          <Route path="/hr/interviews" element={<MyInterviews />} />
-          <Route path="/hr/tasks" element={<MyTasks />} />
-          <Route path="/hr/people/:ref" element={<EmployeeDetail />} />
-        </>
-      )}
-      {isHr(user) && (
-        <>
-          <Route path="/hr/people/new" element={<NewEmployee />} />
-          <Route path="/hr/people/import" element={<ImportEmployees />} />
-          <Route path="/hr/corrections" element={<CorrectionsList />} />
-          <Route path="/hr/setup" element={<HrSetup me={user} />} />
-          <Route path="/hr/payroll" element={<Payroll />} />
-          <Route path="/hr/payroll/setup" element={<PayrollSetup />} />
-          <Route path="/hr/payroll/:id" element={<PayrollRun />} />
-          <Route path="/hr/payroll/inputs" element={<PayrollInputs />} />
-          <Route path="/hr/reviews/rounds" element={<ReviewRounds />} />
-          <Route path="/hr/reviews/rounds/:id" element={<ReviewRound />} />
-          <Route path="/hr/attendance/setup" element={<AttendanceSetup />} />
-          <Route path="/hr/checklists" element={<Checklists />} />
-          <Route path="/hr/leave/setup" element={<LeaveSetup />} />
-          <Route path="/hr/leave/report" element={<LeaveReport />} />
-        </>
-      )}
+      {hrPages('/hr', '/hr/people', '/hr')}
+      {staff && hrPages('/people/home', '/people', '/people')}
       {!staff && (
         <>
           <Route path="/tickets" element={<Navigate to="/portal/tickets" replace />} />
@@ -331,11 +356,11 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'incidents', 'create') && <Route path="/incidents/new" element={<NewTicket user={user} kind="incident" />} />}
       {can(user, 'requests', 'read') && <Route path="/requests" element={<TicketList user={user} type="service_request" />} />}
       {can(user, 'requests', 'create') && <Route path="/requests/new" element={<NewTicket user={user} kind="request" />} />}
-      <Route path="/tickets" element={<TicketList user={user} />} />
+      {tickets && <Route path="/tickets" element={<TicketList user={user} />} />}
       <Route path="/tickets/new" element={<NewTicketRedirect />} />
-      <Route path="/tickets/:ref" element={<TicketDetail user={user} />} />
+      {tickets && <Route path="/tickets/:ref" element={<TicketDetail user={user} />} />}
       {can(user, 'subtasks', 'read') && <Route path="/subtasks" element={<SubtasksList me={user} />} />}
-      {staff && <Route path="/board" element={<TaskBoard user={user} />} />}
+      {works && <Route path="/board" element={<TaskBoard user={user} />} />}
       {can(user, 'subtasks', 'create') && <Route path="/subtasks/new" element={<NewSubtask />} />}
       {can(user, 'subtasks', 'read') && <Route path="/subtasks/:ref" element={<SubtaskDetail />} />}
 
@@ -347,7 +372,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'services', 'read') && <Route path="/status" element={<ServiceStatusPage user={user} />} />}
       {can(user, 'status_notices', 'create') && <Route path="/status/new" element={<NewNotice />} />}
       {can(user, 'services', 'write') && <Route path="/status/services" element={<StatusServices />} />}
-      {isStaff(user) && <Route path="/time" element={<TimeReport me={user} />} />}
+      {works && <Route path="/time" element={<TimeReport me={user} />} />}
       {can(user, 'changes', 'read') && <Route path="/changes/calendar" element={<ChangeCalendar me={user} />} />}
       {can(user, 'changes', 'read') && <Route path="/changes/setup" element={<ChangeSetup me={user} />} />}
       {can(user, 'changes', 'create') && <Route path="/changes/new" element={<NewChange />} />}
@@ -356,11 +381,11 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'assets', 'read') && <Route path="/assets" element={<AssetsList me={user} />} />}
       {can(user, 'assets', 'create') && <Route path="/assets/new" element={<NewAsset me={user} />} />}
       {can(user, 'assets', 'read') && <Route path="/assets/:ref" element={<AssetDetail me={user} />} />}
-      {admin && can(user, 'assets', 'read') && <Route path="/asset-classes" element={<AssetClasses />} />}
+      {setsUp(user, 'assets') && <Route path="/asset-classes" element={<AssetClasses />} />}
 
       {can(user, 'users', 'read') && <Route path="/users" element={<UsersList me={user} />} />}
       {can(user, 'users', 'create') && <Route path="/users/new" element={<UserForm me={user} />} />}
-      {can(user, 'users', 'create') && <Route path="/users/import" element={<UsersImport />} />}
+      {can(user, 'users', 'create') && <Route path="/users/import" element={<UsersImport me={user} />} />}
       {canImport(user) && <Route path="/import" element={<DataImport me={user} />} />}
       {can(user, 'users', 'read') && <Route path="/users/:id" element={<UserForm me={user} />} />}
 
@@ -397,7 +422,10 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       {can(user, 'slas', 'create') && <Route path="/slas/new" element={<SlaForm me={user} />} />}
       {can(user, 'slas', 'read') && <Route path="/slas/:id" element={<SlaForm me={user} />} />}
       {can(user, 'slas', 'read') && <Route path="/ticket-slas" element={<TicketSlasList />} />}
-      {(user.roles.includes('approver') || can(user, 'changes', 'read')) && <Route path="/approvals" element={<Approvals />} />}
+      {seesApprovals(user) && <Route path="/approvals" element={<Approvals />} />}
+      {admin && <Route path="/notification-rules" element={<NotificationRules />} />}
+      {admin && <Route path="/notification-rules/new" element={<NotificationRuleForm key="new" me={user} />} />}
+      {admin && <Route path="/notification-rules/:id" element={<NotificationRuleForm me={user} />} />}
       {admin && <Route path="/menu" element={<MenuSections me={user} />} />}
       {admin && <Route path="/branding" element={<Branding />} />}
       {admin && <Route path="/agents" element={<Agents />} />}
@@ -415,8 +443,9 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
         path="/account/password"
         element={
           <section className="narrow">
-            <RecordHeader title="Change password" />
+            <RecordHeader title={isCustomer(user) ? 'Change password' : 'Password and two-step sign-in'} />
             <ChangePassword onChanged={setUser} />
+            {!isCustomer(user) && <TwoStepSettings />}
           </section>
         }
       />
@@ -464,7 +493,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
       <TopBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />
       <PinnedNav user={user} />
       <main className="content">{routes}</main>
-      {staff && <AgentPanel user={user} />}
+      {works && <AgentPanel user={user} />}
     </div>
     </ListLayoutsProvider>
   )
@@ -496,58 +525,6 @@ function NotFound() {
         The page doesn’t exist, or your access doesn’t include it. {home ? <Link to="/account/homepage">Choose another homepage</Link> : <Link to="/">Go home</Link>}
       </p>
     </section>
-  )
-}
-
-function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    setBusy(true)
-    setError('')
-    try {
-      const user = await api<User>('/auth/sign-in', { body: { email: form.get('email'), password: form.get('password') } })
-      // From the homepage's sign-in page to the desk.
-      if (window.location.pathname === '/sign-in') window.history.replaceState(null, '', '/')
-      onSignedIn(user)
-    } catch (e) {
-      setError(
-        e instanceof ApiError && e.status === 401
-          ? 'Wrong email or password.'
-          : e instanceof ApiError && e.status === 429
-            ? 'Too many attempts. Wait a minute, then try again.'
-            : 'Could not sign in. Try again.',
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Lobby>
-      <form className="card" onSubmit={submit}>
-        <h1>Sign in</h1>
-        <label>
-          Email
-          <input name="email" type="email" autoComplete="username" required autoFocus />
-        </label>
-        <label>
-          Password
-          <input name="password" type="password" autoComplete="current-password" required />
-        </label>
-        <ErrorLine>{error}</ErrorLine>
-        <button type="submit" disabled={busy}>
-          {busy ? 'Signing in…' : 'Sign in'}
-        </button>
-        <p className="muted small">Forgot your password? Your IT admin can reset it.</p>
-        <p className="muted small">
-          New here? <Link to="/sign-up">Create a workspace</Link> or go <Link to="/">back to the homepage</Link>.
-        </p>
-      </form>
-    </Lobby>
   )
 }
 

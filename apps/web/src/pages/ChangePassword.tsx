@@ -64,7 +64,7 @@ export default function ChangePassword({ forced = false, onChanged, onSignOut }:
       <ErrorLine>{error}</ErrorLine>
       {done && !forced && (
         <p role="status" className="muted">
-          Password changed. You stay signed in here; other devices were signed out.
+          Password changed. You stay signed in here. Your other devices were signed out, and your access tokens for AI assistants stopped working.
         </p>
       )}
       <div className="actions">

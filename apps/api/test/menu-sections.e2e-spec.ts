@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { createApp, createUser, type TestUser } from './helpers.js';
+import { createApp, createUser, type TestUser, signUp } from './helpers.js';
 
 interface Section {
   id: string;
@@ -26,10 +26,7 @@ describe('Menu sections (e2e)', () => {
   const topic = { label: 'Help', address: '/kb' };
   const workspace = async () => {
     const run = randomUUID().slice(0, 8);
-    const res = await http()
-      .post('/api/signup')
-      .send({ organisation: { name: `Menu ${run}`, kind: 'company' }, admin: { name: 'Menu Admin', email: `menu-${run}@example.com`, password: 'menu-password-123' } })
-      .expect(201);
+    const res = await signUp(app, { organisation: { name: `Menu ${run}`, kind: 'company' }, admin: { name: 'Menu Admin', email: `menu-${run}@example.com`, password: 'menu-password-123' } });
     return ([] as string[])
       .concat(res.headers['set-cookie'] ?? [])
       .find((c) => c.startsWith('__Host-sid='))!

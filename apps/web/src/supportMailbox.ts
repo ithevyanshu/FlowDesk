@@ -11,6 +11,8 @@ export interface SupportMailbox {
     username: string
     folder: string
     unknownSenders: 'ignore' | 'create'
+    senderCheck: 'verified' | 'none'
+    authServer: string | null
     lastPollAt: string | null
     lastOkAt: string | null
     lastError: string | null
@@ -19,7 +21,7 @@ export interface SupportMailbox {
     id: string
     from: string
     subject: string
-    outcome: 'processing' | 'ticket' | 'comment' | 'ignored' | 'failed'
+    outcome: 'processing' | 'ticket' | 'comment' | 'ignored' | 'failed' | 'held'
     note: string | null
     receivedAt: string
     ticket: { id: string; number: string; type: string } | null
@@ -32,6 +34,7 @@ export const OUTCOME_LABEL: Record<SupportMailbox['emails'][number]['outcome'], 
   comment: 'Reply',
   ignored: 'Ignored',
   failed: 'Failed',
+  held: 'Held',
 }
 
 /** One line on the connection. */

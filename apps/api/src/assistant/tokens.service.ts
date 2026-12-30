@@ -35,7 +35,7 @@ export class TokensService {
   /** The whole token is in this answer only; the database keeps its hash. */
   async create(user: User, { name, access, expiresInDays }: CreateTokenDto) {
     const { key, id, hash } = this.auth.generate();
-    const expiresAt = expiresInDays ? new Date(Date.now() + expiresInDays * DAY) : null;
+    const expiresAt = new Date(Date.now() + expiresInDays * DAY);
     await this.db.transaction(async (tx) => {
       await tx.insert(apiTokens).values({ id, orgId: orgId(), userId: user.id, name, hash, access, expiresAt });
       await tx.insert(auditLog).values({

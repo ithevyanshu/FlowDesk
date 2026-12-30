@@ -14,6 +14,19 @@ type Changes = Record<string, { from: unknown; to: unknown }>;
 export const logHr = (tx: Pick<Db, 'insert'>, actor: HrActor, action: string, employeeId: string | null, changes: Changes = {}) =>
   tx.insert(hrLog).values({ orgId: orgId(), actorId: actor.id, actorName: actor.name, action, employeeId, changes });
 
+/** The rows of a file by whose they are. */
+export function byEmployee<T extends { employeeId: string }>(rows: T[]) {
+  const each = new Map<string, T[]>();
+  for (const row of rows) each.set(row.employeeId, [...(each.get(row.employeeId) ?? []), row]);
+  return each;
+}
+
+/** For what a file changes: a line in each person's own log, as when it's done by hand. */
+export async function logHrEach(tx: Pick<Db, 'insert'>, actor: HrActor, action: string, each: Map<string, Changes>) {
+  const lines = [...each].map(([employeeId, changes]) => ({ orgId: orgId(), actorId: actor.id, actorName: actor.name, action, employeeId, changes }));
+  for (let i = 0; i < lines.length; i += 500) await tx.insert(hrLog).values(lines.slice(i, i + 500));
+}
+
 /**
  * Who has the hr role, and what keeps an admin from getting it: an admin gives every other role,
  * resets passwords and switches accounts off, and each of those would be a way in to employee

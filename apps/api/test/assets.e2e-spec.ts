@@ -22,7 +22,7 @@ describe('Assets (e2e)', () => {
   beforeAll(async () => {
     app = await createApp();
     admin = await signInAdmin(app);
-    [requester, agent] = await Promise.all([createUser(app, admin), createUser(app, admin, ['agent'])]);
+    [requester, agent] = await Promise.all([createUser(app, admin), createUser(app, admin, ['manager'])]);
     const { body } = await get('/asset-classes', admin).expect(200);
     classes = Object.fromEntries(body.map((c: { name: string; id: string }) => [c.name, c.id]));
   });

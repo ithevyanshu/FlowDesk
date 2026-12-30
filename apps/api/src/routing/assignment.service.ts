@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Db } from '../database/db.js';
 import { groups, users } from '../database/schema.js';
 import { inOrg } from '../tenancy/tenant.js';
-import { isStaff } from '../users/user.js';
+import { AccessService } from '../access/access.service.js';
 import { RoutingService } from './routing.service.js';
 
 type Ref = { id: string; name: string };
@@ -14,12 +14,13 @@ interface Assigned {
   assigneeId?: string | null;
 }
 
-/** Who has a problem, change or other desk record: a group, and an active agent in it. */
+/** Who has a problem, change or other desk record: a group, and someone in it who works that kind of record. */
 @Injectable()
 export class AssignmentService {
   constructor(
     @InjectDrizzle() private readonly db: Db,
     private readonly routing: RoutingService,
+    private readonly access: AccessService,
   ) {}
 
   async group(id: string): Promise<Ref> {
@@ -28,10 +29,11 @@ export class AssignmentService {
     return { id: group.id, name: group.name };
   }
 
-  /** An active agent, in the record's group when it has one. */
-  async assignee(userId: string, group: Ref | null): Promise<Ref> {
+  /** Someone who may work these records, in the record's group when it has one. */
+  async assignee(userId: string, group: Ref | null, table: 'problems' | 'changes'): Promise<Ref> {
     const person = await this.db.query.users.findFirst({ where: and(eq(users.id, userId), inOrg(users.orgId)) });
-    if (!person?.active || !isStaff(person)) throw new BadRequestException('Assignee must be an active agent');
+    if (!person?.active) throw new BadRequestException('Assignee must be an active person');
+    if (!this.access.can(person, table, 'write')) throw new BadRequestException(`${person.name} can’t work on ${table}: that takes the ${table === 'problems' ? 'Problem' : 'Change'} manager role`);
     if (group && !(await this.routing.isMember(group.id, person.id))) throw new BadRequestException(`${person.name} is not a member of ${group.name}`);
     return { id: person.id, name: person.name };
   }
@@ -40,7 +42,7 @@ export class AssignmentService {
    * The group and assignee columns an edit sets, and what the history says of them. Moving a record
    * to a group its assignee isn't in hands it to that group's queue.
    */
-  async change(input: Assigned, before: { group: Ref | null; assignee: Ref | null }): Promise<{ set: Assigned; changes: Changes }> {
+  async change(input: Assigned, before: { group: Ref | null; assignee: Ref | null }, table: 'problems' | 'changes'): Promise<{ set: Assigned; changes: Changes }> {
     const set: Assigned = {};
     const changes: Changes = {};
     let group = before.group;
@@ -50,7 +52,7 @@ export class AssignmentService {
       changes.group = { from: before.group?.name ?? null, to: group?.name ?? null };
     }
     if (input.assigneeId !== undefined && input.assigneeId !== (before.assignee?.id ?? null)) {
-      const person = input.assigneeId ? await this.assignee(input.assigneeId, group) : null;
+      const person = input.assigneeId ? await this.assignee(input.assigneeId, group, table) : null;
       set.assigneeId = person?.id ?? null;
       changes.assignee = { from: before.assignee?.name ?? null, to: person?.name ?? null };
     } else if (changes.group && group && before.assignee && !(await this.routing.isMember(group.id, before.assignee.id))) {

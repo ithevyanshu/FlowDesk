@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { api, can, isSales, type Page, type User } from '../api'
+import { api, can, type Page, seesEveryDeal, type User } from '../api'
 import type { CustomerActivity } from '../activities'
 import { FollowUpsPanel, ForecastPanel, QuietPanel, WinRatePanel, type SalesFigures } from '../SalesFigures'
 import { CloseDate, DealStageName, money, type Deal, type DealSummary } from '../deals'
@@ -65,7 +65,7 @@ function SalesHome({ user }: { user: User }) {
   const [error, setError] = useState('')
   const today = dayKey(new Date())
   // Sales people see their own deals; staff see everyone's.
-  const own = isSales(user)
+  const own = !seesEveryDeal(user)
   const asked = useTodo()?.asked
   const lateList = `/crm/deals?${new URLSearchParams({ kind: 'open', closeBefore: today })}`
   useEffect(() => {

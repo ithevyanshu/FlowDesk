@@ -8,7 +8,7 @@ import { ListTable, type Column } from '../ListTable'
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Never')
 
-const COLUMNS: Column<SupportMailbox['emails'][number]>[] = [
+const columns = (act: (id: string, what: 'release' | 'discard') => void, busy: boolean): Column<SupportMailbox['emails'][number]>[] => [
   { key: 'received', label: 'Received', className: 'when', render: (e) => when(e.receivedAt), sortValue: (e) => e.receivedAt },
   { key: 'from', label: 'From', render: (e) => e.from || 'Unknown' },
   { key: 'subject', label: 'Subject', render: (e) => e.subject || 'No subject' },
@@ -25,6 +25,16 @@ const COLUMNS: Column<SupportMailbox['emails'][number]>[] = [
           </>
         )}
         {e.note && <span className="muted small"> {e.note}</span>}
+        {e.outcome === 'held' && (
+          <span className="held-actions">
+            <button type="button" className="link-button" disabled={busy} onClick={() => act(e.id, 'release')}>
+              Let it in
+            </button>
+            <button type="button" className="link-button" disabled={busy} onClick={() => act(e.id, 'discard')}>
+              Discard
+            </button>
+          </span>
+        )}
       </>
     ),
   },
@@ -49,8 +59,15 @@ export default function SupportMailboxPage() {
     return () => clearInterval(timer)
   }, [load])
 
+  function act(id: string, what: 'release' | 'discard') {
+    const email = state?.emails.find((e) => e.id === id)
+    if (what === 'release' && !confirm(`Nothing proves that ${email?.from} wrote this. Let it in only if you know they did: FlowDesk then acts on it as them.`)) return
+    void run(async () => setState(await api<SupportMailbox>(`/inbound-mail/emails/${id}/${what}`, { method: 'POST' })))
+  }
+
   if (!state) return failed ? <ErrorLine>Could not load the mailbox</ErrorLine> : <Loading />
   const box = state.mailbox
+  const held = state.emails.filter((e) => e.outcome === 'held').length
   return (
     <section>
       <RecordHeader
@@ -70,6 +87,17 @@ export default function SupportMailboxPage() {
         }
       />
       <Notice error={error || (box?.enabled && box.lastError) || ''} notice="" />
+      {box && box.senderCheck === 'verified' && !box.authServer && (
+        <p className="callout">
+          Every email is held until you name the mail server whose sender checks to trust. <Link to="/organisation">Name it in the settings</Link>
+          {held > 0 && '. The note on a held email says which server checked it.'}
+        </p>
+      )}
+      {box && held > 0 && box.authServer && (
+        <p className="callout">
+          {held === 1 ? 'One email is' : `${held} emails are`} held: nothing proves who sent {held === 1 ? 'it' : 'them'}. Let in the ones you know are real.
+        </p>
+      )}
       {!box && (
         <p>
           Connect your support address and emails to it become tickets. <Link to="/organisation">Set it up on the Workspace page</Link>
@@ -85,7 +113,7 @@ export default function SupportMailboxPage() {
         <ListTable
           list="support-emails"
           caption="The last 50 emails"
-          columns={COLUMNS}
+          columns={columns(act, busy)}
           rows={state.emails}
           rowKey={(e) => e.id}
           empty={`No email yet. Send one to ${box?.address ?? 'your support address'} to try it.`}

@@ -8,7 +8,8 @@ const roles = z.array(z.enum(INSIDE_ROLES)).min(1);
 export const createUserSchema = z.object({
   email: z.email(),
   name: z.string().trim().min(1).max(200),
-  password,
+  /** Only an admin sets one, to hand over. Without it they get an email with a link to choose their own. */
+  password: password.optional(),
   roles: roles.default(['requester']),
   /** Values for the columns admins added, by key. */
   custom: z.record(z.string().max(60), z.unknown()).optional(),
@@ -27,12 +28,19 @@ export const updateUserSchema = z
 export type UpdateUserDto = z.infer<typeof updateUserSchema>;
 
 export const idSchema = z.uuid();
+export const tokenIdSchema = z.string().max(100);
+
+/** `email`: a link to choose their own password. `temporary`: one an admin hands over. */
+export const resetPasswordSchema = z.object({ by: z.enum(['email', 'temporary']).default('temporary') }).default({ by: 'temporary' });
+export type ResetPasswordDto = z.infer<typeof resetPasswordSchema>;
 
 export const importUsersSchema = z.object({
   /** The CSV file's text: name, email, roles (separated by ;), group. */
   csv: z.string().max(200_000),
   /** Check the file and report who would be created, without creating anyone. */
   dryRun: z.boolean().default(false),
+  /** How each new person gets in. People who aren't admins always send links. */
+  passwords: z.enum(['email', 'temporary']).default('temporary'),
 });
 export type ImportUsersDto = z.infer<typeof importUsersSchema>;
 

@@ -5,6 +5,8 @@ export interface CsvProblem {
   name: string;
   message: string;
 }
+/** Nobody in HR enters their own, by hand or in a file. */
+export const OWN_ROW = 'This is you: someone else in HR adds yours. Take the line out';
 export interface CsvResult {
   ok: boolean;
   problems: CsvProblem[];

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { api, can, formatDate, isStaff, SLA_LABEL, STATUS_LABEL, TYPE_LABEL, type Page, type TicketListItem, type TicketType, type User } from '../api'
+import { api, can, formatDate, isStaff, type Page, readsTickets, SLA_LABEL, STATUS_LABEL, type TicketListItem, type TicketType, TYPE_LABEL, type User } from '../api'
 import { ticketFilterFields } from '../filterFields'
 import { ListTable, type Column } from '../ListTable'
 import { useOpenSysId } from '../search'
@@ -87,7 +87,7 @@ export default function TicketList({ user, type }: { user: User; type?: TicketTy
   return (
     <section>
       <RecordHeader
-        title={type ? (isStaff(user) ? LISTS[type].staff : LISTS[type].mine) : isStaff(user) ? 'All tickets' : 'My tickets'}
+        title={type ? (readsTickets(user) ? LISTS[type].staff : LISTS[type].mine) : readsTickets(user) ? 'All tickets' : 'My tickets'}
         meta={data ? `${data.total} ${data.total === 1 ? 'ticket' : 'tickets'} in this view` : undefined}
         actions={
           <>
@@ -236,7 +236,7 @@ function related(user: User, type?: TicketType): RelatedLink[] {
 
 /** Every column a ticket list can show; requester and SLA columns are the desk's. */
 function ticketColumns(user: User, added?: TableInfo): Column<TicketListItem>[] {
-  const staff = isStaff(user)
+  const staff = readsTickets(user)
   return [
     { key: 'number', label: 'Number', className: 'num', render: (t) => <Link to={`/tickets/${t.number}`}>{t.number}</Link> },
     {

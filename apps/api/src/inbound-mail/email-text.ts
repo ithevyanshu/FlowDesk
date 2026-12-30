@@ -77,6 +77,48 @@ export function ignoreReason(mail: ParsedMail, own: string[]): string | null {
   return null;
 }
 
+/** Without quoted strings and comments: those can hold anything the sender wrote, "dmarc=pass" included. */
+const plain = (line: string) => {
+  let depth = 0;
+  let quoted = false;
+  let bare = '';
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '\\' && (quoted || depth)) i++;
+    else if (quoted) quoted = c !== '"';
+    else if (c === '(') depth++;
+    else if (depth) depth -= c === ')' ? 1 : 0;
+    else if (c === '"') quoted = true;
+    else bare += c;
+  }
+  return bare.replace(/\s+/g, ' ').trim().toLowerCase();
+};
+const domainOf = (value: string | undefined) => value?.slice(value.lastIndexOf('@') + 1).replace(/\.$/, '') ?? '';
+/** The same domain, or one under the other, as DMARC's relaxed alignment. */
+const aligned = (a: string, b: string) => a.includes('.') && b.includes('.') && (a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`));
+
+/**
+ * Whether the workspace's own mail server vouches for the address in From, which anyone can write.
+ * Only the results that server wrote count: a sender can add some under any other name, and the
+ * newest of its name is on top. `server` is the name on the first one, to tell the admin.
+ */
+export function senderCheck(mail: ParsedMail, authServer: string | null): { ok: boolean; server: string | null } {
+  const results = mail.headerLines
+    .filter((h) => h.key === 'authentication-results')
+    .map((h) => plain(h.line.slice(h.line.indexOf(':') + 1)).split(';').map((p) => p.trim()))
+    .map(([server, ...checks]) => ({ server: server.split(' ')[0], checks }));
+  const own = authServer && results.find((r) => r.server === authServer.toLowerCase());
+  if (!own) return { ok: false, server: results[0]?.server || null };
+  const from = domainOf(mail.from?.value[0]?.address?.toLowerCase());
+  const passed = (method: string) => own.checks.filter((c) => new RegExp(`^${method}(/\\d+)?\\s*=\\s*pass(\\s|$)`).test(c));
+  const property = (check: string, name: string) => domainOf(new RegExp(`\\s${name.replace('.', '\\.')}\\s*=\\s*(\\S+)`).exec(check)?.[1]);
+  const ok =
+    passed('dmarc').some((c) => !property(c, 'header.from') || property(c, 'header.from') === from) ||
+    passed('dkim').some((c) => aligned(property(c, 'header.d') || property(c, 'header.i'), from)) ||
+    passed('spf').some((c) => aligned(property(c, 'smtp.mailfrom'), from));
+  return { ok, server: own.server };
+}
+
 /** The message ids this email answers, the nearest first. */
 export function answers(mail: ParsedMail): string[] {
   const references = typeof mail.references === 'string' ? [mail.references] : (mail.references ?? []);

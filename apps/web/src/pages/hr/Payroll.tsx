@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useParams } from 'react-router'
+import { useGo } from '../../nav/addresses'
+import { Link } from '../../nav/Link'
 import { api, formatDate } from '../../api'
 import { monthText } from '../../attendance'
 
@@ -54,7 +56,7 @@ const SLIPS: Column<Slip>[] = [
 
 /** Each month's pay, newest first. HR only. */
 export default function Payroll() {
-  const navigate = useNavigate()
+  const go = useGo()
   const { data, error } = useLoad<RunRow[]>('/hr/payroll/runs')
   const { busy, error: failed, run } = useRun(() => {})
   return (
@@ -73,7 +75,7 @@ export default function Payroll() {
         onSubmit={(e: FormEvent<HTMLFormElement>) => {
           e.preventDefault()
           const month = new FormData(e.currentTarget).get('month')
-          void run(async () => void navigate(`/hr/payroll/${(await api<Run>('/hr/payroll/runs', { body: { month } })).id}`))
+          void run(async () => void go(`/hr/payroll/${(await api<Run>('/hr/payroll/runs', { body: { month } })).id}`))
         }}
       >
         <label>
@@ -106,7 +108,7 @@ const REPORTS = [
 /** One month: looked at, put right, then finished. */
 export function PayrollRun() {
   const { id } = useParams()
-  const navigate = useNavigate()
+  const go = useGo()
   const path = `/hr/payroll/runs/${id}`
   const { data, error, reload } = useLoad<Run>(path)
   const act = useRun(reload)
@@ -219,7 +221,7 @@ export function PayrollRun() {
       </ul>
       {draft && (
         <p>
-          <button type="button" className="button danger" disabled={act.busy} onClick={() => void act.run(async () => (await api(path, { method: 'DELETE' }), void navigate('/hr/payroll')))}>
+          <button type="button" className="button danger" disabled={act.busy} onClick={() => void act.run(async () => (await api(path, { method: 'DELETE' }), void go('/hr/payroll')))}>
             Discard this month
           </button>
         </p>

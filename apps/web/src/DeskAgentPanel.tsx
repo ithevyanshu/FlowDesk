@@ -6,7 +6,7 @@ import { ServiceNotices } from './ServiceNotices'
 import { ResizeHandle } from './ResizeHandle'
 import { api, type User } from './api'
 import { setAgentPanel, useAgentPanel } from './agentPanelState'
-import { askAgent, CHAT_ICON, ChatInput, matchTopics, MessageBubble, useScrollToEnd, type AgentSessionRef, type ChatMessage } from './ChatThread'
+import { askAgent, CHAT_ICON, ChatInput, doProposal, markProposal, matchTopics, MessageBubble, useScrollToEnd, type AgentSessionRef, type ChatMessage } from './ChatThread'
 import { endAgentSession, useEndSessionsOnLeave } from './agentSessions'
 import type { TopicSummary } from './pages/topicTypes'
 import { useTopicRun } from './topicRun'
@@ -134,6 +134,16 @@ export function AgentPanel({ user }: { user: User }) {
     })
   }
 
+  function propose(at: number, index: number, go: boolean) {
+    const proposal = messages[at]?.proposals?.[index]
+    if (!proposal || !agent) return
+    if (!go) return setThreads((t) => ({ ...t, [thread]: markProposal(t[thread] ?? [], at, index, 'left') }))
+    void work(async () => {
+      const answer = await doProposal(agent.id, proposal, undefined, sessionFor(thread))
+      setThreads((t) => ({ ...t, [thread]: [...markProposal(t[thread] ?? [], at, index, answer.failed ? undefined : 'did'), answer] }))
+    })
+  }
+
   function reset() {
     run.stop()
     endAgentSession(sessionFor(thread))
@@ -195,12 +205,12 @@ export function AgentPanel({ user }: { user: User }) {
             {messages.length === 0 && (
               <p className="chat-intro">
                 {agent
-                  ? `Ask ${agent.name} to find a ticket, sum one up, draft a reply or look something up in the help articles. It acts as you, and asks before changing anything. It’s AI: check what matters.`
+                  ? `Ask ${agent.name} to find a ticket, sum one up, draft a reply or look something up in the help articles. It acts as you, and changes something only when you click. It’s AI: check what matters.`
                   : 'Pick a topic to walk through a task, step by step.'}
               </p>
             )}
             {messages.map((m, i) => (
-              <MessageBubble key={i} message={m} live={i === messages.length - 1 && !busy} onTopic={startTopic} onChoice={send} />
+              <MessageBubble key={i} message={m} live={i === messages.length - 1 && !busy} busy={busy} onTopic={startTopic} onChoice={send} onProposal={(index, go) => propose(i, index, go)} />
             ))}
             {busy && <p className="chat-thinking">{run.active ? run.active.topic.name : (agent?.name ?? 'It')} is working…</p>}
             {idle && topics.length > 0 && (

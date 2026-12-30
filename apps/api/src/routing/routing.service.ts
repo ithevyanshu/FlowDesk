@@ -7,7 +7,8 @@ import { auditLog, catalogItems, categories, groupMembers, groups, users } from 
 import { FieldsService } from '../fields/fields.service.js';
 import { LIST_FIELDS, moreOf } from '../fields/list-fields.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
-import { isStaff } from '../users/user.js';
+import { AccessService } from '../access/access.service.js';
+import { isStaff, joinsGroups } from '../users/user.js';
 import type { CreateCategoryDto, CreateGroupDto, UpdateCategoryDto, UpdateGroupDto } from './routing.schemas.js';
 import { ConfigRecorder } from '../config-sets/recorder.service.js';
 
@@ -25,6 +26,7 @@ export class RoutingService {
     @InjectDrizzle() private readonly db: Db,
     private readonly fields: FieldsService,
     private readonly recorder: ConfigRecorder,
+    private readonly access: AccessService,
   ) {}
 
   // ------------------------------------------------------------ routing rules
@@ -76,7 +78,7 @@ export class RoutingService {
         .where(inOrg(groups.orgId))
         .orderBy(asc(groups.name)),
       this.db
-        .select({ groupId: groupMembers.groupId, id: users.id, name: users.name, email: users.email, active: users.active, availability: users.availability })
+        .select({ groupId: groupMembers.groupId, id: users.id, name: users.name, email: users.email, active: users.active, availability: users.availability, roles: users.roles, orgId: users.orgId })
         .from(groupMembers)
         .innerJoin(users, eq(users.id, groupMembers.userId))
         .where(inOrg(users.orgId))
@@ -84,7 +86,21 @@ export class RoutingService {
     ]);
     return rows.map((g) => ({
       ...g,
-      members: members.filter((m) => m.groupId === g.id).map(({ id, name, email, active, availability }) => ({ id, name, email, active, availability })),
+      members: members
+        .filter((m) => m.groupId === g.id)
+        .map(({ id, name, email, active, availability, roles, orgId }) => ({
+          id,
+          name,
+          email,
+          active,
+          availability,
+          // What a form may offer them for: each of these needs a role of its own.
+          works: {
+            tickets: isStaff({ roles }),
+            problems: this.access.can({ roles, orgId }, 'problems', 'write'),
+            changes: this.access.can({ roles, orgId }, 'changes', 'write'),
+          },
+        })),
     }));
   }
 
@@ -128,7 +144,8 @@ export class RoutingService {
 
   async addMember(actorId: string, groupId: string, userId: string) {
     await this.requireGroup(groupId);
-    const user = await this.requireStaff(userId, 'Member');
+    const user = await this.db.query.users.findFirst({ where: and(eq(users.id, userId), inOrg(users.orgId)) });
+    if (!user?.active || !joinsGroups(user)) throw new BadRequestException('Member must be an active agent, manager, admin, or problem, change or asset manager');
     const added = await this.db.insert(groupMembers).values({ groupId, userId }).onConflictDoNothing().returning();
     if (added.length) await this.audit('group', groupId, actorId, 'member_added', { member: { from: null, to: user.name } });
   }

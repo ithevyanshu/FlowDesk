@@ -11,7 +11,12 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-type Req = { user?: User; ip?: string; body?: { email?: unknown } };
+type Req = { user?: User; ip?: string; body?: { email?: unknown; admin?: { email?: unknown } } };
+/** The account a sign-in, a sign-up or a forgotten password is about. */
+const emailOf = (r: Req) => {
+  const email = r.body?.email ?? r.body?.admin?.email;
+  return typeof email === 'string' ? email.trim().toLowerCase() : '';
+};
 const requestOf = (context: ExecutionContext) => context.switchToHttp().getRequest<Req>();
 const userOf = (context: ExecutionContext) => requestOf(context).user;
 const groupsOf = (context: ExecutionContext): LimitGroup[] => Reflect.getMetadata(RATE_LIMIT_GROUPS, context.getHandler()) ?? [];
@@ -29,7 +34,8 @@ class PlanLimitsModule {}
  * Rate limits, counted in Redis:
  * - sign-in, sign-up and password changes: SIGNIN_LIMIT a minute per person and address (one
  *   person's typos never lock out a colleague), and SIGNIN_IP_LIMIT a minute per address, so one
- *   machine can't try a password against every account;
+ *   machine can't try a password against every account, and SIGNIN_ACCOUNT_LIMIT per 15 minutes
+ *   for one account from anywhere;
  * - links in emails that need no sign-in (approvals): LINK_LIMIT a minute per address;
  * - every signed-in request, and AI messages, topic steps and new records, by the workspace's
  *   plan (src/rate-limits/plans.ts).
@@ -65,7 +71,7 @@ class PlanLimitsModule {}
               skipIf: signin,
               getTracker: (req) => {
                 const r = req as Req;
-                return r.user ? `user:${r.user.id}` : `${r.ip}|${typeof r.body?.email === 'string' ? r.body.email.trim().toLowerCase() : ''}`;
+                return r.user ? `user:${r.user.id}` : `${r.ip}|${emailOf(r)}`;
               },
             },
             {
@@ -74,6 +80,14 @@ class PlanLimitsModule {}
               limit: () => Number(process.env.SIGNIN_IP_LIMIT ?? 60),
               skipIf: signin,
               getTracker: (req) => `ip:${(req as Req).ip}`,
+            },
+            {
+              // From any number of addresses: slow guessing at one account, or a flood of emails to it.
+              name: 'signin-account',
+              ttl: 15 * MINUTE,
+              limit: () => Number(process.env.SIGNIN_ACCOUNT_LIMIT ?? 30),
+              skipIf: (context) => signin(context) || !!userOf(context) || !emailOf(requestOf(context)),
+              getTracker: (req) => `account:${emailOf(req as Req)}`,
             },
             {
               name: 'links',

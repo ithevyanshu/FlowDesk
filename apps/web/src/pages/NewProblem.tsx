@@ -64,7 +64,7 @@ export default function NewProblem() {
         )}
         <PrioritySelect value={incident?.priority ?? 'P3'} labels={PRIORITY_LABEL} />
         <div className="form-row">
-          <AssignmentInputs group={incident?.group} show={rules.show} required={rules.required} />
+          <AssignmentInputs work="problems" group={incident?.group} show={rules.show} required={rules.required} />
         </div>
         <CustomInputs fields={rules.custom} required={rules.required} />
         <Notice error={error} />

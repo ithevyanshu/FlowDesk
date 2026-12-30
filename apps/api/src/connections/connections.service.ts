@@ -114,6 +114,7 @@ export class ConnectionsService {
   }
 
   async restore(actorId: string, id: string, { name, trust, admin }: RestoreDto) {
+    this.clones.checkMayMake();
     const bytes = await this.clone(id);
     const report = await this.clones.restore(actorId, bytes, { name, trust, admin: admin && { ...admin, name: admin.name || admin.email } });
     await this.pulled(id);

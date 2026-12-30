@@ -10,9 +10,11 @@ export default function MailboxSettings() {
   const [state, setState] = useState<SupportMailbox | null>(null)
   const [security, setSecurity] = useState<'tls' | 'starttls' | 'none'>('tls')
   const [notice, setNotice] = useState('')
+  const [check, setCheck] = useState<'verified' | 'none'>('verified')
   const show = (next: SupportMailbox) => {
     setState(next)
     setSecurity(next.mailbox?.security ?? 'tls')
+    setCheck(next.mailbox?.senderCheck ?? 'verified')
   }
   const { busy, error, run } = useRun(() => undefined, 'Could not save the mailbox')
 
@@ -30,6 +32,7 @@ export default function MailboxSettings() {
     const form = new FormData(event.currentTarget)
     const text = (name: string) => String(form.get(name) ?? '').trim()
     const password = String(form.get('password') ?? '')
+    if (check === 'none' && box?.senderCheck !== 'none' && !confirm('Trust the From address of every email? Anyone can write any address there, so anyone who knows this mailbox could raise tickets and reply as someone else.')) return
     setNotice('')
     void run(async () => {
       const next = await api<SupportMailbox>('/inbound-mail', {
@@ -44,6 +47,8 @@ export default function MailboxSettings() {
           ...(password && { password }),
           folder: text('folder') || 'INBOX',
           unknownSenders: form.get('unknownSenders'),
+          senderCheck: check,
+          authServer: text('authServer') || (box?.authServer ?? null),
         },
       })
       show(next)
@@ -116,6 +121,25 @@ export default function MailboxSettings() {
           <option value="create">Give them a requester account and raise the ticket</option>
         </select>
       </label>
+      <label>
+        Who an email is from
+        <select value={check} onChange={(e) => setCheck(e.target.value as typeof check)}>
+          <option value="verified">Only when your mail server confirms it</option>
+          <option value="none">Trust the From address (a server only your own network can send to)</option>
+        </select>
+        <span className="hint">
+          {check === 'verified' ? 'Anyone can write any address in From. Emails that aren’t confirmed are held for an admin.' : 'Anyone who can send to this mailbox can write as anyone here.'}
+        </span>
+      </label>
+      {check === 'verified' && (
+        <label>
+          Your mail server’s name for itself
+          <input name="authServer" defaultValue={box?.authServer ?? ''} placeholder="mx.google.com" />
+          <span className="hint">
+            The first word after “Authentication-Results:” in the source of an email it received. For Gmail and Google Workspace it’s mx.google.com. Until you name it, every email is held, with the name it carried.
+          </span>
+        </label>
+      )}
       <Notice error={error} notice={notice} />
       <div className="actions">
         {box && (

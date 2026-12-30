@@ -7,7 +7,7 @@ import { withOrg } from '../src/tenancy/tenant.js';
 import { getDrizzleToken } from '@nestjs/drizzle';
 import { sql } from 'drizzle-orm';
 import type { Db as DbType } from '../src/database/db.js';
-import { createApp, signIn } from './helpers.js';
+import { createApp, signIn, signUp } from './helpers.js';
 
 const Db = getDrizzleToken();
 
@@ -27,14 +27,11 @@ describe('System logs (e2e)', () => {
       email: `logs-${name.toLowerCase()}-${tag}@example.com`,
       password: 'logs-password-1234',
     };
-    const res = await http()
-      .post('/api/signup')
-      .send({
+    const res = await signUp(app, {
         organisation: { name: `${name} ${tag}`, kind: 'company' },
         admin,
         timeZone: 'Asia/Kolkata',
-      })
-      .expect(201);
+      });
     const cookie = cookieOf(res);
     const org = (
       await http().get('/api/organisation').set('Cookie', cookie).expect(200)

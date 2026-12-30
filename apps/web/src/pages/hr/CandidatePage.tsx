@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useParams } from 'react-router'
+import { useGo } from '../../nav/addresses'
+import { Link } from '../../nav/Link'
 import { api, formatDate } from '../../api'
 import { EmployeePicker, formatDay, readEmployee } from '../../hr'
 import { STAGE, type Stage } from '../../hiring'
@@ -28,7 +30,7 @@ const OFFER = { made: 'Waiting for their answer', accepted: 'Accepted', declined
 /** One candidate: all of it for HR and the hiring manager, their CV and one's own say for an interviewer. */
 export default function CandidatePage() {
   const { id } = useParams()
-  const navigate = useNavigate()
+  const go = useGo()
   const path = `/hr/candidates/${id}`
   const { data: c, error, reload } = useLoad<Candidate>(path)
   const [open, setOpen] = useState<'interview' | 'offer' | 'hire' | 'contact' | null>(null)
@@ -142,7 +144,7 @@ export default function CandidatePage() {
           {hr && !decided && (
             <>
               {open === 'offer' && <Offer path={path} offer={c.offer} onDone={done} onCancel={() => setOpen(null)} />}
-              {open === 'hire' && <Hire path={path} startOn={c.offer?.startOn} onDone={(number) => void navigate(`/hr/people/${number}`)} onCancel={() => setOpen(null)} />}
+              {open === 'hire' && <Hire path={path} startOn={c.offer?.startOn} onDone={(number) => void go(`/hr/people/${number}`)} onCancel={() => setOpen(null)} />}
               {open !== 'offer' && open !== 'hire' && (
                 <div className="leave-actions">
                   {c.offerState === 'accepted' && (
@@ -189,7 +191,7 @@ export default function CandidatePage() {
       )}
       {hr && c.stage !== 'hired' && (
         <p>
-          <button type="button" className="secondary danger" disabled={act.busy} onClick={() => window.confirm(`Delete ${c.name} for good, with their CV and everything noted?`) && void act.run(async () => (await api(path, { method: 'DELETE' }), void navigate(`/hr/openings/${c.opening.id}`)))}>
+          <button type="button" className="secondary danger" disabled={act.busy} onClick={() => window.confirm(`Delete ${c.name} for good, with their CV and everything noted?`) && void act.run(async () => (await api(path, { method: 'DELETE' }), void go(`/hr/openings/${c.opening.id}`)))}>
             Delete this candidate
           </button>
         </p>

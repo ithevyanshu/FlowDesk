@@ -31,11 +31,13 @@ export default defineConfig({
       SLA_SWEEP: 'off',
       FOLLOW_UP_REMINDERS: 'off',
       HR_JOBS: 'off',
+      NOTIFICATION_RULES: 'off',
       INBOUND_MAIL: 'off',
       QUEUE_PREFIX: E2E_QUEUE_PREFIX,
       OUTBOX_RELAY: 'off',
       SIGNIN_LIMIT: '40',
       SIGNIN_IP_LIMIT: '1000',
+      SIGNIN_ACCOUNT_LIMIT: '1000',
       RATE_LIMITS: 'off',
     },
     // One file at a time: SLA tests sweep with a clock days ahead, which would

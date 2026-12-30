@@ -6,7 +6,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { AccessService } from '../access/access.service.js';
 import type { Db } from '../database/db.js';
@@ -66,7 +66,7 @@ import {
   updateTicketSchema,
 } from '../tickets/tickets.schemas.js';
 import { TicketsService } from '../tickets/tickets.service.js';
-import { isStaff, type User } from '../users/user.js';
+import { isStaff, usesDesk, type User } from '../users/user.js';
 import { normalizeEmail } from '../users/normalize-email.js';
 import { parseSheet, ParseError, type ImportFormat } from './parse.js';
 
@@ -548,7 +548,7 @@ export class ImportService {
   }
 
   async run(user: User, table: ImportTable, req: ImportRequest) {
-    if (!isStaff(user)) throw new ForbiddenException('Only staff import files');
+    if (!usesDesk(user)) throw new ForbiddenException('Only the desk imports files');
     if (
       !this.access.can(user, table, 'create') &&
       !this.access.can(user, table, 'write')
@@ -700,9 +700,10 @@ export class ImportService {
     };
   }
 
-  /** The workspace's recent imports, newest first. */
+  /** The workspace's recent imports, newest first, into the tables this person sees: each names its records. */
   async history(user: User) {
-    if (!isStaff(user)) throw new ForbiddenException('Only staff import files');
+    if (!usesDesk(user)) throw new ForbiddenException('Only the desk imports files');
+    const tables = IMPORT_TABLES.filter((t) => this.access.can(user, t, 'read'));
     return this.db
       .select({
         id: dataImports.id,
@@ -717,7 +718,7 @@ export class ImportService {
       })
       .from(dataImports)
       .innerJoin(users, eq(users.id, dataImports.actorId))
-      .where(inOrg(dataImports.orgId))
+      .where(and(inOrg(dataImports.orgId), inArray(dataImports.table, tables)))
       .orderBy(desc(dataImports.createdAt))
       .limit(50);
   }
@@ -967,7 +968,13 @@ export class ImportService {
       assignedGroupId: v.assignment_group
         ? await l.group(v.assignment_group)
         : undefined,
-      assigneeId: v.assigned_to ? await l.staff(v.assigned_to) : undefined,
+      assigneeId: v.assigned_to
+        ? await l.staff(
+            v.assigned_to,
+            (p) => this.access.can(p, 'problems', 'write'),
+            'can’t work on problems',
+          )
+        : undefined,
     };
     const key = this.recordKey(req, v);
     if (key) {
@@ -1047,7 +1054,13 @@ export class ImportService {
       assignedGroupId: v.assignment_group
         ? await l.group(v.assignment_group)
         : undefined,
-      assigneeId: v.assigned_to ? await l.staff(v.assigned_to) : undefined,
+      assigneeId: v.assigned_to
+        ? await l.staff(
+            v.assigned_to,
+            (p) => this.access.can(p, 'changes', 'write'),
+            'can’t work on changes',
+          )
+        : undefined,
     };
     const key = this.recordKey(req, v);
     if (key) {
@@ -1660,13 +1673,17 @@ class Lookups {
     return hit.split('|')[0];
   }
 
-  /** An active agent, manager or admin, e.g. an assignee. */
-  async staff(email: string) {
+  /** An active agent, manager or admin, or whoever else may have the work, e.g. an assignee. */
+  async staff(
+    email: string,
+    may: (person: Pick<User, 'orgId' | 'roles'>) => boolean = isStaff,
+    what = 'isn’t staff',
+  ) {
     const hit = await this.user(email);
     if (!hit) throw new RowError(`No active person with the email ${email}`);
     const [id, roles] = hit.split('|');
-    if (!isStaff({ roles: roles.split(',') as User['roles'] }))
-      throw new RowError(`${email} isn’t staff`);
+    if (!may({ orgId: orgId(), roles: roles.split(',') as User['roles'] }))
+      throw new RowError(`${email} ${what}`);
     return id;
   }
 

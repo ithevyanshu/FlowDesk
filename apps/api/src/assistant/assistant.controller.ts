@@ -7,6 +7,8 @@ import { AI_PROVIDERS } from '../database/schema.js';
 import type { User } from '../users/user.js';
 import { AgentsService } from './agents.service.js';
 import {
+  agentActionSchema,
+  type AgentActionDto,
   chatSchema,
   createAgentSchema,
   createTokenSchema,
@@ -84,6 +86,14 @@ export class AgentsController {
   @HttpCode(200)
   chat(@CurrentUser() user: User, @Param('id', { schema: idSchema }) id: string, @Body({ schema: chatSchema }) body: ChatDto, @Req() req: Request) {
     return this.agents.chat(user, id, body, req);
+  }
+
+  /** Does a change the agent suggested, as the person who clicked it. */
+  @Post(':id/actions')
+  @RateLimit('ai')
+  @HttpCode(200)
+  act(@CurrentUser() user: User, @Param('id', { schema: idSchema }) id: string, @Body({ schema: agentActionSchema }) body: AgentActionDto, @Req() req: Request) {
+    return this.agents.act(user, id, body, req);
   }
 }
 

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link } from '../../nav/Link'
 import { api } from '../../api'
 import { hoursText, MonthPicker, type Correction, type Summary } from '../../attendance'
 import { formatDay, useHrMe } from '../../hr'

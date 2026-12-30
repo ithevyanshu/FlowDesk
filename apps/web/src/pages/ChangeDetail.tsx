@@ -306,7 +306,7 @@ function EditPanel({ change, onChanged }: { change: Change; onChanged: () => voi
       ) : (
         <p className="muted small">Its plan is what was sent for approval. Take it back to Assess to change it.</p>
       )}
-      <AssignmentInputs group={change.group} assignee={change.assignee} show={rules.show} required={rules.required} />
+      <AssignmentInputs work="changes" group={change.group} assignee={change.assignee} show={rules.show} required={rules.required} />
       <CustomInputs fields={rules.custom} values={change.custom} required={rules.required} />
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy}>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link } from '../../nav/Link'
 import { formatDate, isHr, type User } from '../../api'
 import { useHrMe, type HrMe } from '../../hr'
 import { useLoad, type LeaveRequest } from '../../leave'

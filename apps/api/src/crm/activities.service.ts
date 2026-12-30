@@ -272,7 +272,7 @@ export class ActivitiesService {
   }
 
   private changes(user: User, row: Row) {
-    const theirs = row.activity.ownerId === user.id || row.activity.createdById === user.id || hasRole(user, 'manager', 'admin');
+    const theirs = row.activity.ownerId === user.id || row.activity.createdById === user.id || hasRole(user, 'manager', 'admin', 'sales_manager');
     return theirs && this.works(user, this.aboutOf(row));
   }
 

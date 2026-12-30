@@ -60,7 +60,7 @@ export default function ConfigSets() {
     <section className="config-sets">
       <RecordHeader
         title="Config sets"
-        meta="Setup you change here (groups, categories, the catalog, SLAs, fields, access rules, list layouts and topics) is recorded in your current set. Export a complete set and retrieve it on another FlowDesk to move exactly those changes."
+        meta="Setup you change here (groups, categories, the catalog, SLAs, fields, access rules, list layouts, topics, menu sections and notification rules) is recorded in your current set. Export a complete set and retrieve it on another FlowDesk to move exactly those changes."
         related={[
           { to: '/connections', label: 'Connections' },
           { to: '/import', label: 'Import data' },

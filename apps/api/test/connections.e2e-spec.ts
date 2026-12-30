@@ -8,7 +8,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { decodeClone } from '../src/cloning/clone-file.js';
 import type { Db } from '../src/database/db.js';
-import { createApp, createUser } from './helpers.js';
+import { createApp, createUser, signUp } from './helpers.js';
 
 const cookieOf = (res: request.Response) => ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('__Host-sid='))!.split(';')[0];
 const PASSWORD = 'a-long-password-123';
@@ -35,11 +35,8 @@ describe('Pulling from another FlowDesk (e2e)', () => {
 
   const get = (path: string, cookie: string) => http().get(`/api${path}`).set('Cookie', cookie);
   const post = (path: string, cookie: string, body: object = {}) => http().post(`/api${path}`).set('Cookie', cookie).send(body);
-  const signUp = async (name: string) => {
-    const res = await http()
-      .post('/api/signup')
-      .send({ organisation: { name, kind: 'company' }, admin: { name: `Admin of ${name}`, email: `${name.replace(' ', '-').toLowerCase()}@example.com`, password: PASSWORD }, timeZone: 'Asia/Kolkata' })
-      .expect(201);
+  const workspace = async (name: string) => {
+    const res = await signUp(app, { organisation: { name, kind: 'company' }, admin: { name: `Admin of ${name}`, email: `${name.replace(' ', '-').toLowerCase()}@example.com`, password: PASSWORD }, timeZone: 'Asia/Kolkata' });
     return cookieOf(res);
   };
   const newKey = async (kind: string, more: object = {}) => (await post('/pull-keys', source, { name: `Key ${kind}`, kind, hours: 1, ...more }).expect(201)).body as { id: string; key: string; expiresAt: string };
@@ -69,8 +66,8 @@ describe('Pulling from another FlowDesk (e2e)', () => {
     });
     await new Promise<void>((done) => elsewhere.listen(0, '127.0.0.1', done));
     there = `http://127.0.0.1:${(elsewhere.address() as AddressInfo).port}`;
-    source = await signUp(names.source);
-    target = await signUp(names.target);
+    source = await workspace(names.source);
+    target = await workspace(names.target);
     sourceAdmin = (await db.execute<{ id: string }>(sql`select u.id from users u join organisations o on o.id = u.org_id where o.name = ${names.source}`)).rows[0].id;
   });
 

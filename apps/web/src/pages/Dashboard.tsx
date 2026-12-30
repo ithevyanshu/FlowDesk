@@ -8,20 +8,19 @@ import { dashboardAddress, getHomepage, getSetting, layoutKey, loadCustomWidgets
 import { BuiltInWidgetEditor } from '../BuiltInWidgetEditor'
 import { CustomWidgetView, WidgetBuilder, type CustomWidgetDef } from '../CustomWidget'
 import { ProblemState, type ProblemListItem } from '../problems'
-import { homeWidgets, loadHrMe, readyDashboards } from '../homeWidgets'
+import { homeWidgets, loadHrMe, readyDashboards, seesDeskFigures } from '../homeWidgets'
 import type { HrMe } from '../hr'
 import { House, Pencil } from 'lucide-react'
 import {
   api,
   can,
   formatDate,
-  isStaff,
-  STATUS_LABEL,
   type Group,
   type Page,
   type Priority,
   type ReportSummary,
   type SlaOutcome,
+  STATUS_LABEL,
   type TicketListItem,
   type TicketStatus,
   type User,
@@ -128,7 +127,7 @@ export default function Dashboard({ user }: { user: User }) {
 function DashboardView({ user, hr }: { user: User; hr: HrMe | null }) {
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState('')
-  const staff = isStaff(user)
+  const staff = seesDeskFigures(user)
   const { id } = useParams()
   const { state } = useLocation()
   const navigate = useNavigate()

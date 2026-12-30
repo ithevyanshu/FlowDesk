@@ -53,7 +53,7 @@ docker compose -f compose.pilot.yml --env-file .env.pilot up -d --build
 
 The first start creates the database and the first workspace with its admin. Open the address you set in `APP_URL` and sign in. [docs/pilot.md](docs/pilot.md) covers backups, updates, email and running it on an office network.
 
-To stop anyone else from creating workspaces on your server, set `SIGNUP=closed` in `.env.pilot`. To store AI provider keys, set `SECRETS_KEY` there too (the example file says how to make one).
+Nobody else can create workspaces on your server unless you set `SIGNUP=open` in `.env.pilot`. To store AI provider keys, set `SECRETS_KEY` there too (the example file says how to make one).
 
 ## Develop
 

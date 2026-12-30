@@ -14,6 +14,8 @@ interface Organisation {
   crmEnabled: boolean
   hrEnabled: boolean
   currency: string
+  /** Who has to sign in with a second step. */
+  twoStep: 'optional' | 'privileged' | 'everyone'
 }
 
 interface Limits {
@@ -110,7 +112,7 @@ export default function OrganisationPage({ onAccessChanged }: { onAccessChanged:
     setError('')
     setNotice('')
     try {
-      const body = { name: String(form.get('name')).trim(), kind: form.get('kind'), requireTime: form.has('requireTime'), crmEnabled: form.has('crmEnabled'), hrEnabled: hrOn, firstHrUserId: (hrOn && form.get('firstHrUserId')) || undefined, currency: form.get('currency') ?? undefined }
+      const body = { name: String(form.get('name')).trim(), kind: form.get('kind'), requireTime: form.has('requireTime'), crmEnabled: form.has('crmEnabled'), hrEnabled: hrOn, firstHrUserId: (hrOn && form.get('firstHrUserId')) || undefined, currency: form.get('currency') ?? undefined, twoStep: form.get('twoStep') }
       const saved = await api<Organisation>('/organisation', { method: 'PATCH', body })
       setOrg(saved)
       setNotice('Saved.')
@@ -143,6 +145,17 @@ export default function OrganisationPage({ onAccessChanged }: { onAccessChanged:
               <option value="company">A company</option>
               <option value="individual">One person</option>
             </select>
+          </label>
+          <label>
+            Two-step sign-in
+            <select name="twoStep" defaultValue={org.twoStep}>
+              <option value="optional">Each person chooses</option>
+              <option value="privileged">Asked of admins, managers, HR and people admins</option>
+              <option value="everyone">Asked of everyone</option>
+            </select>
+            <span className="hint">
+              A code from their phone as well as the password. Whoever it’s asked of sets it up at their next click, before anything else. <a href="/account/password">Turn on your own</a> first.
+            </span>
           </label>
           <label className="check">
             <input name="requireTime" type="checkbox" defaultChecked={org.requireTime} />

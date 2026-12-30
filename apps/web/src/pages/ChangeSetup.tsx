@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { api, formatDate, type Group, type User } from '../api'
+import { api, formatDate, type Group, setsUp, type User } from '../api'
 import { LevelInputs, PlanInputs, ServicesInput, WindowInputs } from '../ChangeInputs'
 import { changeLinks, fromLocalInput, LEVEL_LABEL, readServices, type Blackout, type ChangeSetup as Setup, type ChangeTemplate } from '../changes'
 import { Notice, RecordHeader } from '../Record'
@@ -7,7 +7,7 @@ import { ErrorLine, Loading, useRun } from '../RecordParts'
 
 /** Who approves changes, the templates standard changes follow, and the blackout windows. Admins change them. */
 export default function ChangeSetup({ me }: { me: User }) {
-  const admin = me.roles.includes('admin')
+  const admin = setsUp(me, 'changes')
   const [setup, setSetup] = useState<Setup | null>(null)
   const [groups, setGroups] = useState<Group[]>([])
   const [error, setError] = useState('')

@@ -213,7 +213,7 @@ function EditPanel({ task, onChanged }: { task: Subtask; onChanged: () => void }
     api<Group[]>('/groups').then(setGroups).catch(() => {})
   }, [])
   const group = groups.find((g) => g.id === groupId)
-  const people = group ? group.members.filter((m) => m.active) : []
+  const people = group ? group.members.filter((m) => m.active && m.works?.tickets !== false) : []
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

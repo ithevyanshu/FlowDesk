@@ -1,6 +1,6 @@
 // Employee records: what the HR pages share. The API decides how much of a record comes back.
-import { useEffect, useId, useState } from 'react'
-import { api, ApiError, type Page } from './api'
+import { useEffect, useId, useMemo, useState } from 'react'
+import { api, ApiError, type Page, type User } from './api'
 import { useLookup } from './CrmInputs'
 
 export type EmploymentType = 'permanent' | 'fixed_term' | 'intern' | 'contractor'
@@ -101,6 +101,24 @@ export function useHrMe() {
       .catch(() => {})
   }, [])
   return me
+}
+
+/** The person signed in, with what they have in HR once it's known: it decides which of HR's pages their menu has. */
+export function useOwnHr(user: User): User {
+  const [mine, setMine] = useState<{ of: string; me: HrMe } | null>(null)
+  const { id, hrEnabled } = user
+  useEffect(() => {
+    if (!hrEnabled) return
+    let current = true
+    api<HrMe>('/hr/me')
+      .then((me) => current && setMine({ of: id, me }))
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [id, hrEnabled])
+  const me = hrEnabled && mine?.of === id ? mine.me : null
+  return useMemo(() => (me ? { ...user, hrRecord: !!me.number, hrTeam: me.hr || me.team > 0 } : user), [user, me])
 }
 
 export const personText = (p: { name: string; number: string }) => `${p.name} (${p.number})`
@@ -207,11 +225,16 @@ export function describeHr({ action, changes }: HrLogEntry): string {
     case 'leave_type_changed':
       return `changed the leave type ${String(one?.from)}`
     case 'leave_opening_imported':
-      return `brought in ${String(one?.to)} opening leave balances`
+      // In one person's log, the balances by type; in HR's, how many the file had.
+      return changes.entries
+        ? `brought in ${String(changes.entries.to)} opening leave balances`
+        : `brought in opening leave balances: ${Object.entries(changes)
+            .map(([type, c]) => `${type} ${String(c.to)}`)
+            .join(', ')}`
     case 'attendance_set':
       return one?.to ? `set the attendance of ${formatDay(Object.keys(changes)[0])} to ${String(one.to)}` : `cleared the attendance of ${formatDay(Object.keys(changes)[0])}`
     case 'attendance_imported':
-      return `brought in ${String(one?.to)} days of attendance`
+      return `brought in ${String(changes.days?.to)} days of attendance${changes.period ? `, ${String(changes.period.to).split(' to ').map(formatDay).join(' to ')}` : ''}`
     case 'payroll_exported':
       return `took the payroll file for ${String(one?.to)}`
     case 'pay_opened':

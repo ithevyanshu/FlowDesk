@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { Link } from '../nav/Link'
 import { ListFilter } from 'lucide-react'
-import { api, ApiError, can, isStaff, type Page, type User } from '../api'
+import { api, ApiError, can, type Page, seesEveryDeal, setsUp, type User } from '../api'
 import { Board } from '../Board'
 import { decodeConditions, encodeConditions, type Condition } from '../conditions'
 import { CloseDate, dealFilterFields, DealStageName, money, type Deal, type DealSummary } from '../deals'
@@ -118,11 +118,11 @@ export default function Pipeline({ user }: { user: User }) {
         }
         related={[
           { to: '/crm/deals', label: 'Deals as a list' },
-          ...(user.roles.includes('admin') ? [{ to: '/crm/deal-stages', label: 'Deal stages' }] : []),
+          ...(setsUp(user, 'deals') ? [{ to: '/crm/deal-stages', label: 'Deal stages' }] : []),
         ]}
       />
       <div className="filters">
-        {isStaff(user) && (
+        {seesEveryDeal(user) && (
           <select aria-label="Owner" value={owner} onChange={(e) => update({ owner: e.target.value })}>
             {!OWNERS.some((o) => o.value === owner) && <option value={owner}>One owner</option>}
             {OWNERS.map((o) => (
@@ -178,7 +178,7 @@ export default function Pipeline({ user }: { user: User }) {
               <p className="board-card-title">{card.title}</p>
               <div className="board-card-meta">
                 {card.company && <span>{card.company.name}</span>}
-                {isStaff(user) && <span>{card.owner?.name ?? 'No owner'}</span>}
+                {seesEveryDeal(user) && <span>{card.owner?.name ?? 'No owner'}</span>}
                 {card.stage.kind === 'open' && card.expectedClose && (
                   <span>
                     Closes <CloseDate deal={card} />

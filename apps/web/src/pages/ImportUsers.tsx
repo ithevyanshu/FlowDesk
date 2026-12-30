@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, ApiError } from '../api'
+import { api, ApiError, type User } from '../api'
 import { ErrorLine } from '../RecordParts'
 import { ListTable } from '../ListTable'
 
@@ -9,7 +9,8 @@ interface Created {
   email: string
   roles: string[]
   group: string | null
-  temporaryPassword: string
+  /** Null when they were emailed a link instead. */
+  temporaryPassword: string | null
 }
 interface Result {
   ok: boolean
@@ -30,20 +31,24 @@ function download(name: string, text: string) {
 
 /**
  * Adds a team from a CSV file. The file is checked first; creating is all or none.
- * Temporary passwords are shown once, to hand over; each person chooses their own at sign-in.
+ * Each person is emailed a link to choose their password, or an admin takes temporary ones to hand
+ * over: those are shown once, and each person chooses their own at sign-in.
  */
-export default function ImportUsers({ onImported }: { onImported: () => void }) {
+export default function ImportUsers({ me, onImported }: { me: User; onImported: () => void }) {
   const [csv, setCsv] = useState('')
   const [checked, setChecked] = useState<Result | null>(null)
   const [done, setDone] = useState<Result | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  // Someone who isn't an admin never learns a password: the API emails links whatever is asked.
+  const admin = me.roles.includes('admin')
+  const [passwords, setPasswords] = useState<'email' | 'temporary'>('email')
 
   async function run(dryRun: boolean) {
     setBusy(true)
     setError('')
     try {
-      const result = await api<Result>('/users/import', { body: { csv, dryRun } })
+      const result = await api<Result>('/users/import', { body: { csv, dryRun, passwords } })
       if (dryRun) setChecked(result)
       else {
         setDone(result)
@@ -59,8 +64,9 @@ export default function ImportUsers({ onImported }: { onImported: () => void }) 
   }
 
   const passwordsCsv = (rows: Created[]) =>
-    ['name,email,temporary password', ...rows.map((r) => [r.name, r.email, r.temporaryPassword].map(csvField).join(','))].join('\n') + '\n'
+    ['name,email,temporary password', ...rows.map((r) => [r.name, r.email, r.temporaryPassword ?? ''].map(csvField).join(','))].join('\n') + '\n'
 
+  const handOver = !!done?.created.some((c) => c.temporaryPassword)
   return (
     <details className="form import" open>
       <summary>
@@ -88,6 +94,18 @@ export default function ImportUsers({ onImported }: { onImported: () => void }) 
           }}
         />
       </label>
+      {admin ? (
+        <label>
+          Passwords
+          <select value={passwords} onChange={(e) => setPasswords(e.target.value as typeof passwords)}>
+            <option value="email">Email each person a link to choose theirs</option>
+            <option value="temporary">Give me temporary passwords to hand over</option>
+          </select>
+          {passwords === 'email' && <span className="hint">Needs outgoing email that works.</span>}
+        </label>
+      ) : (
+        <p className="muted small">Each new person gets an email with a link to choose their password.</p>
+      )}
       <ErrorLine>{error}</ErrorLine>
 
       {checked && !checked.ok && (
@@ -127,19 +145,23 @@ export default function ImportUsers({ onImported }: { onImported: () => void }) 
       {done && done.created.length > 0 && (
         <div className="import-done">
           <p role="status">
-            Created {done.created.length} {done.created.length === 1 ? 'account' : 'accounts'}. These temporary passwords are shown only now: download
-            them and hand each one over in person or by chat. Each person chooses their own password at first sign-in.
+            Created {done.created.length} {done.created.length === 1 ? 'account' : 'accounts'}.{' '}
+            {handOver
+              ? 'These temporary passwords are shown only now: download them and hand each one over in person or by chat. Each person chooses their own password at first sign-in.'
+              : 'Each person has an email on its way with a link to choose their password.'}
           </p>
-          <button type="button" className="secondary" onClick={() => download('flowdesk-temporary-passwords.csv', passwordsCsv(done.created))}>
-            Download passwords
-          </button>
+          {handOver && (
+            <button type="button" className="secondary" onClick={() => download('flowdesk-temporary-passwords.csv', passwordsCsv(done.created))}>
+              Download passwords
+            </button>
+          )}
           <ListTable
             list="imported-accounts"
             columns={[
               { key: 'name', label: 'Name', render: (c) => c.name },
               { key: 'email', label: 'Email', render: (c) => c.email },
               { key: 'roles', label: 'Roles', render: (c) => `${c.roles.join(', ')}${c.group ? `, in ${c.group}` : ''}` },
-              { key: 'password', label: 'Temporary password', action: true, render: (c) => <code>{c.temporaryPassword}</code> },
+              ...(handOver ? [{ key: 'password', label: 'Temporary password', action: true, render: (c: Created) => <code>{c.temporaryPassword}</code> }] : []),
             ]}
             rows={done.created}
             rowKey={(c) => c.email}

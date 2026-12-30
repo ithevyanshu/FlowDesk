@@ -4,7 +4,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, arrayContains, asc, count, eq, ilike, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { customFilterFields, filterSql, type FilterFields } from '../conditions/conditions.js';
 import type { Db } from '../database/db.js';
-import { activities, auditLog, companies, contacts, users } from '../database/schema.js';
+import { activities, auditLog, companies, contacts, notifications, users } from '../database/schema.js';
 import { FieldsService } from '../fields/fields.service.js';
 import { LIST_FIELDS, moreOf, sortsOf } from '../fields/list-fields.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
@@ -264,6 +264,8 @@ export class ContactsService {
       await tx.update(auditLog).set({ changes: null }).where(this.history(id));
       // What was written about them goes as well; that there was a call, and when, stays.
       await tx.update(activities).set({ title: 'Erased', notes: '', customerNote: '' }).where(eq(activities.contactId, id));
+      // What rules told people about them holds their name.
+      await tx.delete(notifications).where(eq(notifications.recordId, id));
       await this.audit(tx, id, user.id, 'erased', {});
       const owner = before.userId ? eq(users.id, before.userId) : before.email ? eq(users.email, before.email) : null;
       if (!owner) return null;

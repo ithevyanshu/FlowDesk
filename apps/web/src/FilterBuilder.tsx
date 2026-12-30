@@ -6,12 +6,13 @@ import {
   NO_VALUE,
   OPERATOR_LABEL,
   OPERATORS_FOR,
+  TIME_SPAN,
   type Condition,
   type FilterField,
   type FilterOperator,
 } from './conditions'
 
-const blank = (field: FilterField, or = false): Condition => ({
+export const blank = (field: FilterField, or = false): Condition => ({
   field: field.key,
   op: OPERATORS_FOR[field.kind][0],
   value: field.kind === 'boolean' ? 'true' : field.kind === 'choice' ? (field.choices?.[0]?.value ?? '') : '',
@@ -19,7 +20,7 @@ const blank = (field: FilterField, or = false): Condition => ({
 })
 
 /** Whether a condition has what it needs to run. */
-const complete = (c: Condition) => NO_VALUE.includes(c.op) || c.value.trim() !== ''
+export const complete = (c: Condition) => NO_VALUE.includes(c.op) || c.value.trim() !== ''
 
 /**
  * Builds a list's condition filter: rows of field, operator and value, each joined to the one
@@ -37,18 +38,6 @@ export function FilterBuilder({
   onCancel: () => void
 }) {
   const [rows, setRows] = useState<Condition[]>(() => (conditions.length ? conditions : fields.length ? [blank(fields[0])] : []))
-  const fieldOf = (key: string) => fields.find((f) => f.key === key) ?? fields[0]
-  const set = (i: number, change: Partial<Condition>) => setRows((r) => r.map((row, j) => (j === i ? { ...row, ...change } : row)))
-  const setOp = (i: number, op: FilterOperator) => {
-    const row = rows[i]
-    const field = fieldOf(row.field)
-    let value = row.value
-    if (NO_VALUE.includes(op)) value = ''
-    else if (op === 'LASTDAYS' || row.op === 'LASTDAYS') value = ''
-    else if (field.kind === 'choice' && (op === '=' || op === '!=')) value = value.split(',')[0] || (field.choices?.[0]?.value ?? '')
-    else if (NO_VALUE.includes(row.op) && field.kind === 'choice') value = field.choices?.[0]?.value ?? ''
-    set(i, { op, value })
-  }
   const ready = rows.length > 0 && rows.every(complete)
 
   return (
@@ -61,42 +50,7 @@ export function FilterBuilder({
       }}
       onKeyDown={(e) => e.key === 'Escape' && onCancel()}
     >
-      <ol className="filter-rows">
-        {rows.map((row, i) => {
-          const field = fieldOf(row.field)
-          const n = i + 1
-          return (
-            <li key={i} className="filter-row">
-              {i === 0 ? (
-                <span className="filter-join">Where</span>
-              ) : (
-                <select className="filter-join" aria-label={`Condition ${n}: join with`} value={row.or ? 'or' : 'and'} onChange={(e) => set(i, { or: e.target.value === 'or' })}>
-                  <option value="and">and</option>
-                  <option value="or">or</option>
-                </select>
-              )}
-              <select aria-label={`Condition ${n}: field`} value={row.field} autoFocus={i === rows.length - 1} onChange={(e) => set(i, blank(fieldOf(e.target.value), row.or))}>
-                {fields.map((f) => (
-                  <option key={f.key} value={f.key}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
-              <select aria-label={`Condition ${n}: operator`} value={row.op} onChange={(e) => setOp(i, e.target.value as FilterOperator)}>
-                {OPERATORS_FOR[field.kind].map((op) => (
-                  <option key={op} value={op}>
-                    {OPERATOR_LABEL[op]}
-                  </option>
-                ))}
-              </select>
-              <ValueInput field={field} condition={row} label={`Condition ${n}: value`} onChange={(value) => set(i, { value })} />
-              <button type="button" className="icon" aria-label={`Remove condition ${n}`} onClick={() => setRows((r) => r.filter((_, j) => j !== i).map((c, j) => (j === 0 ? { ...c, or: false } : c)))}>
-                <X size={16} strokeWidth={1.5} aria-hidden="true" />
-              </button>
-            </li>
-          )
-        })}
-      </ol>
+      <ConditionRows fields={fields} rows={rows} onChange={setRows} focusLast />
       {rows.length === 0 && <p className="muted small">No conditions: the list shows everything.</p>}
       <div className="filter-actions">
         <button type="button" className="secondary small" onClick={() => setRows((r) => [...r, blank(fields[0])])} disabled={rows.length >= 30}>
@@ -119,7 +73,61 @@ export function FilterBuilder({
   )
 }
 
-/** The value box a condition needs: none, a list, a date, a number of days, or text. */
+/** The rows of a filter: field, operator and value, each joined to the one before. */
+export function ConditionRows({ fields, rows, onChange, focusLast = false }: { fields: FilterField[]; rows: Condition[]; onChange: (rows: Condition[]) => void; focusLast?: boolean }) {
+  const fieldOf = (key: string) => fields.find((f) => f.key === key) ?? fields[0]
+  const set = (i: number, change: Partial<Condition>) => onChange(rows.map((row, j) => (j === i ? { ...row, ...change } : row)))
+  const setOp = (i: number, op: FilterOperator) => {
+    const row = rows[i]
+    const field = fieldOf(row.field)
+    let value = row.value
+    if (NO_VALUE.includes(op)) value = ''
+    else if (TIME_SPAN[op] !== TIME_SPAN[row.op]) value = ''
+    else if (field.kind === 'choice' && (op === '=' || op === '!=')) value = value.split(',')[0] || (field.choices?.[0]?.value ?? '')
+    else if (NO_VALUE.includes(row.op) && field.kind === 'choice') value = field.choices?.[0]?.value ?? ''
+    set(i, { op, value })
+  }
+  return (
+    <ol className="filter-rows">
+      {rows.map((row, i) => {
+        const field = fieldOf(row.field)
+        const n = i + 1
+        return (
+          <li key={i} className="filter-row">
+            {i === 0 ? (
+              <span className="filter-join">Where</span>
+            ) : (
+              <select className="filter-join" aria-label={`Condition ${n}: join with`} value={row.or ? 'or' : 'and'} onChange={(e) => set(i, { or: e.target.value === 'or' })}>
+                <option value="and">and</option>
+                <option value="or">or</option>
+              </select>
+            )}
+            <select aria-label={`Condition ${n}: field`} value={row.field} autoFocus={focusLast && i === rows.length - 1} onChange={(e) => set(i, blank(fieldOf(e.target.value), row.or))}>
+              {fields.map((f) => (
+                <option key={f.key} value={f.key}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+            <select aria-label={`Condition ${n}: operator`} value={row.op} onChange={(e) => setOp(i, e.target.value as FilterOperator)}>
+              {OPERATORS_FOR[field.kind].map((op) => (
+                <option key={op} value={op}>
+                  {OPERATOR_LABEL[op]}
+                </option>
+              ))}
+            </select>
+            <ValueInput field={field} condition={row} label={`Condition ${n}: value`} onChange={(value) => set(i, { value })} />
+            <button type="button" className="secondary icon" aria-label={`Remove condition ${n}`} onClick={() => onChange(rows.filter((_, j) => j !== i).map((c, j) => (j === 0 ? { ...c, or: false } : c)))}>
+              <X size={16} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+/** The value box a condition needs: none, a list, a date, a length of time, or text. */
 function ValueInput({ field, condition: c, label, onChange }: { field: FilterField; condition: Condition; label: string; onChange: (value: string) => void }) {
   if (NO_VALUE.includes(c.op)) return <span className="filter-value" />
   if (field.kind === 'boolean')
@@ -163,11 +171,11 @@ function ValueInput({ field, condition: c, label, onChange }: { field: FilterFie
         ))}
       </select>
     )
-  if ((field.kind === 'date' || field.kind === 'day') && c.op === 'LASTDAYS')
+  if (TIME_SPAN[c.op])
     return (
       <span className="filter-value filter-days">
         <input type="number" min={1} max={9999} aria-label={label} value={c.value} onChange={(e) => onChange(e.target.value)} />
-        days
+        {TIME_SPAN[c.op]}s
       </span>
     )
   if (field.kind === 'date' || field.kind === 'day')

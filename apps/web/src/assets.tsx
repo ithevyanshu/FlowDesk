@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { can, formatDate, type CatalogField, type User } from './api'
+import { can, type CatalogField, formatDate, setsUp, type User } from './api'
 import { withTableFields, type FilterField } from './conditions'
 import { customColumns, type TableField, type TableInfo } from './fields'
 import type { Column } from './ListTable'
@@ -146,6 +146,6 @@ export function assetFilterFields(me: User, info?: TableInfo): FilterField[] {
 
 /** The pages an asset page leads to. */
 export const assetLinks = (user: User) => [
-  ...(user.roles.includes('admin') ? [{ to: '/asset-classes', label: 'Asset classes' }] : []),
+  ...(setsUp(user, 'assets') ? [{ to: '/asset-classes', label: 'Asset classes' }] : []),
   ...(user.access?.changes?.read ? [{ to: '/changes', label: 'Changes' }] : []),
 ]

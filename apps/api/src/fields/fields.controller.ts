@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { AccessService } from '../access/access.service.js';
-import { isStaff, type User } from '../users/user.js';
+import { usesDesk, type User } from '../users/user.js';
 import type { CustomTable, TableField } from './field-catalog.js';
 import { FieldsPolicy } from './fields.policy.js';
 import { fieldKeySchema, fieldSchema, newFieldSchema, tableSchema, type FieldDto, type NewFieldDto } from './fields.schemas.js';
@@ -25,7 +25,7 @@ export class FieldsController {
   all(@CurrentUser() user: User) {
     const shown = (table: string, f: TableField) =>
       // An article may be a draft, which is for people who write them.
-      f.listed && (isStaff(user) || (table !== 'incidents' && table !== 'requests')) && (!f.needs || this.access.can(user, f.needs, f.needs === 'knowledge' ? 'write' : 'read'));
+      f.listed && (usesDesk(user) || (table !== 'incidents' && table !== 'requests')) && (!f.needs || this.access.can(user, f.needs, f.needs === 'knowledge' ? 'write' : 'read'));
     return Object.fromEntries(
       Object.entries(this.fields.all())
         .filter(([table]) => this.access.inUse(table as CustomTable))

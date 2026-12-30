@@ -27,7 +27,7 @@ describe('Changes (e2e)', () => {
   beforeAll(async () => {
     app = await createApp();
     admin = await signInAdmin(app);
-    [requester, agent, anna, ben] = await Promise.all([createUser(app, admin), createUser(app, admin, ['agent']), createUser(app, admin, ['agent']), createUser(app, admin, ['manager'])]);
+    [requester, agent, anna, ben] = await Promise.all([createUser(app, admin), createUser(app, admin, ['manager']), createUser(app, admin, ['manager']), createUser(app, admin, ['manager'])]);
     boardId = (await post('/groups', { name: `Change board ${Date.now()}` }, admin).expect(201)).body.id;
     for (const id of [agent.id, anna.id, ben.id]) await send('put', `/groups/${boardId}/members/${id}`, {}, admin).expect(204);
     await send('patch', '/change-setup/settings', { boardGroupId: boardId, boardApprovals: null, emergencyGroupId: boardId, emergencyApprovals: 1 }, admin).expect(200);

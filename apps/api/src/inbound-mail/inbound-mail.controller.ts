@@ -1,6 +1,7 @@
-import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
+import { z } from 'zod';
 import { hasRole, type User } from '../users/user.js';
 import { mailboxSchema, type MailboxDto } from './inbound-mail.schemas.js';
 import { InboundMailService } from './inbound-mail.service.js';
@@ -31,6 +32,21 @@ export class InboundMailController {
   check(@CurrentUser() user: User) {
     this.admin(user);
     return this.inbound.check();
+  }
+
+  /** Handles an email that was held because nothing proved its sender. */
+  @Post('emails/:id/release')
+  @HttpCode(200)
+  release(@CurrentUser() user: User, @Param('id', { schema: z.uuid() }) id: string) {
+    this.admin(user);
+    return this.inbound.release(user, id);
+  }
+
+  @Post('emails/:id/discard')
+  @HttpCode(200)
+  discard(@CurrentUser() user: User, @Param('id', { schema: z.uuid() }) id: string) {
+    this.admin(user);
+    return this.inbound.discard(id);
   }
 
   @Delete()

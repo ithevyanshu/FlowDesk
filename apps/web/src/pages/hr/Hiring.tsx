@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useParams } from 'react-router'
+import { useGo } from '../../nav/addresses'
+import { Link } from '../../nav/Link'
 import { api, formatDate } from '../../api'
 import { EmployeePicker, readEmployee, TYPE_LABEL, useHrMe, type Department } from '../../hr'
 import { useLoad } from '../../leave'
@@ -39,7 +41,7 @@ const OPENINGS: Column<ListedOpening>[] = [
 /** The openings someone hires for; all of them for HR. */
 export default function Hiring() {
   const me = useHrMe()
-  const navigate = useNavigate()
+  const go = useGo()
   const { data, error } = useLoad<ListedOpening[]>('/hr/openings')
   const [adding, setAdding] = useState(false)
   return (
@@ -58,7 +60,7 @@ export default function Hiring() {
       )}
       {me?.hr &&
         (adding ? (
-          <OpeningForm onDone={(o) => void navigate(`/hr/openings/${o.id}`)} onCancel={() => setAdding(false)} />
+          <OpeningForm onDone={(o) => void go(`/hr/openings/${o.id}`)} onCancel={() => setAdding(false)} />
         ) : (
           <button type="button" className="add-below" onClick={() => setAdding(true)}>
             Add an opening

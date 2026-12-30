@@ -18,6 +18,7 @@ import {
   inArray,
   isNull,
   lt,
+  notInArray,
   or,
   sql,
   type AnyColumn,
@@ -55,7 +56,7 @@ import { CatalogService } from '../catalog/catalog.service.js';
 import { RoutingService } from '../routing/routing.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { SlaService, slaState } from '../sla/sla.service.js';
-import { isCustomer, isStaff, type User } from '../users/user.js';
+import { isCustomer, isStaff, usesDesk, type User } from '../users/user.js';
 import {
   checkCustomerQuery,
   checkCustomerTicket,
@@ -218,6 +219,19 @@ export class TicketsService {
     private readonly customers: CustomersService,
   ) {}
 
+  private async anAdminBesides(ids: string[]) {
+    return this.db.query.users.findFirst({
+      columns: { id: true, name: true },
+      where: and(
+        inOrg(users.orgId),
+        eq(users.active, true),
+        notInArray(users.id, ids),
+        sql`'admin' = any(${users.roles})`,
+      ),
+      orderBy: asc(users.createdAt),
+    });
+  }
+
   /** `quiet` (imports) writes the ticket without emailing anyone about it. */
   async create(
     user: User,
@@ -270,9 +284,17 @@ export class TicketsService {
       // The catalog item's priority applies unless the caller chose one.
       priority ??= item.defaultPriority;
       if (item.requiresApproval) {
-        chain = await this.catalogService.activeChain(item.id);
+        const named = await this.catalogService.activeChain(item.id);
         // No (active) approver set for the item: approved automatically.
-        autoApproved = !chain.length;
+        autoApproved = !named.length;
+        // Nobody approves what they ask for, or raise for someone else. With no other approver, an admin does.
+        const own = [requesterId, user.id];
+        chain = named.filter((a) => !own.includes(a.id));
+        if (named.length && !chain.length) {
+          const admin = await this.anAdminBesides(own);
+          if (!admin) throw new BadRequestException('You’re the only one who could approve this request. Ask for another approver on the catalog item first.');
+          chain = [admin];
+        }
       }
     }
     if (categoryId) {
@@ -428,7 +450,7 @@ export class TicketsService {
   ): Promise<Customer & { given: boolean }> {
     if (input.company === undefined && input.contactId === undefined) {
       // The desk's own people raise the workspace's own tickets.
-      if (isStaff(requester))
+      if (usesDesk(requester))
         return { company: null, contact: null, given: false };
       return { ...(await this.customers.of(requester)), given: false };
     }
@@ -468,7 +490,7 @@ export class TicketsService {
 
   /** More fields a list shows the desk. Others see their own tickets, with the usual columns. */
   private listed(user: User): FilterFields {
-    if (!isStaff(user)) return {};
+    if (!usesDesk(user)) return {};
     return this.access.can(user, 'problems', 'read') ? LIST_FIELDS.incidents : without(LIST_FIELDS.incidents, 'problem');
   }
 
@@ -907,13 +929,9 @@ export class TicketsService {
     { note, because }: { note: string; because: string },
   ) {
     const ticket = await this.row(id);
-    await this.authorizationService.authorize(
-      TicketPolicy,
-      'transition',
-      user,
-      ticket,
-    );
-    if (!isStaff(user)) throw new ForbiddenException();
+    // Said, not refused outright: whoever asked is told which tickets were left, and why.
+    if (!isStaff(user) || !(await this.authorizationService.can(TicketPolicy, 'transition', user, ticket)))
+      throw new ForbiddenException('Only someone who works this ticket can resolve it');
     if (!EDITABLE.includes(ticket.status))
       throw new BadRequestException(`It is ${ticket.status.replace('_', ' ')}`);
     await this.checkReadyToResolve(ticket);
@@ -1487,7 +1505,7 @@ export class TicketsService {
       .where(eq(ticketAffected.ticketId, ticketId))
       .orderBy(asc(users.name));
     return {
-      affected: isStaff(user) ? people : [],
+      affected: usesDesk(user) ? people : [],
       affectsMe: people.some((p) => p.id === user.id),
     };
   }

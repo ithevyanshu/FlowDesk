@@ -1,5 +1,6 @@
 import type { FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useGo } from '../../nav/addresses'
+import { Link } from '../../nav/Link'
 import { api } from '../../api'
 import type { Employee } from '../../hr'
 import { Notice, RecordHeader } from '../../Record'
@@ -7,14 +8,14 @@ import { useRun } from '../../RecordParts'
 import { EmployeeFields, readEmployeeForm } from './EmployeeFields'
 
 export default function NewEmployee() {
-  const navigate = useNavigate()
+  const go = useGo()
   const { busy, error, run } = useRun(() => {}, 'Could not add the employee')
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     void run(async () => {
       const made = await api<Employee>('/hr/employees', { body: await readEmployeeForm(form) })
-      void navigate(`/hr/people/${made.number}`)
+      void go(`/hr/people/${made.number}`)
     })
   }
   return (

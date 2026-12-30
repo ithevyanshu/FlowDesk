@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { formatDate, type Group, type User } from './api'
+import { formatDate, type Group, setsUp, type User } from './api'
 import { withTableFields, type FilterField } from './conditions'
 import { customColumns, type TableInfo } from './fields'
 import type { Column } from './ListTable'
@@ -216,5 +216,5 @@ export function changeFilterFields(info?: TableInfo): FilterField[] {
 export const changeLinks = (user: User) => [
   { to: '/changes', label: 'Changes' },
   { to: '/changes/calendar', label: 'Change calendar' },
-  { to: '/changes/setup', label: user.roles.includes('admin') ? 'Boards, templates and blackouts' : 'Templates and blackouts' },
+  { to: '/changes/setup', label: setsUp(user, 'changes') ? 'Boards, templates and blackouts' : 'Templates and blackouts' },
 ]

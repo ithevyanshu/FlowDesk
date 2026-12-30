@@ -1,16 +1,23 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
-import { isCustomer, isHr, isSales, isStaff, type User } from '../api'
+import { isCustomer, isHr, isSales, type User, usesDesk } from '../api'
 import { dashboardAddress, getHomepage, loadDashboards, loadUserSettings, newId, saveDashboards, setHomepage } from '../dashboards'
-import { readyDashboards } from '../homeWidgets'
+import { readyDashboards, seesDeskFigures } from '../homeWidgets'
+import { deskAddress } from '../nav/addresses'
 import { crmLinks, pagesFor } from '../nav/modules'
 import { RecordHeader } from '../Record'
 import { ErrorLine, Loading } from '../RecordParts'
 
 /** Where someone starts when they haven't chosen. */
-const usualHome = (user: User) => (isStaff(user) ? '/dashboards' : isSales(user) ? '/crm' : isCustomer(user) ? '/customer' : isHr(user) ? '/hr' : '/portal')
+const usualHome = (user: User) => (usesDesk(user) ? '/dashboards' : isSales(user) ? '/crm' : isCustomer(user) ? '/customer' : isHr(user) ? '/hr' : '/portal')
 const USUAL_NOTE = (user: User) =>
-  isStaff(user) ? 'The dashboard you picked last.' : isSales(user) ? 'The CRM’s home.' : isHr(user) ? 'The HR portal’s home.' : 'The self-service portal’s home.'
+  usesDesk(user) ? 'The dashboard you picked last.' : isSales(user) ? 'The CRM’s home.' : isHr(user) ? 'The HR portal’s home.' : 'The self-service portal’s home.'
+
+/** The page they chose. Someone at the desk who chose one of HR's before the desk had them gets the desk's. */
+const chosenHome = (user: User) => {
+  const home = getHomepage()
+  return home && usesDesk(user) ? deskAddress(home) : home
+}
 
 /** `/`: the page this person starts on. */
 export function Home({ user }: { user: User }) {
@@ -27,7 +34,7 @@ export function Home({ user }: { user: User }) {
     }
   }, [user.id])
   // A customer's place is their account, and they choose no other.
-  const chosen = ready && !isCustomer(user) ? getHomepage() : null
+  const chosen = ready && !isCustomer(user) ? chosenHome(user) : null
   if (!ready && !isCustomer(user)) return <Loading />
   return <Navigate to={chosen ?? { pathname: usualHome(user), search, hash }} replace />
 }
@@ -56,9 +63,9 @@ export default function HomepageSettings({ user }: { user: User }) {
 
 function Choices({ user }: { user: User }) {
   const navigate = useNavigate()
-  const ready = [...(isStaff(user) ? [{ id: 'main', name: 'Service desk' }] : []), ...readyDashboards(user)]
+  const ready = [...(seesDeskFigures(user) ? [{ id: 'main', name: 'Service desk' }] : []), ...readyDashboards(user)]
   const [boards] = useState(() => loadDashboards(ready))
-  const [home, setHome] = useState(getHomepage)
+  const [home, setHome] = useState(() => chosenHome(user))
   const [saved, setSaved] = useState(false)
   const choose = (address: string | null) => {
     setHomepage(address)

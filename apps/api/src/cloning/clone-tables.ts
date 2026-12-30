@@ -37,6 +37,7 @@ import {
   kbArticles,
   listLayouts,
   menuSections,
+  notificationRules,
   organisations,
   problems,
   sentEmails,
@@ -185,6 +186,11 @@ export const CLONE_TABLES: CloneTable[] = [
     table: menuSections,
     where: inOrg(menuSections.orgId),
   },
+  {
+    name: 'notification_rules',
+    table: notificationRules,
+    where: inOrg(notificationRules.orgId),
+  },
   { name: 'ai_agents', table: aiAgents, where: inOrg(aiAgents.orgId) },
   { name: 'topics', table: topics, where: inOrg(topics.orgId) },
   { name: 'kb_articles', table: kbArticles, where: inOrg(kbArticles.orgId) },
@@ -328,6 +334,8 @@ export const NOT_CLONED = [
   'email_tokens',
   'mfa_failures',
   'api_tokens',
+  // Workspaces asked for and not made yet.
+  'sign_ups',
   'config_sets',
   'config_set_entries',
   'config_current',
@@ -339,6 +347,9 @@ export const NOT_CLONED = [
   'pull_keys',
   'connections',
   'system_logs',
+  // What the rules here noticed, and told people: a copy's rules start afresh.
+  'notification_matches',
+  'notifications',
   // Transcripts of AI agent sessions: kept 90 days where they were held, never copied.
   'agent_sessions',
   // The support mailbox: two workspaces reading one would each raise the same tickets.

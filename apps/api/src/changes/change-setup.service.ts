@@ -6,7 +6,7 @@ import type { Db } from '../database/db.js';
 import { auditLog, blackoutWindows, changeSettings, changeTemplates, groupMembers, groups, users, type ChangeType } from '../database/schema.js';
 import { AssignmentService } from '../routing/assignment.service.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
-import { isStaff, type User } from '../users/user.js';
+import { hasRole, isStaff, type User } from '../users/user.js';
 import { ChangePolicy } from './change.policy.js';
 import { cleanServices, type Window } from './change-workflow.js';
 import type { BlackoutDto, ChangeSettingsDto, TemplateDto } from './changes.schemas.js';
@@ -64,7 +64,7 @@ export class ChangeSetupService {
       .innerJoin(users, eq(users.id, groupMembers.userId))
       .where(and(eq(groupMembers.groupId, groupId), eq(users.active, true)))
       .orderBy(asc(users.name));
-    return { name: group.name, needed, members: members.filter((m) => m.id !== raisedById && isStaff(m)) };
+    return { name: group.name, needed, members: members.filter((m) => m.id !== raisedById && (isStaff(m) || hasRole(m, 'change_manager'))) };
   }
 
   // ---------------------------------------------------------------- templates

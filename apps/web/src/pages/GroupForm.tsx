@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { api, ApiError, AVAILABILITY_LABEL, can, isStaffRoles, type Category, type Group, type User } from '../api'
+import { api, ApiError, AVAILABILITY_LABEL, can, type Category, type Group, isStaffRoles, joinsGroups, type User } from '../api'
 import { Avatar } from '../TopBar'
 import { Notice, RecordHeader } from '../Record'
 import { readCustom, useFields } from '../fields'
@@ -42,7 +42,7 @@ export default function GroupForm({ me }: { me: User }) {
 
   const staff = people.filter((p) => p.active && isStaffRoles(p.roles))
   const memberIds = new Set(group?.members.map((m) => m.id))
-  const candidates = staff.filter((p) => !memberIds.has(p.id))
+  const candidates = people.filter((p) => p.active && joinsGroups(p.roles) && !memberIds.has(p.id))
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -193,7 +193,7 @@ export default function GroupForm({ me }: { me: User }) {
               {writable && (
                 <div className="add-member">
                   <select aria-label={`Add a member to ${group.name}`} value={pick} onChange={(e) => setPick(e.target.value)}>
-                    <option value="">{candidates.length ? 'Choose an agent, manager or admin' : 'Everyone eligible is already a member'}</option>
+                    <option value="">{candidates.length ? 'Choose someone' : 'Everyone eligible is already a member'}</option>
                     {candidates.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}

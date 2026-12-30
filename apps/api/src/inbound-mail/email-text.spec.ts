@@ -1,5 +1,5 @@
 import { simpleParser } from 'mailparser';
-import { answers, ignoreReason, numberIn, ownText, plainSubject } from './email-text.js';
+import { answers, ignoreReason, numberIn, ownText, plainSubject, senderCheck } from './email-text.js';
 import { isPrivateAddress } from './mailbox.client.js';
 
 const parse = (headers: string[], body = 'Hello') => simpleParser([...headers, '', body].join('\r\n'));
@@ -74,6 +74,36 @@ describe('ignoreReason', () => {
     expect(ignoreReason(await parse(['From: Help@Example.com']), ['help@example.com'])).toMatch(/itself/);
     expect(ignoreReason(await parse(['From: a@example.com, b@example.com']), [])).toMatch(/sender/);
     expect(ignoreReason(await parse(['Subject: x']), [])).toMatch(/sender/);
+  });
+});
+
+describe('senderCheck', () => {
+  const check = async (results: string[], server: string | null = 'mx.corp.example', from = 'boss@corp.example') =>
+    senderCheck(await parse([...results.map((r) => `Authentication-Results: ${r}`), `From: ${from}`]), server);
+
+  it.each([
+    ['DMARC', 'mx.corp.example; spf=fail; dmarc=pass (p=REJECT sp=REJECT) header.from=corp.example'],
+    ['DKIM of the same domain', 'mx.corp.example; dkim=pass header.i=@corp.example header.s=s1'],
+    ['DKIM of a parent domain', 'MX.corp.example 1; dkim=fail header.d=x.example; dkim=pass header.d=example.org', 'a@mail.example.org'],
+    ['SPF of the same domain', 'mx.corp.example; spf=pass (sender is allowed) smtp.mailfrom=bounce@corp.example'],
+  ])('believes %s', async (_, line, from?: string) => expect(await check([line], 'mx.corp.example', from)).toEqual({ ok: true, server: 'mx.corp.example' }));
+
+  it.each([
+    ['nothing at all', []],
+    ['another domain’s DKIM', ['mx.corp.example; dkim=pass header.d=evil.example']],
+    ['another domain’s SPF', ['mx.corp.example; spf=pass smtp.mailfrom=me@evil.example']],
+    ['a domain that only ends the same', ['mx.corp.example; dkim=pass header.d=notcorp.example']],
+    ['a top-level domain', ['mx.corp.example; dkim=pass header.d=example']],
+    ['no result', ['mx.corp.example; none']],
+    ['a pass in a comment', ['mx.corp.example; spf=fail (dmarc=pass; \\) dkim=pass header.d=corp.example) smtp.mailfrom=x@evil.example']],
+    ['a pass in quotes', ['mx.corp.example; spf=fail smtp.mailfrom="x; dmarc=pass header.from=corp.example"@evil.example']],
+    ['quotes that open in one comment and close in the next', ['mx.corp.example; spf=fail (a") x (b" \\) ; dmarc=pass ) smtp.mailfrom=x@evil.example']],
+    ['results the sender wrote under another name', ['evil.example; dmarc=pass header.from=corp.example']],
+    ['results the sender wrote under our name, below the real ones', ['mx.corp.example; dmarc=none', 'mx.corp.example; dmarc=pass header.from=corp.example']],
+  ])('is not taken in by %s', async (_, lines) => expect((await check(lines)).ok).toBe(false));
+
+  it('believes nobody until a server is named, and says which one checked', async () => {
+    expect(await check(['mx.google.com; dmarc=pass header.from=corp.example'], null)).toEqual({ ok: false, server: 'mx.google.com' });
   });
 });
 

@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import type { Db } from '../src/database/db.js';
-import { createApp, createUser, joinGroup, signInAdmin, type TestUser } from './helpers.js';
+import { createApp, createUser, joinGroup, signInAdmin, type TestUser, signUp } from './helpers.js';
 
 describe('Time tracking (e2e)', () => {
   let app: INestApplication<App>;
@@ -109,10 +109,7 @@ describe('Time tracking (e2e)', () => {
   it('can ask for time before a ticket is resolved', async () => {
     // In a workspace of its own: the setting would hold up other tests' tickets.
     const tag = Date.now();
-    const signup = await http()
-      .post('/api/signup')
-      .send({ organisation: { name: `Time ${tag}`, kind: 'company' }, admin: { name: 'Tia', email: `tia${tag}@example.com`, password: 'correct horse battery' } })
-      .expect(201);
+    const signup = await signUp(app, { organisation: { name: `Time ${tag}`, kind: 'company' }, admin: { name: 'Tia', email: `tia${tag}@example.com`, password: 'correct horse battery' } });
     const cookie = (signup.headers['set-cookie'] as unknown as string[]).map((c) => c.split(';')[0]).join('; ');
     expect((await send('patch', '/organisation', { requireTime: true }, cookie).expect(200)).body.requireTime).toBe(true);
     const { body: t } = await send('post', '/tickets', { type: 'incident', title: 'Needs a fix' }, cookie).expect(201);

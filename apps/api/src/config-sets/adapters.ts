@@ -29,6 +29,8 @@ import {
   groups,
   listLayouts,
   menuSections,
+  notificationMatches,
+  notificationRules,
   PRIORITIES,
   INSIDE_ROLES,
   slaPolicies,
@@ -38,12 +40,14 @@ import {
   users,
   VISIBILITIES,
   type CatalogField,
+  type RuleRecipients,
   type TopicFlow,
 } from '../database/schema.js';
 import { formFieldsSchema } from '../catalog/catalog.schemas.js';
 import { checkOverlap } from '../sla/overlap.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { flowSchema } from '../topics/topics.schemas.js';
+import { ruleFields, ruleProblem, ruleSchema } from '../notification-rules/rules.schemas.js';
 import { menuSectionSchema } from '../menu/menu.schemas.js';
 
 /** A database or a transaction: adapters work in either. */
@@ -62,6 +66,7 @@ export const CONFIG_TABLES = [
   'list_layouts',
   'topics',
   'menu_sections',
+  'notification_rules',
 ] as const;
 export type ConfigTable = (typeof CONFIG_TABLES)[number];
 
@@ -1108,6 +1113,151 @@ const menuAdapter: Adapter = {
   restore: (tx, id, before) => restoreById(tx, menuSections, id, before),
 };
 
+/** Who's told is carried by email address and group name. The rule starts afresh where it arrives. */
+const ruleAdapter: Adapter = {
+  table: 'notification_rules',
+  label: 'Notification rule',
+  order: 10,
+  schema: z
+    .object({
+      ...ruleFields,
+      recipients: z
+        .object({
+          people: z.array(text(40)).max(10),
+          users: z.array(text(320)).max(50),
+          groups: z.array(text(100)).max(20),
+          roles: ruleFields.recipients.shape.roles,
+        })
+        .strict(),
+    })
+    .strict()
+    .superRefine(({ recipients: { people, users, groups, roles }, ...r }, ctx) => {
+      const problem = ruleProblem({ ...r, recipients: { people, roles, userIds: users, groupIds: groups } });
+      if (problem) ctx.addIssue({ code: 'custom', message: problem });
+    }),
+  async snapshot(tx, id) {
+    const [r] = await tx
+      .select()
+      .from(notificationRules)
+      .where(and(eq(notificationRules.id, id), inOrg(notificationRules.orgId)));
+    if (!r) return null;
+    const { people, roles, userIds, groupIds } = r.recipients;
+    const named = userIds.length
+      ? await tx
+          .select({ name: users.email })
+          .from(users)
+          .where(and(inOrg(users.orgId), inArray(users.id, userIds)))
+          .orderBy(asc(users.email))
+      : [];
+    const chosen = groupIds.length
+      ? await tx
+          .select({ name: groups.name })
+          .from(groups)
+          .where(and(inOrg(groups.orgId), inArray(groups.id, groupIds)))
+          .orderBy(asc(groups.name))
+      : [];
+    return {
+      name: r.name,
+      key: r.name.toLowerCase(),
+      data: {
+        name: r.name,
+        table: r.table,
+        conditions: r.conditions,
+        recipients: {
+          people,
+          users: named.map((u) => u.name),
+          groups: chosen.map((g) => g.name),
+          roles,
+        },
+        subject: r.subject,
+        message: r.message,
+        byEmail: r.byEmail,
+        inApp: r.inApp,
+        repeatHours: r.repeatHours,
+        tellExisting: r.tellExisting,
+        active: r.active,
+      },
+    };
+  },
+  async findByKey(tx, key) {
+    const [row] = await tx
+      .select({ id: notificationRules.id })
+      .from(notificationRules)
+      .where(
+        and(inOrg(notificationRules.orgId), lower(notificationRules.name, key)),
+      );
+    return row?.id ?? null;
+  },
+  refs: (d) => {
+    const { users: people, groups: chosen } = d.recipients as {
+      users: string[];
+      groups: string[];
+    };
+    return [
+      ...people.map((name) => ({ kind: 'users' as const, name })),
+      ...chosen.map((name) => ({ kind: 'groups' as const, name })),
+    ];
+  },
+  async write(tx, d, targetId) {
+    const { people, roles, ...named } = d.recipients as {
+      people: string[];
+      roles: RuleRecipients['roles'];
+      users: string[];
+      groups: string[];
+    };
+    const userIds: string[] = [];
+    for (const email of named.users)
+      userIds.push((await need(tx, 'users', email))!);
+    const groupIds: string[] = [];
+    for (const name of named.groups)
+      groupIds.push((await need(tx, 'groups', name))!);
+    const values = checked(
+      ruleSchema,
+      { ...d, recipients: { people, roles, userIds, groupIds } },
+      'This rule',
+    );
+    if (targetId) {
+      await tx
+        .delete(notificationMatches)
+        .where(eq(notificationMatches.ruleId, targetId));
+      await tx
+        .update(notificationRules)
+        .set({ ...values, startedAt: null, updatedAt: new Date() })
+        .where(
+          and(
+            eq(notificationRules.id, targetId),
+            inOrg(notificationRules.orgId),
+          ),
+        );
+      return targetId;
+    }
+    const [row] = await tx
+      .insert(notificationRules)
+      .values({ ...values, orgId: orgId() })
+      .returning({ id: notificationRules.id });
+    return row.id;
+  },
+  async remove(tx, id) {
+    await tx
+      .delete(notificationRules)
+      .where(
+        and(eq(notificationRules.id, id), inOrg(notificationRules.orgId)),
+      );
+  },
+  raw: (tx, id) => rawById(tx, notificationRules, id),
+  async restore(tx, id, before) {
+    await tx
+      .delete(notificationMatches)
+      .where(eq(notificationMatches.ruleId, id));
+    await restoreById(
+      tx,
+      notificationRules,
+      id,
+      before && { ...before, startedAt: null },
+    );
+  },
+};
+
 export const ADAPTERS: Record<ConfigTable, Adapter> = {
   groups: groupAdapter,
   categories: categoryAdapter,
@@ -1118,6 +1268,7 @@ export const ADAPTERS: Record<ConfigTable, Adapter> = {
   list_layouts: layoutAdapter,
   topics: topicAdapter,
   menu_sections: menuAdapter,
+  notification_rules: ruleAdapter,
 };
 
 /** Which config table each kind of reference lives in, when a set can bring it along. */

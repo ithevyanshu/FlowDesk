@@ -75,7 +75,7 @@ export default function ProblemDetail({ user }: { user: User }) {
         label={(to) => (to === 'investigating' && problem.status !== 'new' ? 'Back to investigating' : MOVE_LABEL[to])}
         prompt={(m) => PROMPT[m.requires as keyof typeof PROMPT]}
         extra={(m) =>
-          m.to === 'resolved' && problem.openIncidents > 0 ? (
+          m.to === 'resolved' && problem.openIncidents > 0 && can(user, 'incidents', 'write') ? (
             <label className="check">
               <input type="checkbox" name="resolveIncidents" defaultChecked /> Also resolve its {problem.openIncidents === 1 ? 'open incident' : `${problem.openIncidents} open incidents`} with this note, and tell
               the requesters
@@ -215,7 +215,7 @@ function EditPanel({ problem, onChanged }: { problem: Problem; onChanged: () => 
         </label>
       )}
       <PrioritySelect value={problem.priority} labels={PRIORITY_LABEL} />
-      <AssignmentInputs group={problem.group} assignee={problem.assignee} show={rules.show} required={rules.required} />
+      <AssignmentInputs work="problems" group={problem.group} assignee={problem.assignee} show={rules.show} required={rules.required} />
       <CustomInputs fields={rules.custom} values={problem.custom} required={rules.required} />
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy}>

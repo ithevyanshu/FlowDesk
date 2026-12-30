@@ -16,7 +16,7 @@ import { ACTIVE_STATUSES } from '../sla/sla-flags.js';
 import { nextNumber } from '../tenancy/numbers.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { sortOrder, TicketsService } from '../tickets/tickets.service.js';
-import { isStaff, type User } from '../users/user.js';
+import { hasRole, isStaff, type User } from '../users/user.js';
 import { checkProblemTransition, OPEN_PROBLEM, problemTransitions } from './problem-workflow.js';
 import { ProblemPolicy } from './problem.policy.js';
 import type { CreateProblemDto, ListProblemsQuery, ProblemTransitionDto, UpdateProblemDto } from './problems.schemas.js';
@@ -86,7 +86,7 @@ export class ProblemsService {
   async create(user: User, input: CreateProblemDto) {
     await this.authorizationService.authorize(ProblemPolicy, 'create', user);
     const group = input.assignedGroupId ? await this.assignment.group(input.assignedGroupId) : null;
-    const person = input.assigneeId ? await this.assignment.assignee(input.assigneeId, group) : null;
+    const person = input.assigneeId ? await this.assignment.assignee(input.assigneeId, group, 'problems') : null;
     const custom = this.fields.prepare('problems', {
       values: { title: input.title, description: input.description, priority: input.priority, group: group?.id ?? null, assignee: person?.id ?? null },
       custom: input.custom,
@@ -233,7 +233,7 @@ export class ProblemsService {
     }
     if (set.workaround === '' && row.status === 'known_error')
       throw new BadRequestException('A known error keeps its workaround: move it back to Investigating if there is none');
-    const assigned = await this.assignment.change(input, { group: before.group, assignee: before.assignee });
+    const assigned = await this.assignment.change(input, { group: before.group, assignee: before.assignee }, 'problems');
     Object.assign(set, assigned.set);
     Object.assign(changes, assigned.changes);
     const custom = this.fields.prepare('problems', {
@@ -277,7 +277,7 @@ export class ProblemsService {
       if (row.status === 'resolved') Object.assign(set, { resolutionNote: null, resolvedAt: null });
       // Starting work takes it, for a member of its group.
       const mayTake = !row.assignedGroupId || (await this.routing.isMember(row.assignedGroupId, user.id));
-      if (row.status === 'new' && !row.assigneeId && isStaff(user) && mayTake) set.assigneeId = user.id;
+      if (row.status === 'new' && !row.assigneeId && mayTake) set.assigneeId = user.id;
     }
     // The new status's field rules apply on the way in.
     this.fields.prepare('problems', { values: this.fields.valuesOf('problems', { ...row, ...set }), before: row.custom, state: to, scope: 'update' });
@@ -369,11 +369,11 @@ export class ProblemsService {
     if (previous) await this.audit(tx, previous.id, user.id, 'incident_unlinked', { incident: { from: incident.number, to: null } });
   }
 
-  /** An incident this person may change (404 when they can't see it). */
+  /** An incident this person may link: one they may change, or for a problem manager any they see (404 otherwise). */
   private async incident(user: User, ref: string) {
     const incident = await this.tickets.row((await this.tickets.findOne(user, ref)).id);
     if (incident.type !== 'incident') throw new BadRequestException('Only incidents are linked to a problem');
-    if (!isStaff(user) || !(await this.access.canTicket(user, 'write', incident))) throw new ForbiddenException(`You can’t change ${incident.number}`);
+    if (!hasRole(user, 'problem_manager') && (!isStaff(user) || !(await this.access.canTicket(user, 'write', incident)))) throw new ForbiddenException(`You can’t change ${incident.number}`);
     return incident;
   }
 

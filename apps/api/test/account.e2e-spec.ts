@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { createApp, createUser, signIn, signInAdmin } from './helpers.js';
+import { createApp, createUser, signIn, signInAdmin, type TestUser } from './helpers.js';
 
 describe('Own password and sign-in limits (e2e)', () => {
   let app: INestApplication<App>;
@@ -21,7 +21,11 @@ describe('Own password and sign-in limits (e2e)', () => {
 
   it("asks for a new password after an admin chose one, and ends the user's other sessions when it changes", async () => {
     const user = await createUser(app, admin);
+    const { temporaryPassword } = (await http().post(`/api/users/${user.id}/reset-password`).set('Cookie', admin).expect(200)).body;
+    Object.assign(user, { password: temporaryPassword, cookie: await signIn(app, user.email, temporaryPassword) } satisfies Partial<TestUser>);
     expect((await me(user.cookie).expect(200)).body.passwordChangeRequired).toBe(true);
+    // Until then it opens nothing else, whatever the web app shows.
+    expect((await http().get('/api/tickets').set('Cookie', user.cookie).expect(403)).body.errorCode).toBe('password_change_required');
     const laptop = await signIn(app, user.email, user.password);
 
     await change(user.cookie, { currentPassword: 'not-my-password', newPassword: 'a-new-password-1' }).expect(400);

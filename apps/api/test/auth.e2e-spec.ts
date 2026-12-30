@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { createApp, signIn, signInAdmin } from './helpers.js';
+import { createApp, signIn, signInAdmin, signInFirst } from './helpers.js';
 
 describe('Sign-in and roles (e2e)', () => {
   let app: INestApplication<App>;
@@ -32,7 +32,7 @@ describe('Sign-in and roles (e2e)', () => {
 
     await http().post('/api/users').set('Cookie', admin).send(requester).expect(409);
 
-    const session = await signIn(app, requester.email.toUpperCase(), requester.password);
+    const session = await signInFirst(app, requester.email.toUpperCase(), requester.password);
     await http().get('/api/me').set('Cookie', session).expect(200);
     await http().get('/api/users').set('Cookie', session).expect(403);
     await http().post('/api/users').set('Cookie', session).send({ ...requester, email: 'x@example.com' }).expect(403);

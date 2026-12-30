@@ -16,7 +16,7 @@ describe('Problems (e2e)', () => {
   beforeAll(async () => {
     app = await createApp();
     admin = await signInAdmin(app);
-    [requester, agent] = await Promise.all([createUser(app, admin), createUser(app, admin, ['agent'])]);
+    [requester, agent] = await Promise.all([createUser(app, admin), createUser(app, admin, ['manager'])]);
     deskId = await joinGroup(app, admin, 'Service Desk', agent.id);
   });
   afterAll(() => app?.close());

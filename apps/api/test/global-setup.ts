@@ -35,6 +35,11 @@ export default async function setup() {
   await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
   await db.$client.end();
   await seed(url.toString());
+  // As if the seeded admin had chosen their own password: until then an account opens nothing.
+  const seeded = new pg.Client({ connectionString: url.toString() });
+  await seeded.connect();
+  await seeded.query('update users set password_change_required = false');
+  await seeded.end();
   await clearTestQueues();
 }
 

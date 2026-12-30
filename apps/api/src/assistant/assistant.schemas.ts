@@ -33,6 +33,13 @@ export const chatSchema = z.object({
 });
 export type ChatDto = z.infer<typeof chatSchema>;
 
+/** A change the agent suggested, sent back by the person who clicked it. */
+export const agentActionSchema = chatSchema
+  .pick({ via: true, sessionId: true, page: true })
+  .extend({ tool: z.enum(['create_ticket', 'add_comment', 'change_status']), input: z.record(z.string(), z.unknown()) })
+  .strict();
+export type AgentActionDto = z.infer<typeof agentActionSchema>;
+
 export const updateVirtualAgentSchema = z
   .object({
     enabled: z.boolean(),
@@ -48,8 +55,8 @@ export const createTokenSchema = z
   .object({
     name: z.string().trim().min(2).max(60),
     access: z.enum(['read', 'write']).default('read'),
-    /** null: until revoked. */
-    expiresInDays: z.union([z.literal(7), z.literal(30), z.literal(90), z.literal(365)]).nullable().default(90),
+    /** Every token ends: one that's forgotten shouldn't open the desk for ever. */
+    expiresInDays: z.union([z.literal(7), z.literal(30), z.literal(90), z.literal(365)]).default(90),
   })
   .strict();
 export type CreateTokenDto = z.infer<typeof createTokenSchema>;
