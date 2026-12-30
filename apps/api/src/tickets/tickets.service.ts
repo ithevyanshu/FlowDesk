@@ -1394,7 +1394,9 @@ export class TicketsService {
           eq(auditLog.entityId, id),
         ),
       )
-      .orderBy(asc(auditLog.createdAt), asc(auditLog.id));
+      .orderBy(asc(auditLog.createdAt), asc(auditLog.id))
+      // How the desk automates its work is its own.
+      .then((all) => (usesDesk(user) ? all : all.filter((e) => e.action !== 'rule_ran')));
     // Problems, changes and assets are the desk's own: whoever can't read them isn't told of them here either.
     const problems = this.access.can(user, 'problems', 'read');
     const planned = this.access.can(user, 'changes', 'read');

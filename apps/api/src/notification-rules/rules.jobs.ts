@@ -17,7 +17,7 @@ export class RuleJobs extends WorkerHost {
   async process(job: Job) {
     if (job.name !== 'check') return;
     const result = await this.runner.run();
-    if (result.told) this.logger.log(`Notification rules: ${JSON.stringify(result)}`);
+    if (result.told || result.changed) this.logger.log(`Notification rules: ${JSON.stringify(result)}`);
     return result;
   }
 }

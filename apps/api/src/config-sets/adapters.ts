@@ -47,7 +47,7 @@ import { formFieldsSchema } from '../catalog/catalog.schemas.js';
 import { checkOverlap } from '../sla/overlap.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { flowSchema } from '../topics/topics.schemas.js';
-import { ruleFields, ruleProblem, ruleSchema } from '../notification-rules/rules.schemas.js';
+import { actionFields, ruleFields, ruleProblem, ruleSchema } from '../notification-rules/rules.schemas.js';
 import { menuSectionSchema } from '../menu/menu.schemas.js';
 
 /** A database or a transaction: adapters work in either. */
@@ -1113,10 +1113,16 @@ const menuAdapter: Adapter = {
   restore: (tx, id, before) => restoreById(tx, menuSections, id, before),
 };
 
-/** Who's told is carried by email address and group name. The rule starts afresh where it arrives. */
+type NamedActions = { group: string | null; assignee: string | null; subtask: { title: string; group: string } | null };
+const NOTHING = { priority: null, status: null, statusNote: '', fields: [], note: '' };
+
+/**
+ * Who's told, and who gets the record, are carried by email address and group name. The rule starts
+ * afresh where it arrives; one that changes records waits for an admin there to save it in their name.
+ */
 const ruleAdapter: Adapter = {
   table: 'notification_rules',
-  label: 'Notification rule',
+  label: 'Automation rule',
   order: 10,
   schema: z
     .object({
@@ -1129,10 +1135,24 @@ const ruleAdapter: Adapter = {
           roles: ruleFields.recipients.shape.roles,
         })
         .strict(),
+      // Left out by a FlowDesk whose rules only told people.
+      actions: z
+        .object({
+          ...actionFields,
+          group: text(100).nullable().default(null),
+          assignee: text(320).nullable().default(null),
+          subtask: z.object({ title: text(200), group: text(100) }).strict().nullable().default(null),
+        })
+        .strict()
+        .default({ ...NOTHING, group: null, assignee: null, subtask: null }),
     })
     .strict()
-    .superRefine(({ recipients: { people, users, groups, roles }, ...r }, ctx) => {
-      const problem = ruleProblem({ ...r, recipients: { people, roles, userIds: users, groupIds: groups } });
+    .superRefine(({ recipients: { people, users, groups, roles }, actions: { group, assignee, subtask, ...a }, ...r }, ctx) => {
+      const problem = ruleProblem({
+        ...r,
+        recipients: { people, roles, userIds: users, groupIds: groups },
+        actions: { ...a, groupId: group, assigneeId: assignee, subtask: subtask && { title: subtask.title, groupId: subtask.group } },
+      });
       if (problem) ctx.addIssue({ code: 'custom', message: problem });
     }),
   async snapshot(tx, id) {
@@ -1142,6 +1162,7 @@ const ruleAdapter: Adapter = {
       .where(and(eq(notificationRules.id, id), inOrg(notificationRules.orgId)));
     if (!r) return null;
     const { people, roles, userIds, groupIds } = r.recipients;
+    const groupName = async (id: string | null) => (id ? ((await tx.select({ name: groups.name }).from(groups).where(and(inOrg(groups.orgId), eq(groups.id, id))))[0]?.name ?? null) : null);
     const named = userIds.length
       ? await tx
           .select({ name: users.email })
@@ -1175,6 +1196,16 @@ const ruleAdapter: Adapter = {
         inApp: r.inApp,
         repeatHours: r.repeatHours,
         tellExisting: r.tellExisting,
+        actions: {
+          priority: r.actions.priority,
+          status: r.actions.status,
+          statusNote: r.actions.statusNote,
+          fields: r.actions.fields,
+          note: r.actions.note,
+          group: await groupName(r.actions.groupId),
+          assignee: await emailOf(tx, r.actions.assigneeId),
+          subtask: r.actions.subtask && { title: r.actions.subtask.title, group: (await groupName(r.actions.subtask.groupId)) ?? '' },
+        },
         active: r.active,
       },
     };
@@ -1193,12 +1224,22 @@ const ruleAdapter: Adapter = {
       users: string[];
       groups: string[];
     };
+    const { group, assignee, subtask } = (d.actions ?? { ...NOTHING, group: null, assignee: null, subtask: null }) as NamedActions;
     return [
       ...people.map((name) => ({ kind: 'users' as const, name })),
       ...chosen.map((name) => ({ kind: 'groups' as const, name })),
+      ...(assignee ? [{ kind: 'users' as const, name: assignee }] : []),
+      ...[group, subtask?.group].filter((name): name is string => !!name).map((name) => ({ kind: 'groups' as const, name })),
     ];
   },
   async write(tx, d, targetId) {
+    const { group, assignee, subtask, ...rest } = (d.actions ?? { ...NOTHING, group: null, assignee: null, subtask: null }) as NamedActions;
+    const actions = {
+      ...rest,
+      groupId: await need(tx, 'groups', group),
+      assigneeId: await need(tx, 'users', assignee),
+      subtask: subtask && { title: subtask.title, groupId: await need(tx, 'groups', subtask.group) },
+    };
     const { people, roles, ...named } = d.recipients as {
       people: string[];
       roles: RuleRecipients['roles'];
@@ -1213,7 +1254,7 @@ const ruleAdapter: Adapter = {
       groupIds.push((await need(tx, 'groups', name))!);
     const values = checked(
       ruleSchema,
-      { ...d, recipients: { people, roles, userIds, groupIds } },
+      { ...d, recipients: { people, roles, userIds, groupIds }, actions },
       'This rule',
     );
     if (targetId) {
@@ -1222,7 +1263,7 @@ const ruleAdapter: Adapter = {
         .where(eq(notificationMatches.ruleId, targetId));
       await tx
         .update(notificationRules)
-        .set({ ...values, startedAt: null, updatedAt: new Date() })
+        .set({ ...values, startedAt: null, runAsId: null, updatedAt: new Date() })
         .where(
           and(
             eq(notificationRules.id, targetId),

@@ -1,5 +1,5 @@
 // Notification rules: who hears when a record starts to meet some conditions (apps/api/src/notification-rules).
-import type { Role, User } from './api'
+import type { Priority, Role, User } from './api'
 import { assetFilterFields } from './assets'
 import { changeFilterFields } from './changes'
 import type { FilterField } from './conditions'
@@ -22,6 +22,21 @@ export const RULE_TABLE_LABEL: Record<RuleTable, string> = {
   deals: 'Deals',
 }
 
+export type RuleAct = 'group' | 'assignee' | 'priority' | 'status' | 'fields' | 'subtask' | 'note'
+/** What a rule does to the record itself. Null or empty: nothing. */
+export interface RuleActions {
+  groupId: string | null
+  assigneeId: string | null
+  priority: Priority | null
+  status: string | null
+  statusNote: string
+  fields: { key: string; value: string | number | boolean }[]
+  subtask: { title: string; groupId: string } | null
+  note: string
+}
+export const NO_ACTIONS: RuleActions = { groupId: null, assigneeId: null, priority: null, status: null, statusNote: '', fields: [], subtask: null, note: '' }
+export const changesRecords = (a: RuleActions) => !!(a.groupId || a.assigneeId || a.priority || a.status || a.fields.length || a.subtask || a.note)
+
 export interface RuleInput {
   name: string
   table: RuleTable
@@ -34,6 +49,7 @@ export interface RuleInput {
   inApp: boolean
   repeatHours: number | null
   tellExisting: boolean
+  actions: RuleActions
   active: boolean
 }
 export interface Rule extends RuleInput {
@@ -47,9 +63,10 @@ export interface RuleDetail extends Rule {
   users: { id: string; name: string; email: string; active: boolean }[]
   groups: { id: string; name: string }[]
   sent: { id: string; title: string; to: string; byEmail: boolean; inApp: boolean; createdAt: string }[]
+  runs: { id: string; record: string; result: string; ok: boolean; createdAt: string }[]
 }
 export interface RuleOptions {
-  tables: { key: RuleTable; people: { key: string; label: string }[]; words: string[] }[]
+  tables: { key: RuleTable; people: { key: string; label: string }[]; words: string[]; acts: RuleAct[]; statuses: string[] }[]
   roles: Role[]
 }
 

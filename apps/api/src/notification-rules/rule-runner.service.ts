@@ -2,10 +2,11 @@ import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, arrayOverlaps, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../database/db.js';
-import { groupMembers, notificationMatches, notificationRules, notifications, users, type Role } from '../database/schema.js';
+import { groupMembers, notificationMatches, notificationRules, notifications, ruleRuns, users, type Role } from '../database/schema.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { withOrg } from '../tenancy/tenant.js';
 import { isCustomer, usesDesk } from '../users/user.js';
+import { RuleActor } from './rule-actions.service.js';
 import { RuleRecords, type Reader, type RuleRecord } from './rule-records.service.js';
 import { fillWords, readable, RULE_TABLE_INFO } from './rule-tables.js';
 
@@ -20,8 +21,8 @@ const MOST_AT_ONCE = 1000;
 
 /**
  * Checks the rules: which records started to meet each one's conditions since the last check, and
- * tells people. A rule's matches, its notifications and their emails commit together, so a crash
- * midway neither loses one nor sends it twice.
+ * changes the records or tells people. Who was told, the notifications and their emails commit
+ * together, so a crash midway neither loses one nor sends it twice.
  */
 @Injectable()
 export class RuleRunner {
@@ -31,47 +32,71 @@ export class RuleRunner {
     @InjectDrizzle() private readonly db: Db,
     private readonly records: RuleRecords,
     private readonly sender: NotificationsService,
+    private readonly actor: RuleActor,
   ) {}
 
   /** Every workspace's rules. One that fails says why on its page, and doesn't hold up the others. */
   async run() {
     const rules = await this.db.select({ id: notificationRules.id, orgId: notificationRules.orgId }).from(notificationRules).where(eq(notificationRules.active, true));
-    let told = 0;
-    for (const { id, orgId } of rules) told += await withOrg(orgId, () => this.check(id));
+    let [told, changed] = [0, 0];
+    for (const { id, orgId } of rules) {
+      const did = await withOrg(orgId, () => this.check(id));
+      told += did.told;
+      changed += did.changed;
+    }
     await this.db.delete(notifications).where(lt(notifications.createdAt, sql`now() - make_interval(days => ${KEEP_DAYS})`));
-    return { rules: rules.length, told };
+    await this.db.delete(ruleRuns).where(lt(ruleRuns.createdAt, sql`now() - make_interval(days => ${KEEP_DAYS})`));
+    return { rules: rules.length, told, changed };
   }
 
-  /** One rule of the current workspace. Gives the number of notifications. */
-  async check(id: string): Promise<number> {
+  /** One rule of the current workspace: first its changes, so whoever it assigns a record to can be told. */
+  async check(id: string): Promise<{ told: number; changed: number }> {
+    let changed = 0;
     try {
-      return await this.db.transaction((tx) => this.checkIn(tx, id));
+      const rule = await this.db.transaction((tx) => this.notice(tx, id));
+      if (!rule) return { told: 0, changed };
+      changed = await this.actor.run(rule);
+      return { told: await this.db.transaction((tx) => this.tellDue(tx, id)), changed };
     } catch (e) {
       const known = e instanceof HttpException;
       const why = known ? e.message : 'The check failed. The system logs say why';
       if (!known) this.logger.error(`Notification rule ${id} failed`, e instanceof Error ? e.stack : String(e));
       await this.db.update(notificationRules).set({ lastError: why, updatedAt: sql`${notificationRules.updatedAt}` }).where(eq(notificationRules.id, id));
-      return 0;
+      return { told: 0, changed };
     }
   }
 
-  private async checkIn(tx: Tx, id: string) {
-    // Held for the check, so two workers, or someone saving it, wait their turn.
+  /** Held while it's checked, so two workers, or someone saving it, wait their turn. */
+  private async held(tx: Tx, id: string): Promise<Rule | undefined> {
     const [rule] = await tx
       .select()
       .from(notificationRules)
       .where(and(eq(notificationRules.id, id), eq(notificationRules.active, true)))
       .for('update', { skipLocked: true });
-    if (!rule) return 0;
+    return rule;
+  }
+
+  /** Notes which records meet the conditions now, and forgets those that stopped. */
+  private async notice(tx: Tx, id: string) {
+    const rule = await this.held(tx, id);
+    if (!rule) return;
     const { table, id: recordId } = RULE_TABLE_INFO[rule.table];
     const meets = await this.records.matching(rule.table, rule.conditions);
     // What stopped meeting them can be told about again, if it ever does.
     await tx.execute(sql`delete from ${notificationMatches} where ${notificationMatches.ruleId} = ${rule.id} and not exists (select 1 from ${table} where ${recordId} = ${notificationMatches.recordId} and ${meets})`);
     const first = !rule.startedAt;
     // What met them when the rule started counts as told, unless the rule says otherwise.
+    const seen = first && !rule.tellExisting ? sql`now()` : sql`null::timestamptz`;
     await tx.execute(
-      sql`insert into ${notificationMatches} (rule_id, record_id, told_at) select ${rule.id}::uuid, ${recordId}, ${first && !rule.tellExisting ? sql`now()` : sql`null::timestamptz`} from ${table} where ${meets} on conflict do nothing`,
+      sql`insert into ${notificationMatches} (rule_id, record_id, told_at, acted_at) select ${rule.id}::uuid, ${recordId}, ${seen}, ${seen} from ${table} where ${meets} on conflict do nothing`,
     );
+    if (first) await tx.update(notificationRules).set({ startedAt: sql`now()`, updatedAt: sql`${notificationRules.updatedAt}` }).where(eq(notificationRules.id, rule.id));
+    return rule;
+  }
+
+  private async tellDue(tx: Tx, id: string) {
+    const rule = await this.held(tx, id);
+    if (!rule) return 0;
     const due = await tx
       .select({ id: notificationMatches.recordId })
       .from(notificationMatches)
@@ -93,7 +118,7 @@ export class RuleRunner {
       : 0;
     await tx
       .update(notificationRules)
-      .set({ ...(first && { startedAt: sql`now()` }), ...(told && { lastSentAt: sql`now()` }), lastError: null, updatedAt: sql`${notificationRules.updatedAt}` })
+      .set({ ...(told && { lastSentAt: sql`now()` }), lastError: null, updatedAt: sql`${notificationRules.updatedAt}` })
       .where(eq(notificationRules.id, rule.id));
     return told;
   }

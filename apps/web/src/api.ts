@@ -105,6 +105,8 @@ export type AccessTable =
   | 'companies'
   | 'contacts'
   | 'deals'
+  | 'quotes'
+  | 'invoices'
   | 'users'
   | 'groups'
   | 'categories'
@@ -114,7 +116,7 @@ export type AccessTable =
   | 'slas'
   | 'services'
   | 'status_notices'
-export const ACCESS_TABLES: AccessTable[] = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'companies', 'contacts', 'deals', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas', 'services', 'status_notices']
+export const ACCESS_TABLES: AccessTable[] = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'companies', 'contacts', 'deals', 'quotes', 'invoices', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas', 'services', 'status_notices']
 export const ACCESS_TABLE_LABEL: Record<AccessTable, string> = {
   incidents: 'Incidents',
   requests: 'Service requests',
@@ -125,6 +127,8 @@ export const ACCESS_TABLE_LABEL: Record<AccessTable, string> = {
   companies: 'Companies',
   contacts: 'Contacts',
   deals: 'Deals',
+  quotes: 'Quotes',
+  invoices: 'Invoices',
   users: 'Users',
   groups: 'Groups',
   categories: 'Categories',

@@ -14,7 +14,7 @@ export interface SearchHit {
 }
 
 export interface SearchGroup {
-  type: 'tickets' | 'subtasks' | 'problems' | 'changes' | 'assets' | 'companies' | 'contacts' | 'deals' | 'articles' | 'people'
+  type: 'tickets' | 'subtasks' | 'problems' | 'changes' | 'assets' | 'companies' | 'contacts' | 'deals' | 'quotes' | 'invoices' | 'articles' | 'people'
   label: string
   items: SearchHit[]
   total?: number

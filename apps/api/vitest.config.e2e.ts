@@ -32,6 +32,8 @@ export default defineConfig({
       FOLLOW_UP_REMINDERS: 'off',
       HR_JOBS: 'off',
       NOTIFICATION_RULES: 'off',
+      WEBHOOKS: 'off',
+      REPORT_EMAILS: 'off',
       INBOUND_MAIL: 'off',
       QUEUE_PREFIX: E2E_QUEUE_PREFIX,
       OUTBOX_RELAY: 'off',

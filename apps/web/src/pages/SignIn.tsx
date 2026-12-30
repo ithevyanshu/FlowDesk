@@ -23,8 +23,12 @@ export function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
           ? await api<User | { twoStep: true }>('/auth/sign-in', { body: { email: form.get('email'), password: form.get('password') } })
           : await api<User>('/auth/two-step', { body: { code: form.get('code') } })
       if ('twoStep' in answer) return setStep('code')
-      // From the homepage's sign-in page to the desk.
-      if (window.location.pathname === '/sign-in') window.history.replaceState(null, '', '/')
+      // From the sign-in page to the desk, or to the page they came for.
+      if (window.location.pathname === '/sign-in') {
+        const to = new URLSearchParams(window.location.search).get('to') ?? '/'
+        // Pages here only: an address starting // or /\\ is another site's.
+        window.history.replaceState(null, '', /^\/(?![/\\])/.test(to) ? to : '/')
+      }
       onSignedIn(answer)
     } catch (e) {
       setError(problem(e, step === 'password' ? 'Wrong email or password.' : 'That code isn’t right. Try the next one. After five wrong codes, wait 15 minutes.', 'Could not sign in. Try again.'))

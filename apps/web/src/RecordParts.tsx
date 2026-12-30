@@ -182,6 +182,9 @@ export const readAssignment = (form: FormData) => ({
   assigneeId: String(form.get('assigneeId') ?? '') || null,
 })
 
+/** An automation rule's own entry, the same on every kind of record. */
+export const byRule = (a: Activity) => (a.action === 'rule_ran' ? `ran the rule “${String(a.changes?.rule?.to)}”` : null)
+
 /** A record's history, oldest first, each entry in words. */
 export function History({ activity, describe }: { activity: Activity[]; describe: (a: Activity) => string }) {
   return (
@@ -191,7 +194,7 @@ export function History({ activity, describe }: { activity: Activity[]; describe
         {activity.map((a) => (
           <li key={a.id} className="event">
             <span>
-              <strong>{a.actor?.name ?? 'System'}</strong> {describe(a)}
+              <strong>{a.actor?.name ?? 'System'}</strong> {byRule(a) ?? describe(a)}
             </span>
             <time className="when">{formatDate(a.createdAt)}</time>
           </li>

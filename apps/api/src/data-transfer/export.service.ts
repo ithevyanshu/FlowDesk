@@ -15,6 +15,7 @@ import {
   companies,
   contacts,
   deals,
+  salesDocuments,
   dealStages,
   organisations,
   groupMembers,
@@ -41,6 +42,8 @@ import { AssetsService } from '../assets/assets.service.js';
 import type { ListAssetsQuery } from '../assets/assets.schemas.js';
 import { CompaniesService } from '../crm/companies.service.js';
 import { ContactsService } from '../crm/contacts.service.js';
+import type { ListDocumentsQuery } from '../billing/billing.schemas.js';
+import { SalesDocumentsService } from '../billing/sales-documents.service.js';
 import { DealsService } from '../crm/deals.service.js';
 import type { ListDealsQuery } from '../crm/deals.schemas.js';
 import type {
@@ -80,6 +83,8 @@ export const EXPORT_TABLES = [
   'companies',
   'contacts',
   'deals',
+  'quotes',
+  'invoices',
   'users',
   'groups',
   'categories',
@@ -100,6 +105,7 @@ export type ChangeFilters = Omit<ListChangesQuery, 'page' | 'pageSize'>;
 export type AssetFilters = Omit<ListAssetsQuery, 'page' | 'pageSize'>;
 export type CompanyFilters = Omit<ListCompaniesQuery, 'page' | 'pageSize'>;
 export type ContactFilters = Omit<ListContactsQuery, 'page' | 'pageSize'>;
+export type DocumentFilters = Omit<ListDocumentsQuery, 'page' | 'pageSize'>;
 export type DealFilters = Omit<ListDealsQuery, 'page' | 'pageSize'>;
 /** One list's filters, as the table's own schema checked them. */
 export type ExportFilters =
@@ -111,6 +117,7 @@ export type ExportFilters =
   | CompanyFilters
   | ContactFilters
   | DealFilters
+  | DocumentFilters
   | TimeRange;
 
 const requester = alias(users, 'requester');
@@ -157,6 +164,7 @@ export class ExportService {
     private readonly companiesService: CompaniesService,
     private readonly contactsService: ContactsService,
     private readonly dealsService: DealsService,
+    private readonly documentsService: SalesDocumentsService,
     private readonly timeService: TimeService,
   ) {}
 
@@ -166,10 +174,32 @@ export class ExportService {
     format: ExportFormat,
     filters: ExportFilters,
   ) {
+    const { columns, rows } = await this.rows(user, table, filters);
+    const exportedAt = new Date();
+    const body = write(format, columns, rows, {
+      table,
+      instance: appUrl(),
+      exportedAt,
+    });
+    const stamp = exportedAt.toISOString().slice(0, 16).replace(/[-:T]/g, '');
+    return {
+      body,
+      contentType: CONTENT_TYPES[format],
+      filename: `${table}-${stamp}.${format}`,
+      rows: rows.length,
+    };
+  }
+
+  /** A table's rows as this person may see them, added columns included. Reports use it too. */
+  async rows(
+    user: User,
+    table: ExportTable,
+    filters: ExportFilters,
+  ): Promise<{ columns: ExportColumn[]; rows: ExportRow[] }> {
     const { columns, rows } = await this.load(user, table, filters);
     // Added columns, after the built-in ones. A key that clashes with a built-in column gets a prefix.
     const taken = new Set(columns.map((c) => c.key));
-    const added = (table === 'time' ? [] : this.fields.fields(table))
+    const added = (table === 'time' || table === 'quotes' || table === 'invoices' ? [] : this.fields.fields(table))
       .filter((f) => !f.builtIn && f.active)
       .map((f) => ({
         field: f.key,
@@ -189,19 +219,7 @@ export class ExportService {
         ),
       };
     });
-    const exportedAt = new Date();
-    const body = write(format, allColumns, allRows, {
-      table,
-      instance: appUrl(),
-      exportedAt,
-    });
-    const stamp = exportedAt.toISOString().slice(0, 16).replace(/[-:T]/g, '');
-    return {
-      body,
-      contentType: CONTENT_TYPES[format],
-      filename: `${table}-${stamp}.${format}`,
-      rows: allRows.length,
-    };
+    return { columns: allColumns, rows: allRows };
   }
 
   private async load(
@@ -227,6 +245,9 @@ export class ExportService {
         return this.contacts(user, filters as ContactFilters);
       case 'deals':
         return this.deals(user, filters as DealFilters);
+      case 'quotes':
+      case 'invoices':
+        return this.documents(user, table, filters as DocumentFilters);
       case 'users':
         return this.users(user);
       case 'groups':
@@ -795,6 +816,71 @@ export class ExportService {
         ['lost_reason', 'Lost reason'],
         ['description', 'Description'],
         ['closed_at', 'Closed'],
+        ['created_at', 'Created'],
+        ['updated_at', 'Updated'],
+      ),
+      rows: this.capped(rows),
+    };
+  }
+
+  /** One row for each quote or invoice, for the accounts. */
+  private async documents(user: User, table: 'quotes' | 'invoices', filters: DocumentFilters) {
+    const invoices = table === 'invoices';
+    const where = await this.documentsService.listWhere(user, invoices ? 'invoice' : 'quote', filters);
+    const rows = await this.db
+      .select({
+        sys_id: salesDocuments.id,
+        number: salesDocuments.number,
+        title: salesDocuments.title,
+        status: salesDocuments.status,
+        company: companies.name,
+        billed_to: sql<string>`${salesDocuments.customer} ->> 'name'`,
+        gstin: sql<string>`${salesDocuments.customer} ->> 'gstin'`,
+        state: sql<string>`${salesDocuments.customer} ->> 'state'`,
+        issued_on: salesDocuments.issuedOn,
+        due_on: salesDocuments.dueOn,
+        currency: salesDocuments.currency,
+        before_tax: salesDocuments.subtotal,
+        tax: salesDocuments.tax,
+        total: salesDocuments.total,
+        paid: salesDocuments.paid,
+        balance: sql<string>`(${salesDocuments.total} - ${salesDocuments.paid})::text`,
+        deal: deals.number,
+        owner: assignee.email,
+        created_at: salesDocuments.createdAt,
+        updated_at: salesDocuments.updatedAt,
+      })
+      .from(salesDocuments)
+      .innerJoin(companies, eq(companies.id, salesDocuments.companyId))
+      .leftJoin(deals, eq(deals.id, salesDocuments.dealId))
+      .leftJoin(assignee, eq(assignee.id, salesDocuments.ownerId))
+      .where(where)
+      .orderBy(asc(salesDocuments.number), asc(salesDocuments.createdAt))
+      .limit(MAX_EXPORT_ROWS + 1);
+    return {
+      columns: cols(
+        ['sys_id', 'Sys ID'],
+        ['number', 'Number'],
+        ['title', 'Title'],
+        ['status', 'Status'],
+        ...this.companyColumn(user),
+        ['billed_to', 'Made out to'],
+        ['gstin', 'GSTIN'],
+        ['state', 'State code'],
+        ['issued_on', invoices ? 'Issued' : 'Sent'],
+        ['due_on', invoices ? 'Due' : 'Open until'],
+        ['currency', 'Currency'],
+        ['before_tax', 'Before tax'],
+        ['tax', 'Tax'],
+        ['total', 'Total'],
+        ...(invoices
+          ? ([
+              ['paid', 'Paid'],
+              ['balance', 'Still to pay'],
+            ] as [string, string][])
+          : []),
+        ['deal', 'Deal'],
+        ['owner', 'Owner'],
         ['created_at', 'Created'],
         ['updated_at', 'Updated'],
       ),

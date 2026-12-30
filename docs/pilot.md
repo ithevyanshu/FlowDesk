@@ -83,6 +83,8 @@ To go back to Mailpit, empty `SMTP_URL` and `SMTP_STARTTLS`, then restart the AP
 - **Approve and Reject buttons** in approval emails need `SECRETS_KEY` set in `.env.pilot`. They open `APP_URL`, so from a phone they work only on the office network.
 - **Tickets by email** need a real mailbox that accepts a password over IMAP, set up on the *Workspace* page; Mailpit can't be one. They also need `SECRETS_KEY`, real outgoing email for people to get answers, and the name of your mail server in the settings: until then every email is held for an admin. See *Who it's from* in the guide. If the mail server is on the office network, set `MAILBOX_PRIVATE_HOSTS=on` in `.env.pilot` and restart the API; with `SIGNUP=open`, that lets anyone who makes a workspace try addresses on the network, so close sign-up first. `INBOUND_MAIL=off` stops reading every mailbox. See *Tickets by email* in `docs/guide.md`.
 - **Pulling from another FlowDesk** (the *Connections* page) works with `https://` servers on the internet. For one on the office network, set `PULL_PRIVATE_HOSTS=on` in `.env.pilot` and restart the API; as above, close sign-up first. See *Pulling from another FlowDesk* in `docs/guide.md`.
+- **Webhooks** go to `https://` addresses on the internet. For a system on the office network, set `WEBHOOK_PRIVATE_HOSTS=on` in `.env.pilot` and restart the API; as above, close sign-up first. They need `SECRETS_KEY`. See *Webhooks* in `docs/guide.md`.
+- **Asset labels** hold the address you print from: open FlowDesk by the address phones use, not `localhost`, before printing.
 
 ## Set it up for the team (admin, about 30 minutes)
 

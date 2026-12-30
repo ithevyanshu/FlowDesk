@@ -34,13 +34,18 @@ export default function AssetsList({ me }: { me: User }) {
       columns={assetColumns(me, info)}
       filterFields={assetFilterFields(me, info)}
       related={assetLinks(me)}
-      actions={
-        can(me, 'assets', 'create') && (
-          <Link className="button" to="/assets/new">
-            New asset
+      actions={(query) => (
+        <>
+          <Link className="button secondary" to={`/assets/labels?${query}`}>
+            Print labels
           </Link>
-        )
-      }
+          {can(me, 'assets', 'create') && (
+            <Link className="button" to="/assets/new">
+              New asset
+            </Link>
+          )}
+        </>
+      )}
       empty="No assets in this view"
     />
   )

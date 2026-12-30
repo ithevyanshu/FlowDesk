@@ -1,6 +1,7 @@
 // ITSM data model (ITSM-2). drizzle-kit generates the migrations from this file.
 // Authentication state for @nestjs/authentication lives in ./auth-schema.ts.
 import {
+  bigint,
   bigserial,
   boolean,
   check,
@@ -70,10 +71,10 @@ export type Availability = (typeof AVAILABILITY)[number];
 export const availabilityEnum = pgEnum('availability', AVAILABILITY);
 
 /** The tables an admin grants per role, and how far: none, read, or read and write. */
-export const ACCESS_TABLES = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'companies', 'contacts', 'deals', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas', 'services', 'status_notices'] as const;
+export const ACCESS_TABLES = ['incidents', 'requests', 'subtasks', 'problems', 'changes', 'assets', 'companies', 'contacts', 'deals', 'quotes', 'invoices', 'users', 'groups', 'categories', 'catalog', 'knowledge', 'reports', 'slas', 'services', 'status_notices'] as const;
 export type AccessTable = (typeof ACCESS_TABLES)[number];
 /** The CRM's tables: nobody has access to them until the workspace turns the CRM on (organisations.crm_enabled). */
-export const CRM_TABLES: readonly AccessTable[] = ['companies', 'contacts', 'deals'];
+export const CRM_TABLES: readonly AccessTable[] = ['companies', 'contacts', 'deals', 'quotes', 'invoices'];
 /** Nothing in FlowDesk is deleted: people are deactivated and articles archived, which are writes. */
 export const ACL_OPERATIONS = ['read', 'create', 'write'] as const;
 export type AclOperation = (typeof ACL_OPERATIONS)[number];
@@ -200,6 +201,7 @@ export const organisations = pgTable('organisations', {
   assetCounter: integer('asset_counter').notNull().default(1000),
   companyCounter: integer('company_counter').notNull().default(1000),
   dealCounter: integer('deal_counter').notNull().default(1000),
+  quoteCounter: integer('quote_counter').notNull().default(1000),
   employeeCounter: integer('employee_counter').notNull().default(1000),
   /** The workspace's own logo, on the attachments disk; null shows FlowDesk's. */
   logoKey: text('logo_key'),
@@ -221,6 +223,8 @@ export const organisations = pgTable('organisations', {
   hrEnabled: boolean('hr_enabled').notNull().default(false),
   /** Who can't work here without a second step at sign-in. Anyone may turn it on for themselves. */
   twoStep: text('two_step').$type<TwoStepRule>().notNull().default('optional'),
+  /** Who quotes and invoices are from, and what they start with. */
+  billing: jsonb('billing').$type<Partial<BillingSettings>>().notNull().default({}),
   /** What every deal's value is in (ISO 4217). Changing it relabels amounts; nothing is converted. */
   currency: text('currency').notNull().default('INR'),
   createdAt: createdAt(),
@@ -827,6 +831,133 @@ export const deals = pgTable(
   (t) => [uniqueIndex('deals_org_number_uq').on(t.orgId, t.number), index().on(t.stageId), index().on(t.companyId), index().on(t.contactId), index().on(t.ownerId)],
 );
 
+export const SALES_DOCUMENT_KINDS = ['quote', 'invoice'] as const;
+export type SalesDocumentKind = (typeof SALES_DOCUMENT_KINDS)[number];
+/** A quote is drafted, sent, then accepted or declined. An invoice is drafted, issued, then paid. Either can be cancelled. */
+export const SALES_DOCUMENT_STATUSES = ['draft', 'sent', 'accepted', 'declined', 'issued', 'paid', 'cancelled'] as const;
+export type SalesDocumentStatus = (typeof SALES_DOCUMENT_STATUSES)[number];
+export const PAYMENT_METHODS = ['bank', 'upi', 'card', 'cheque', 'cash', 'tds', 'other'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+/** Who a workspace's quotes and invoices are from. */
+export interface SellerDetails {
+  name: string;
+  address: string;
+  /** Empty: it isn't registered for GST, and its invoices show plain tax. */
+  gstin: string;
+  email: string;
+  phone: string;
+  /** Account number, IFSC, UPI: how to pay. */
+  bank: string;
+}
+export interface BillingSettings extends SellerDetails {
+  quoteTerms: string;
+  invoiceTerms: string;
+  /** Days a quote stays open, and days a customer has to pay. */
+  validDays: number;
+  dueDays: number;
+  /** What invoice numbers start with: INV gives INV-2627-00001. */
+  prefix: string;
+}
+/** Who a quote or invoice is to, as written on it. It stays when the company's record changes. */
+export interface CustomerDetails {
+  name: string;
+  address: string;
+  gstin: string;
+  /** The GST code of the state of supply, such as 29. Empty until it's chosen. */
+  state: string;
+  attention: string;
+  email: string;
+}
+/** Amounts are exact text, as numeric columns are. */
+export interface SalesLine {
+  description: string;
+  /** HSN for goods, SAC for services. */
+  code: string;
+  quantity: string;
+  unit: string;
+  price: string;
+  /** Percent. */
+  discount: string;
+  taxRate: string;
+}
+
+/** Quotes and invoices. Once issued, an invoice only changes in what's been paid, or is cancelled. */
+export const salesDocuments = pgTable(
+  'sales_documents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    kind: text('kind').$type<SalesDocumentKind>().notNull(),
+    /** A quote's from the start (QUO0001001); an invoice's when it's issued, so none are missing (invoice_series). */
+    number: text('number'),
+    title: text('title').notNull(),
+    status: text('status').$type<SalesDocumentStatus>().notNull().default('draft'),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    contactId: uuid('contact_id').references(() => contacts.id),
+    dealId: uuid('deal_id').references(() => deals.id),
+    /** The quote an invoice was made from. */
+    quoteId: uuid('quote_id').references((): AnyPgColumn => salesDocuments.id),
+    ownerId: uuid('owner_id').references(() => users.id),
+    customer: jsonb('customer').$type<CustomerDetails>().notNull(),
+    /** Who it was from when it was issued or sent; null for a draft, which follows the settings. */
+    seller: jsonb('seller').$type<SellerDetails>(),
+    lines: jsonb('lines').$type<SalesLine[]>().notNull().default([]),
+    currency: text('currency').notNull(),
+    subtotal: numeric('subtotal', { precision: 16, scale: 2 }).notNull().default('0'),
+    tax: numeric('tax', { precision: 16, scale: 2 }).notNull().default('0'),
+    total: numeric('total', { precision: 16, scale: 2 }).notNull().default('0'),
+    paid: numeric('paid', { precision: 16, scale: 2 }).notNull().default('0'),
+    /** When it was issued, or a quote first sent. */
+    issuedOn: date('issued_on', { mode: 'string' }),
+    /** A quote is open until this day; an invoice is due by it. */
+    dueOn: date('due_on', { mode: 'string' }),
+    terms: text('terms').notNull().default(''),
+    cancelReason: text('cancel_reason').notNull().default(''),
+    emailedAt: at('emailed_at'),
+    createdById: uuid('created_by_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('sales_documents_number_uq').on(t.orgId, t.kind, t.number), index().on(t.orgId, t.kind, t.status), index().on(t.companyId), index().on(t.dealId), index().on(t.quoteId)],
+);
+
+/** Money received for an invoice. */
+export const salesPayments = pgTable(
+  'sales_payments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    documentId: uuid('document_id')
+      .notNull()
+      .references(() => salesDocuments.id, { onDelete: 'cascade' }),
+    amount: numeric('amount', { precision: 16, scale: 2 }).notNull(),
+    paidOn: date('paid_on', { mode: 'string' }).notNull(),
+    method: text('method').$type<PaymentMethod>().notNull(),
+    reference: text('reference').notNull().default(''),
+    createdById: uuid('created_by_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.documentId)],
+);
+
+/** The last invoice number given in each series, such as INV-2627. Kept apart so a number is never given twice or skipped. */
+export const invoiceSeries = pgTable(
+  'invoice_series',
+  {
+    orgId: orgId(),
+    series: text('series').notNull(),
+    last: integer('last').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.series] })],
+);
+
 /**
  * A call, meeting, email, note or task: done, or still to do. It's seen by whoever sees the record
  * it's on, so one on a deal is hidden from those the deal is.
@@ -1200,6 +1331,21 @@ export interface RuleRecipients {
   groupIds: string[];
   roles: Role[];
 }
+/** What a rule does to a record itself. Null, or empty: it leaves that alone. */
+export interface RuleActions {
+  groupId: string | null;
+  /** Who it's assigned to; for assets, companies and deals, who has or owns it. */
+  assigneeId: string | null;
+  priority: Priority | null;
+  status: string | null;
+  /** The reason or resolution the new status asks for. */
+  statusNote: string;
+  /** Fields admins added, by key. */
+  fields: { key: string; value: string | number | boolean }[];
+  subtask: { title: string; groupId: string } | null;
+  /** A work note on the ticket. */
+  note: string;
+}
 
 /**
  * Tells people when a record starts to meet some conditions. Checked every minute against what's
@@ -1224,6 +1370,9 @@ export const notificationRules = pgTable(
     repeatHours: integer('repeat_hours'),
     /** Whether records that meet the conditions when the rule starts are told about, or only later ones. */
     tellExisting: boolean('tell_existing').notNull().default(false),
+    actions: jsonb('actions').$type<RuleActions>().notNull().default({ groupId: null, assigneeId: null, priority: null, status: null, statusNote: '', fields: [], subtask: null, note: '' }),
+    /** The admin who last saved it: its changes are made as them, so they can do no more than that person. */
+    runAsId: uuid('run_as_id').references(() => users.id, { onDelete: 'set null' }),
     active: boolean('active').notNull().default(true),
     /** When it took note of what met the conditions already; null: it hasn't yet, since it was made, changed or switched on. */
     startedAt: at('started_at'),
@@ -1248,8 +1397,29 @@ export const notificationMatches = pgTable(
     toldAt: at('told_at'),
     /** When a check last found nobody to tell: those wait behind the ones no check has looked at. */
     triedAt: at('tried_at'),
+    /** When the rule changed the record itself; null: not yet, or it only tells. */
+    actedAt: at('acted_at'),
   },
   (t) => [primaryKey({ columns: [t.ruleId, t.recordId] })],
+);
+
+/** What a rule did to a record, or why it couldn't. Kept for 90 days. */
+export const ruleRuns = pgTable(
+  'rule_runs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    ruleId: uuid('rule_id')
+      .notNull()
+      .references(() => notificationRules.id, { onDelete: 'cascade' }),
+    recordId: uuid('record_id').notNull(),
+    /** Its number, never a person's name. */
+    record: text('record').notNull(),
+    result: text('result').notNull(),
+    ok: boolean('ok').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.ruleId, t.createdAt), index().on(t.ruleId, t.recordId), index().on(t.createdAt)],
 );
 
 /** What a rule told someone: shown under the bell, emailed, or both. Kept for 90 days. */
@@ -1274,6 +1444,118 @@ export const notifications = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index().on(t.userId, t.createdAt), index().on(t.ruleId, t.createdAt), index().on(t.recordId), index().on(t.createdAt)],
+);
+
+// ---------------------------------------------------------------- webhooks
+
+export const WEBHOOK_EVENTS = ['created', 'updated'] as const;
+export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
+
+/** An address told when records change. */
+export const webhooks = pgTable(
+  'webhooks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    name: text('name').notNull(),
+    url: text('url').notNull(),
+    /** Signs each message, so the receiver knows it's from here. Encrypted with SECRETS_KEY. */
+    secretEncrypted: text('secret_encrypted').notNull(),
+    tables: jsonb('tables').$type<RuleTable[]>().notNull(),
+    events: jsonb('events').$type<WebhookEvent[]>().notNull(),
+    active: boolean('active').notNull().default(true),
+    /** Failures in a row; while there are any, nothing is sent before retryAt. */
+    failures: integer('failures').notNull().default(0),
+    failingSince: at('failing_since'),
+    retryAt: at('retry_at'),
+    lastSentAt: at('last_sent_at'),
+    lastError: text('last_error'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('webhooks_org_name_uq').on(t.orgId, sql`lower(${t.name})`)],
+);
+
+/**
+ * One message to one webhook. A trigger on audit_log (migration 0050) adds them with the change
+ * itself, so none is missed. What it says isn't kept here: it's written from the history as it's sent.
+ */
+export const webhookDeliveries = pgTable(
+  'webhook_deliveries',
+  {
+    /** In the order things happened. */
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    orgId: orgId(),
+    webhookId: uuid('webhook_id')
+      .notNull()
+      .references(() => webhooks.id, { onDelete: 'cascade' }),
+    auditId: bigint('audit_id', { mode: 'number' })
+      .notNull()
+      .references(() => auditLog.id, { onDelete: 'cascade' }),
+    table: text('table').$type<RuleTable>().notNull(),
+    event: text('event').$type<WebhookEvent>().notNull(),
+    state: text('state').$type<'waiting' | 'sent' | 'failed'>().notNull().default('waiting'),
+    attempts: integer('attempts').notNull().default(0),
+    error: text('error'),
+    createdAt: createdAt(),
+    doneAt: at('done_at'),
+  },
+  (t) => [index().on(t.webhookId, t.state, t.id), index().on(t.auditId), index().on(t.createdAt)],
+);
+
+// ---------------------------------------------------------------- reports people make
+
+export const REPORT_MEASURES = ['count', 'sum', 'average'] as const;
+export const REPORT_PERIODS = ['day', 'week', 'month'] as const;
+/** What a report shows. Column names are the export's. */
+export interface ReportDefinition {
+  table: RuleTable;
+  /** An encoded query, as lists use. */
+  conditions: string;
+  kind: 'list' | 'summary';
+  /** Lists: the columns, in order, and what they're sorted by. */
+  columns: string[];
+  sort: { key: string; dir: 'asc' | 'desc' } | null;
+  /** Summaries: one line for each value of this column; for a date, each day, week or month. */
+  groupBy: string;
+  period: (typeof REPORT_PERIODS)[number];
+  measure: (typeof REPORT_MEASURES)[number];
+  /** What's added up or averaged. */
+  measureOf: string;
+}
+export const REPORT_EVERY = ['day', 'weekday', 'week', 'month'] as const;
+export interface ReportSchedule {
+  every: (typeof REPORT_EVERY)[number];
+  /** Weekly: 1 is Monday. */
+  weekday: number;
+  /** Monthly: 1 to 28. */
+  day: number;
+  hour: number;
+  userIds: string[];
+}
+
+/** A report someone made. It's run as whoever reads it, so it never shows them more than the lists do. */
+export const savedReports = pgTable(
+  'saved_reports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    definition: jsonb('definition').$type<ReportDefinition>().notNull(),
+    /** Everyone on the desk can open it. */
+    shared: boolean('shared').notNull().default(false),
+    schedule: jsonb('schedule').$type<ReportSchedule>(),
+    /** When the next email is due. Null: none is. */
+    nextRunAt: at('next_run_at'),
+    lastSentAt: at('last_sent_at'),
+    lastError: text('last_error'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.orgId, t.ownerId), index().on(t.nextRunAt)],
 );
 
 /** A field's setting in one state: overrides the field's own mandatory and hidden. */

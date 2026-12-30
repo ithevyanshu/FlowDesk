@@ -41,6 +41,8 @@ export const TABLE_CONDITIONS: Partial<Record<AccessTable, AclCondition[]>> = {
   incidents: TICKET_CONDITIONS,
   requests: TICKET_CONDITIONS,
   deals: ['all', 'owned_by_me'],
+  quotes: ['all', 'owned_by_me'],
+  invoices: ['all', 'owned_by_me'],
 };
 
 const STAFF: Role[] = ['agent', 'manager', 'admin'];
@@ -178,7 +180,16 @@ export const MODULE_RULES: RuleSpec[] = [
 
   ...each(['sales_manager'], ['companies', 'contacts', 'deals'], RW, 'Sales managers work every deal, and its company and contacts, once the CRM is on.'),
 ];
-DEFAULT_RULES.push(...MODULE_RULES);
+
+/** Quotes and invoices, added to workspaces already here by migration 0052. */
+export const BILLING_RULES: RuleSpec[] = [
+  { table: 'quotes', operation: 'read', roles: ['sales'], condition: 'owned_by_me', description: 'Sales people see the quotes they own.' },
+  { table: 'quotes', operation: 'write', roles: ['sales'], condition: 'owned_by_me', description: 'Sales people change and send the quotes they own.' },
+  { table: 'quotes', operation: 'create', roles: ['sales'], description: 'Sales people make quotes.' },
+  { table: 'invoices', operation: 'read', roles: ['sales'], condition: 'owned_by_me', description: 'Sales people see the invoices for their own deals.' },
+  ...each(['sales_manager', 'manager', 'admin'], ['quotes', 'invoices'], RW, 'Managers make quotes and invoices, issue them and record payments, once the CRM is on.'),
+];
+DEFAULT_RULES.push(...MODULE_RULES, ...BILLING_RULES);
 
 /** The rules a new workspace starts with: the same access each role always had. */
 export const defaultRules = (orgId: string) => DEFAULT_RULES.map((spec) => ({ orgId, ...toRow(spec) }));

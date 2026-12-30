@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router'
 import { api, can, canImport, isCustomer, isHr, isSales, isStaff, seesApprovals, seesCustomers, setsUp, type User, usesDesk } from './api'
 import { Logo } from './Logo'
@@ -37,6 +37,12 @@ import NewSubtask from './pages/NewSubtask'
 import ProblemsList from './pages/ProblemsList'
 import ProblemDetail from './pages/ProblemDetail'
 import NewProblem from './pages/NewProblem'
+import BillingSettings from './pages/BillingSettings'
+import NewSalesDocument from './pages/NewSalesDocument'
+import SalesDocumentDetail from './pages/SalesDocumentDetail'
+import SalesDocumentsList from './pages/SalesDocumentsList'
+import { KINDS } from './salesDocuments'
+import AssetLabels from './pages/AssetLabels'
 import AssetsList from './pages/AssetsList'
 import AssetDetail from './pages/AssetDetail'
 import NewAsset from './pages/NewAsset'
@@ -100,6 +106,11 @@ import { VirtualAgent } from './VirtualAgent'
 import VirtualAgentSettings from './pages/VirtualAgentSettings'
 import MenuSections from './pages/MenuSections'
 import NotificationRules from './pages/NotificationRules'
+import Reports from './pages/Reports'
+import ReportDetail from './pages/ReportDetail'
+import ReportForm from './pages/ReportForm'
+import Webhooks from './pages/Webhooks'
+import WebhookForm from './pages/WebhookForm'
 import NotificationRuleForm from './pages/NotificationRuleForm'
 import Topics from './pages/Topics'
 import TopicDesigner from './pages/TopicDesigner'
@@ -197,10 +208,15 @@ export default function App() {
       </Lobby>
     )
 
+  // Signing out leads to the homepage, not back to the page they were on.
+  const change = (next: User | null) => {
+    if (!next) window.history.replaceState(null, '', '/')
+    setUser(next)
+  }
   // Customers aren't told how the workspace's tables are set up.
   const shell = (
     <BrandProvider>
-      <Shell user={user} setUser={setUser} />
+      <Shell user={user} setUser={change} />
     </BrandProvider>
   )
   // A router of its own: the signed-out one would still be at /sign-in, which is no page here.
@@ -246,6 +262,17 @@ function Shell({ user: signedIn, setUser }: { user: User; setUser: (u: User | nu
       {can(user, 'deals', 'read') && <Route path={`${at}/deals`} element={<DealsList me={user} />} />}
       {can(user, 'deals', 'create') && <Route path={`${at}/deals/new`} element={<NewDeal me={user} />} />}
       {can(user, 'deals', 'read') && <Route path={`${at}/deals/:ref`} element={<DealDetail me={user} />} />}
+      {(['quote', 'invoice'] as const).map((kind) => {
+        const path = KINDS[kind].path
+        return (
+          <Fragment key={kind}>
+            {can(user, path, 'read') && <Route path={`${at}/${path}`} element={<SalesDocumentsList key={kind} me={user} kind={kind} />} />}
+            {can(user, path, 'create') && <Route path={`${at}/${path}/new`} element={<NewSalesDocument key={kind} me={user} kind={kind} />} />}
+            {can(user, path, 'read') && <Route path={`${at}/${path}/:ref`} element={<SalesDocumentDetail key={kind} me={user} kind={kind} />} />}
+          </Fragment>
+        )
+      })}
+      {admin && can(user, 'invoices', 'read') && <Route path={`${at}/billing-settings`} element={<BillingSettings />} />}
       {can(user, 'companies', 'read') && <Route path={`${at}/companies`} element={<CompaniesList me={user} />} />}
       {can(user, 'companies', 'create') && <Route path={`${at}/companies/new`} element={<NewCompany />} />}
       {can(user, 'companies', 'read') && <Route path={`${at}/companies/:ref`} element={<CompanyDetail me={user} />} />}
@@ -372,6 +399,10 @@ function Shell({ user: signedIn, setUser }: { user: User; setUser: (u: User | nu
       {can(user, 'services', 'read') && <Route path="/status" element={<ServiceStatusPage user={user} />} />}
       {can(user, 'status_notices', 'create') && <Route path="/status/new" element={<NewNotice />} />}
       {can(user, 'services', 'write') && <Route path="/status/services" element={<StatusServices />} />}
+      {usesDesk(user) && <Route path="/reports" element={<Reports />} />}
+      {usesDesk(user) && <Route path="/reports/new" element={<ReportForm key="new" me={user} />} />}
+      {usesDesk(user) && <Route path="/reports/:id" element={<ReportDetail />} />}
+      {usesDesk(user) && <Route path="/reports/:id/edit" element={<ReportForm me={user} />} />}
       {works && <Route path="/time" element={<TimeReport me={user} />} />}
       {can(user, 'changes', 'read') && <Route path="/changes/calendar" element={<ChangeCalendar me={user} />} />}
       {can(user, 'changes', 'read') && <Route path="/changes/setup" element={<ChangeSetup me={user} />} />}
@@ -379,6 +410,7 @@ function Shell({ user: signedIn, setUser }: { user: User; setUser: (u: User | nu
       <Route path="/changes/:ref" element={<ChangeDetail me={user} />} />
 
       {can(user, 'assets', 'read') && <Route path="/assets" element={<AssetsList me={user} />} />}
+      {can(user, 'assets', 'read') && <Route path="/assets/labels" element={<AssetLabels />} />}
       {can(user, 'assets', 'create') && <Route path="/assets/new" element={<NewAsset me={user} />} />}
       {can(user, 'assets', 'read') && <Route path="/assets/:ref" element={<AssetDetail me={user} />} />}
       {setsUp(user, 'assets') && <Route path="/asset-classes" element={<AssetClasses />} />}
@@ -423,6 +455,9 @@ function Shell({ user: signedIn, setUser }: { user: User; setUser: (u: User | nu
       {can(user, 'slas', 'read') && <Route path="/slas/:id" element={<SlaForm me={user} />} />}
       {can(user, 'slas', 'read') && <Route path="/ticket-slas" element={<TicketSlasList />} />}
       {seesApprovals(user) && <Route path="/approvals" element={<Approvals />} />}
+      {admin && <Route path="/webhooks" element={<Webhooks />} />}
+      {admin && <Route path="/webhooks/new" element={<WebhookForm key="new" />} />}
+      {admin && <Route path="/webhooks/:id" element={<WebhookForm />} />}
       {admin && <Route path="/notification-rules" element={<NotificationRules />} />}
       {admin && <Route path="/notification-rules/new" element={<NotificationRuleForm key="new" me={user} />} />}
       {admin && <Route path="/notification-rules/:id" element={<NotificationRuleForm me={user} />} />}

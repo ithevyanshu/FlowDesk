@@ -14,7 +14,7 @@ import { LinkedAssets } from '../LinkedAssets'
 import { LinkedChanges } from '../LinkedChanges'
 import { TimeLog } from '../TimeLog'
 import { AffectedPeople, MergeTicket } from '../MergeTicket'
-import { ErrorLine, LinkedRecords, Loading } from '../RecordParts'
+import { byRule, ErrorLine, LinkedRecords, Loading } from '../RecordParts'
 import {
   type Activity,
   api,
@@ -720,7 +720,7 @@ export function Feed({ ticket, activity, comments }: { ticket: Ticket; activity:
         item.kind === 'event' ? (
           <li key={item.key} className="event">
             <span>
-              <strong>{item.event.actor?.name ?? 'System'}</strong> {describe(item.event)}
+              <strong>{item.event.actor?.name ?? 'System'}</strong> {byRule(item.event) ?? describe(item.event)}
             </span>
             <time className="when">{formatDate(item.at)}</time>
           </li>

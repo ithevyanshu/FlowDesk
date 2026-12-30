@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { documentPath, DocumentState, exactMoney, KINDS, type DocumentKind, type DocumentListItem } from './salesDocuments'
 import { Link } from './nav/Link'
 import { api, can, isStaff, STATUS_LABEL, type Page, type TicketListItem, type User } from './api'
 import { AssetState, type AssetListItem } from './assets'
@@ -96,6 +97,49 @@ export function CustomerDeals({ query, add }: { query: { company: string } | { c
   )
 }
 
+/** The quotes and invoices for a company or a deal that this person may see, the newest first. */
+export function CustomerDocuments({ me, query }: { me: User; query: { company: string } | { deal: string } }) {
+  return (['quote', 'invoice'] as const).map((kind) => can(me, KINDS[kind].path, 'read') && <DocumentsOf key={kind} me={me} kind={kind} query={query} />)
+}
+
+function DocumentsOf({ me, kind, query }: { me: User; kind: DocumentKind; query: { company: string } | { deal: string } }) {
+  const { path, one, many, title } = KINDS[kind]
+  const q = new URLSearchParams(query).toString()
+  const found = useLoaded<Page<DocumentListItem>>(`/billing/${path}?${q}&pageSize=${SHOWN}`)
+  if (!found) return null
+  return (
+    <section className="related-list" aria-labelledby={`customer-${path}-title`}>
+      <div className="related-list-head">
+        <h2 id={`customer-${path}-title`}>{title}</h2>
+        {can(me, path, 'create') && (
+          <Link className="button secondary small" to={`/crm/${path}/new?${q}`}>
+            New {one}
+          </Link>
+        )}
+      </div>
+      {found.items.length ? (
+        <ul className="link-list">
+          {found.items.map((d) => (
+            <li key={d.id}>
+              <Link to={documentPath(kind, d)}>{d.number ?? 'Not issued'}</Link>
+              <span className="link-title">{d.title}</span>
+              <span>{exactMoney(d.total, d.currency)}</span>
+              <DocumentState kind={kind} status={d.status} late={d.late} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted small">None yet.</p>
+      )}
+      {found.total > found.items.length && (
+        <Link to={`/crm/${path}?${q}&status=`}>
+          All {found.total} {many}
+        </Link>
+      )}
+    </section>
+  )
+}
+
 function CustomerAssets({ company }: { company: string }) {
   const assets = useLoaded<Page<AssetListItem>>(`/assets?company=${company}&pageSize=${SHOWN}`)
   if (!assets) return null
@@ -178,6 +222,7 @@ export function CompanyWork({ me, company }: { me: User; company: string }) {
   return (
     <>
       {can(me, 'deals', 'read') && <CustomerDeals query={{ company }} add={can(me, 'deals', 'create') ? `/crm/deals/new?company=${company}` : undefined} />}
+      <CustomerDocuments me={me} query={{ company }} />
       {(can(me, 'incidents', 'read') || can(me, 'requests', 'read')) && <CustomerTickets query={{ company }} raise={can(me, 'incidents', 'create') ? `/incidents/new?company=${company}` : undefined} />}
       {can(me, 'assets', 'read') && <CustomerAssets company={company} />}
       {isStaff(me) && <CustomerTime company={company} />}

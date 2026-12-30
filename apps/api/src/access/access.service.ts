@@ -151,8 +151,13 @@ export class AccessService implements OnModuleInit {
   }
 
   /** How much this rule set opens of the deals: every one, the person's own, or none. */
-  dealScope(user: User | null | undefined, operation: AclOperation): 'all' | 'own' | null {
-    const rules = this.matching(user, 'deals', operation);
+  dealScope(user: User | null | undefined, operation: AclOperation) {
+    return this.ownScope(user, 'deals', operation);
+  }
+
+  /** The same for each table whose records belong to someone in sales. */
+  ownScope(user: User | null | undefined, table: 'deals' | 'quotes' | 'invoices', operation: AclOperation): 'all' | 'own' | null {
+    const rules = this.matching(user, table, operation);
     if (!rules.length) return null;
     return rules.some((r) => r.condition === 'all') ? 'all' : 'own';
   }
@@ -454,7 +459,7 @@ export class AccessService implements OnModuleInit {
     }
     const condition: AclCondition = input.condition ?? 'all';
     if (condition !== 'all' && (input.operation === 'create' || !TABLE_CONDITIONS[input.table]?.includes(condition))) {
-      throw new BadRequestException('Conditions apply to reading and changing tickets or deals only, each with their own');
+      throw new BadRequestException('Conditions apply to reading and changing tickets, deals, quotes or invoices only, each with their own');
     }
     return {
       table: input.table,

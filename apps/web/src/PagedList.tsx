@@ -51,7 +51,8 @@ export function PagedList<T extends { id: string }>({
   placeholder: string
   columns: Column<T>[]
   filterFields: FilterField[]
-  actions?: ReactNode
+  /** Buttons; given what the list shows, for the ones that act on it. */
+  actions?: ReactNode | ((query: URLSearchParams) => ReactNode)
   related?: RelatedLink[]
   /** More ways to narrow the list, before the search box. `update` puts a choice in the address. */
   choices?: (params: URLSearchParams, update: (changes: Record<string, string>) => void) => ReactNode
@@ -102,7 +103,7 @@ export function PagedList<T extends { id: string }>({
         actions={
           <>
             {exportTable && <ExportButton table={exportTable} query={query} />}
-            {actions}
+            {typeof actions === 'function' ? actions(query) : actions}
           </>
         }
         related={related}

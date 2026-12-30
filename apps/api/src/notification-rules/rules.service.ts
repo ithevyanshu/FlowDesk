@@ -3,17 +3,24 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { ConfigRecorder } from '../config-sets/recorder.service.js';
 import type { Db } from '../database/db.js';
-import { auditLog, groups, notificationMatches, notificationRules, notifications, RULE_TABLES, users, type RuleRecipients, type RuleTable } from '../database/schema.js';
+import { auditLog, groups, notificationMatches, notificationRules, notifications, RULE_TABLES, ruleRuns, users, type RuleActions, type RuleRecipients, type RuleTable } from '../database/schema.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import type { User } from '../users/user.js';
 import { RuleRecords } from './rule-records.service.js';
 import { RuleRunner } from './rule-runner.service.js';
-import { peopleOf, wordsOf } from './rule-tables.js';
+import { FieldsService } from '../fields/fields.service.js';
+import { peopleOf, RULE_TABLE_INFO, statusesOf, wordsOf } from './rule-tables.js';
 import { TOLD_ROLES, type PreviewDto, type RuleDto } from './rules.schemas.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 const MOST = 50;
-const KEYS = ['name', 'table', 'conditions', 'recipients', 'subject', 'message', 'byEmail', 'inApp', 'repeatHours', 'tellExisting', 'active'] as const;
+const KEYS = ['name', 'table', 'conditions', 'recipients', 'subject', 'message', 'byEmail', 'inApp', 'repeatHours', 'tellExisting', 'actions', 'active'] as const;
+
+/** Everyone and every group a rule names, whether it tells them or gives them the record. */
+const named = ({ recipients, actions }: { recipients: Pick<RuleRecipients, 'userIds' | 'groupIds'>; actions: RuleActions }) => ({
+  userIds: [...new Set([...recipients.userIds, ...(actions.assigneeId ? [actions.assigneeId] : [])])],
+  groupIds: [...new Set([...recipients.groupIds, ...[actions.groupId, actions.subtask?.groupId].filter((g): g is string => !!g)])],
+});
 
 /** The rules admins write: who hears of which records, and when. */
 @Injectable()
@@ -23,6 +30,7 @@ export class RulesService {
     private readonly records: RuleRecords,
     private readonly runner: RuleRunner,
     private readonly recorder: ConfigRecorder,
+    private readonly fields: FieldsService,
   ) {}
 
   list() {
@@ -30,14 +38,14 @@ export class RulesService {
   }
 
   options() {
-    return { tables: RULE_TABLES.map((key) => ({ key, people: peopleOf(key), words: wordsOf(key) })), roles: TOLD_ROLES };
+    return { tables: RULE_TABLES.map((key) => ({ key, people: peopleOf(key), words: wordsOf(key), acts: RULE_TABLE_INFO[key].acts, statuses: statusesOf(key) })), roles: TOLD_ROLES };
   }
 
   /** The rule, the people and groups it names, and what it told lately. */
   async get(id: string) {
     const rule = await this.row(this.db, id);
-    const { userIds, groupIds } = rule.recipients;
-    const [people, named, sent] = await Promise.all([
+    const { userIds, groupIds } = named(rule);
+    const [people, chosen, sent, runs] = await Promise.all([
       userIds.length
         ? this.db
             .select({ id: users.id, name: users.name, email: users.email, active: users.active })
@@ -57,8 +65,14 @@ export class RulesService {
         .where(and(inOrg(notifications.orgId), eq(notifications.ruleId, id)))
         .orderBy(desc(notifications.createdAt))
         .limit(20),
+      this.db
+        .select({ id: ruleRuns.id, record: ruleRuns.record, result: ruleRuns.result, ok: ruleRuns.ok, createdAt: ruleRuns.createdAt })
+        .from(ruleRuns)
+        .where(and(inOrg(ruleRuns.orgId), eq(ruleRuns.ruleId, id)))
+        .orderBy(desc(ruleRuns.createdAt))
+        .limit(20),
     ]);
-    return { ...rule, users: people, groups: named, sent };
+    return { ...rule, users: people, groups: chosen, sent, runs };
   }
 
   /** How many records meet some conditions now, and the first few. */
@@ -75,7 +89,7 @@ export class RulesService {
       if (n >= MOST) throw new ConflictException(`There can be ${MOST} rules. Delete one first`);
       await this.checkName(tx, input.name);
       await this.checkRule(input);
-      const [row] = await tx.insert(notificationRules).values({ ...input, orgId: orgId() }).returning({ id: notificationRules.id });
+      const [row] = await tx.insert(notificationRules).values({ ...input, orgId: orgId(), runAsId: actorId }).returning({ id: notificationRules.id });
       await this.recorder.record(actorId, 'notification_rules', row.id, tx);
       await this.audit(tx, row.id, actorId, 'created', { name: { from: null, to: input.name } });
       return row.id;
@@ -90,16 +104,22 @@ export class RulesService {
       const after = { ...before, ...input };
       const changes: Record<string, { from: unknown; to: unknown }> = {};
       for (const key of KEYS) if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) changes[key] = { from: before[key], to: after[key] };
-      if (!Object.keys(changes).length) return;
+      if (!Object.keys(changes).length) {
+        // Saving it again puts the rule in this admin's name, for when the last one has left.
+        if (after.active && before.runAsId !== actorId) await tx.update(notificationRules).set({ runAsId: actorId, lastError: null }).where(eq(notificationRules.id, id));
+        return;
+      }
       if (changes.name) await this.checkName(tx, after.name, id);
       // Switching off always works, even when what it names is gone.
       if (after.active) await this.checkRule(after);
       // Other records, or a rule that slept: what meets it now is its new starting point.
       const restart = !!(changes.table || changes.conditions || changes.active);
       if (restart) await tx.delete(notificationMatches).where(eq(notificationMatches.ruleId, id));
+      // New actions are for records to come, not the ones it told people about long ago.
+      else if (changes.actions) await tx.update(notificationMatches).set({ actedAt: sql`now()` }).where(eq(notificationMatches.ruleId, id));
       await tx
         .update(notificationRules)
-        .set({ ...input, ...(restart && { startedAt: null }), lastError: null })
+        .set({ ...input, runAsId: actorId, ...(restart && { startedAt: null }), lastError: null })
         .where(eq(notificationRules.id, id));
       await this.recorder.record(actorId, 'notification_rules', id, tx);
       await this.audit(tx, id, actorId, 'updated', changes);
@@ -128,10 +148,12 @@ export class RulesService {
     return { about: [record.words.number, record.words.title].filter(Boolean).join(' '), meets: !!match };
   }
 
-  private async checkRule(rule: { table: RuleTable; conditions: string; recipients: Pick<RuleRecipients, 'userIds' | 'groupIds'> }) {
+  private async checkRule(rule: { table: RuleTable; conditions: string; recipients: Pick<RuleRecipients, 'userIds' | 'groupIds'>; actions: RuleActions }) {
     // Reading them refuses a condition that can't be used, saying which.
     await this.records.matching(rule.table, rule.conditions);
-    const { userIds, groupIds } = rule.recipients;
+    // So does a field that has gone, or a value it can't take.
+    if (rule.actions.fields.length) this.fields.check(rule.table, Object.fromEntries(rule.actions.fields.map((f) => [f.key, f.value])));
+    const { userIds, groupIds } = named(rule);
     const [{ n: people }] = userIds.length ? await this.db.select({ n: count() }).from(users).where(and(inOrg(users.orgId), eq(users.active, true), inArray(users.id, userIds))) : [{ n: 0 }];
     if (people !== new Set(userIds).size) throw new BadRequestException('Someone chosen isn’t here any more. Take them off the rule');
     const [{ n: found }] = groupIds.length ? await this.db.select({ n: count() }).from(groups).where(and(inOrg(groups.orgId), inArray(groups.id, groupIds))) : [{ n: 0 }];

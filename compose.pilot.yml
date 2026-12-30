@@ -75,6 +75,8 @@ services:
       MAILBOX_PRIVATE_HOSTS: ${MAILBOX_PRIVATE_HOSTS:-off}
       # Pulling from another FlowDesk (Connections page): on allows one on the LAN, over http too.
       PULL_PRIVATE_HOSTS: ${PULL_PRIVATE_HOSTS:-off}
+      # The same for the addresses webhooks go to.
+      WEBHOOK_PRIVATE_HOSTS: ${WEBHOOK_PRIVATE_HOSTS:-off}
       TRANSFER_KEY: ${TRANSFER_KEY:-}
       SYSTEM_LOG_LEVEL: ${SYSTEM_LOG_LEVEL:-warn}
       SYSTEM_LOG_DAYS: ${SYSTEM_LOG_DAYS:-30}

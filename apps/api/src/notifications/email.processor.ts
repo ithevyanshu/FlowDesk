@@ -10,11 +10,12 @@ import { ChangeMail } from './change.mail.js';
 import { EMAILS_QUEUE, type EmailJob } from './email.jobs.js';
 import { FollowUpMail } from './follow-up.mail.js';
 import { HrMail, HrMailSource } from './hr.mail.js';
-import type { ChangeEvent, FollowUpEvent, HrEvent, RuleEvent, StatusEvent, TicketEvent } from './notification-events.js';
+import type { ChangeEvent, FollowUpEvent, HrEvent, ReportEvent, RuleEvent, StatusEvent, TicketEvent } from './notification-events.js';
 import { maySignIn } from '../crm/portal-access.js';
 import { isCustomer, type User } from '../users/user.js';
 import { LINK_DAYS, signApprovalLink } from '../tickets/approval-links.js';
 import { appUrl } from './layout.js';
+import { ReportMail, ReportMailSource } from './report.mail.js';
 import { RuleMail, RuleMailSource } from './rule.mail.js';
 import { SentEmailsRepository } from './sent-emails.repository.js';
 import { StatusMail } from './status.mail.js';
@@ -31,6 +32,7 @@ export class EmailProcessor extends WorkerHost {
     private readonly sentEmails: SentEmailsRepository,
     private readonly hr: HrMailSource,
     private readonly rules: RuleMailSource,
+    private readonly reports: ReportMailSource,
   ) {
     super();
   }
@@ -48,7 +50,7 @@ export class EmailProcessor extends WorkerHost {
   private async send({ key, userId, event }: EmailJob) {
     const recipient = await this.db.query.users.findFirst({ where: eq(users.id, userId) });
     if (!recipient?.active) return 'nothing to send';
-    const mail = 'ticketId' in event ? await this.ticketMail(event, recipient) : 'changeId' in event ? await this.changeMail(event, recipient) : 'noticeId' in event ? await this.statusMail(event, recipient) : 'hrId' in event ? await this.hrMail(event, recipient) : 'notificationId' in event ? await this.ruleMail(event, recipient) : await this.followUpMail(event, recipient);
+    const mail = 'ticketId' in event ? await this.ticketMail(event, recipient) : 'changeId' in event ? await this.changeMail(event, recipient) : 'noticeId' in event ? await this.statusMail(event, recipient) : 'hrId' in event ? await this.hrMail(event, recipient) : 'notificationId' in event ? await this.ruleMail(event, recipient) : 'reportId' in event ? await this.reportMail(event, recipient) : await this.followUpMail(event, recipient);
     if (!mail) return 'nothing to send';
     // Answers to a ticket's email go to the workspace's support mailbox, when it has one.
     const replyTo = 'ticketId' in event ? await this.db.query.mailboxes.findFirst({ where: and(eq(mailboxes.orgId, recipient.orgId), eq(mailboxes.enabled, true)), columns: { address: true } }) : null;
@@ -137,6 +139,12 @@ export class EmailProcessor extends WorkerHost {
     // An email can wait in the queue: whoever lost the record meanwhile doesn't get it.
     if (!(await this.rules.stillOpen(recipient, told))) return null;
     return { mailable: RuleMail, data: { recipient: { name: recipient.name }, title: told.title, body: told.body, url: told.url } };
+  }
+
+  /** The report as this person may see it now; nothing when it isn't theirs to open any more. */
+  private async reportMail(event: ReportEvent, recipient: Pick<User, 'id' | 'orgId' | 'name' | 'roles'>) {
+    const content = await this.reports.compose(event.reportId, recipient);
+    return content && { mailable: ReportMail, data: { recipient: { name: recipient.name }, content } };
   }
 
   /** The follow-ups that are still theirs and still to do; nothing when there are none left. */

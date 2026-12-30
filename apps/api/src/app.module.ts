@@ -54,6 +54,9 @@ import { StatusModule } from './status/status.module.js';
 import { TimeModule } from './time/time.module.js';
 import { TicketsModule } from './tickets/tickets.module.js';
 import { UsersModule } from './users/users.module.js';
+import { BillingModule } from './billing/billing.module.js';
+import { SavedReportsModule } from './saved-reports/saved-reports.module.js';
+import { WebhooksModule } from './webhooks/webhooks.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -106,6 +109,9 @@ export const trustedOrigins = () => (process.env.WEB_ORIGIN ? [process.env.WEB_O
     ListsModule,
     MenuModule,
     NotificationRulesModule,
+    WebhooksModule,
+    SavedReportsModule,
+    BillingModule,
     UsersModule,
     SettingsModule,
     OrganisationsModule,

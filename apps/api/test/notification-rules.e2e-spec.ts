@@ -302,4 +302,108 @@ describe('Notification rules (e2e)', () => {
     expect((await get(`notification-rules/${id}`).expect(200)).body.lastError).toContain('switched off');
     await drop(id);
   });
+
+  describe('changing records', () => {
+    const none = { groupId: null, assigneeId: null, priority: null, status: null, statusNote: '', fields: [], subtask: null, note: '' };
+    const acting = (actions: object, over: object = {}) => ({ recipients: nobody, actions: { ...none, ...actions }, ...over });
+    const ticket = async (n: string) => (await get(`tickets/${n}`).expect(200)).body;
+    const runs = async (id: string) => (await get(`notification-rules/${id}`).expect(200)).body.runs as { record: string; result: string; ok: boolean }[];
+
+    it('assigns, sets, notes and adds a subtask once, and tells whoever it assigned', async () => {
+      const { body: field } = await send('post', 'tables/incidents/fields', { label: 'Shift', type: 'choice', options: ['Day', 'Night'] }).expect(201);
+      const { id } = await make(
+        acting(
+          { groupId, assigneeId: agent.id, priority: 'P2', fields: [{ key: field.key, value: 'Night' }], note: 'Printer {{number}} goes to the desk', subtask: { title: 'Check toner for {{number}}', groupId } },
+          { conditions: 'titleLIKEplotter', recipients: { ...nobody, people: ['assignee'] } },
+        ),
+      );
+      await runner.run();
+      const inc = await incident('The plotter jams', { priority: 'P4' });
+      await runner.run();
+      await runner.run();
+      const t = await ticket(inc.number);
+      expect([t.assignee.id, t.group.id, t.priority, t.custom[field.key]]).toEqual([agent.id, groupId, 'P2', 'Night']);
+      const { body: tasks } = await get(`subtasks?parent=${inc.number}`).expect(200);
+      expect(tasks.items.map((s: { title: string }) => s.title)).toEqual([`Check toner for ${inc.number}`]);
+      const { body: comments } = await get(`tickets/${inc.number}/comments`).expect(200);
+      expect(comments.map((c: { body: string; internal: boolean }) => [c.body, c.internal])).toEqual([[`Printer ${inc.number} goes to the desk`, true]]);
+      expect((await inbox(agent)).items.filter((i) => i.title.startsWith(inc.number))).toHaveLength(1);
+      expect(await runs(id)).toMatchObject([{ record: inc.number, ok: true, result: 'Assigned, Priority P2, 1 field set, Work note added, Subtask added' }]);
+      const { body: history } = await get(`tickets/${inc.number}/activity`).expect(200);
+      expect(history.filter((a: { action: string; actor: unknown }) => a.action === 'rule_ran' && !a.actor)).toHaveLength(1);
+      await drop(id);
+    });
+
+    it('leaves alone what met the conditions already, and records it told of before it could change them', async () => {
+      const old = await incident('An old kiosk');
+      const { id, name } = await make({ conditions: 'titleLIKEkiosk' });
+      await runner.run();
+      const told = await incident('A told kiosk');
+      await runner.run();
+      await send('put', `notification-rules/${id}`, rule({ name, conditions: 'titleLIKEkiosk', ...acting({ priority: 'P3' }) })).expect(200);
+      await runner.run();
+      expect([(await ticket(old.number)).priority, (await ticket(told.number)).priority]).toEqual(['P1', 'P1']);
+      const fresh = await incident('A new kiosk');
+      await runner.run();
+      expect((await ticket(fresh.number)).priority).toBe('P3');
+      await drop(id);
+    });
+
+    it('gives up on a record that keeps being changed back, and says so', async () => {
+      const { id } = await make(acting({ priority: 'P2' }, { conditions: 'titleLIKEseesaw^priority=P3' }));
+      await runner.run();
+      const inc = await incident('A seesaw', { priority: 'P3' });
+      for (let i = 0; i < 7; i++) {
+        await runner.run();
+        await runner.run();
+        await send('patch', `tickets/${inc.number}`, { priority: 'P3' }).expect(200);
+      }
+      const did = await runs(id);
+      expect(did.filter((r) => r.ok)).toHaveLength(5);
+      expect(did.filter((r) => !r.ok).map((r) => r.result)).toEqual([expect.stringContaining('5 times within a day')]);
+      await drop(id);
+    });
+
+    it('says what it couldn’t do, and resolves only what a person could', async () => {
+      const { id } = await make(acting({ status: 'resolved', statusNote: 'Fixed by the nightly restart' }, { conditions: 'titleLIKEflicker' }));
+      await runner.run();
+      const idle = await incident('Lights flicker');
+      const { id: working } = await make(acting({ status: 'resolved', statusNote: 'Fixed by the nightly restart' }, { conditions: 'titleLIKEhums^status=in_progress' }));
+      await runner.run();
+      const inc = await incident('The fan hums', { assignedGroupId: groupId });
+      await send('patch', `tickets/${inc.number}`, { assignedGroupId: groupId, assigneeId: agent.id }).expect(200);
+      await send('post', `tickets/${inc.number}/transitions`, { to: 'in_progress' }, agent.cookie).expect(200);
+      await runner.run();
+      expect((await runs(id))[0]).toMatchObject({ record: idle.number, ok: false, result: expect.stringContaining('cannot move') });
+      expect(await ticket(inc.number)).toMatchObject({ status: 'resolved', resolutionNote: 'Fixed by the nightly restart' });
+      await drop(id);
+      await drop(working);
+    });
+
+    it('does nothing once whoever saved it is no longer an admin, until one saves it again', async () => {
+      const { id } = await make(acting({ priority: 'P4' }, { conditions: 'titleLIKElantern' }));
+      await runner.run();
+      await db.execute(sql`update notification_rules set run_as_id = ${agent.id} where id = ${id}`);
+      const inc = await incident('A lantern');
+      await runner.run();
+      expect((await ticket(inc.number)).priority).toBe('P1');
+      const { body } = await get(`notification-rules/${id}`).expect(200);
+      expect(body.lastError).toContain('Save it again');
+      await send('patch', `notification-rules/${id}`, { active: true }).expect(200);
+      await runner.run();
+      expect((await ticket(inc.number)).priority).toBe('P4');
+      await drop(id);
+    });
+
+    it('refuses changes the records can’t take', async () => {
+      const refused = async (actions: object, over: object = {}) => JSON.stringify((await send('post', 'notification-rules', rule(acting(actions, over))).expect(400)).body);
+      expect(await refused({})).toContain('or what the rule changes');
+      expect(await refused({ priority: 'P2' }, { table: 'changes', conditions: '' })).toContain('priority');
+      expect(await refused({ status: 'closed' })).toContain('closed');
+      expect(await refused({ status: 'resolved' })).toContain('resolution');
+      expect(await refused({ fields: [{ key: 'u_nosuch', value: 'x' }] })).toContain('u_nosuch');
+      expect(await refused({ groupId: randomUUID() })).toContain('isn’t here any more');
+      expect(await refused({ note: '{{secret}}' })).toContain('{{secret}}');
+    });
+  });
 });

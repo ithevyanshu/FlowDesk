@@ -294,6 +294,11 @@ export class CloneService {
         custom: {},
       });
     });
+    // Nobody pays a test copy.
+    for (const o of tables.organisations) o.billing = {};
+    for (const d of tables.sales_documents) Object.assign(d.customer as object, { attention: '', email: '' });
+    // A payment's reference can name whoever paid.
+    for (const p of tables.sales_payments) p.reference = '';
     // Their old phone numbers and notes are in the history as well: it keeps that they changed.
     for (const a of tables.audit_log)
       if (a.entityType === 'contact') a.changes = null;
@@ -365,12 +370,20 @@ export class CloneService {
           description: '',
           lostReason: d.lostReason ? '(masked)' : '',
         });
+      for (const d of tables.sales_documents)
+        Object.assign(d, {
+          title: `${String(d.kind)} ${String(d.number ?? '')}`.trim(),
+          customer: { name: 'Customer', address: '', gstin: '', state: (d.customer as { state: string }).state, attention: '', email: '' },
+          lines: (d.lines as object[]).map((l) => ({ ...l, description: '(masked)' })),
+          terms: '',
+          cancelReason: d.cancelReason ? '(masked)' : '',
+        });
       for (const a of tables.activities)
         Object.assign(a, { title: `Activity: ${String(a.kind)}`, notes: '', customerNote: '' });
       // What companies were called is in the history too: theirs, and that of tickets and assets.
       for (const a of tables.audit_log) {
         const changes = a.changes as Record<string, unknown> | null;
-        if (a.entityType === 'company' || a.entityType === 'deal')
+        if (a.entityType && ['company', 'deal', 'quote', 'invoice'].includes(String(a.entityType)))
           a.changes = null;
         else
           for (const key of ['company', 'companies'])
@@ -763,12 +776,18 @@ export class CloneService {
       case 'mfa_recovery_codes':
         // Sealed for the account they were made for, on the server they were made on: carried over, they'd lock its owner out.
         return ctx.undo;
+      case 'saved_reports':
+        if (!ctx.undo && row.nextRunAt) {
+          if (!ctx.notes.some((n) => n.startsWith('Reports'))) ctx.notes.push('Reports arrived without their emails: save a report’s schedule again to send it from here.');
+          Object.assign(row, { nextRunAt: null, schedule: null });
+        }
+        return true;
       case 'notification_rules':
         // They take note of what's here before they tell anyone. A copy's email nobody until an admin there turns them on.
-        Object.assign(row, { startedAt: null, tellExisting: false, lastSentAt: null, lastError: null });
+        Object.assign(row, { startedAt: null, tellExisting: false, runAsId: null, lastSentAt: null, lastError: null });
         if (!ctx.undo) {
-          if (row.active && !ctx.notes.some((n) => n.startsWith('Notification rules')))
-            ctx.notes.push('Notification rules arrived switched off: turn on the ones you want here.');
+          if (row.active && !ctx.notes.some((n) => n.startsWith('Automation rules')))
+            ctx.notes.push('Automation rules arrived switched off: turn on the ones you want here.');
           row.active = false;
         }
         return true;

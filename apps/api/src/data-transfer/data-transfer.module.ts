@@ -4,6 +4,7 @@ import { FieldsModule } from '../fields/fields.module.js';
 import { KbModule } from '../kb/kb.module.js';
 import { TimeModule } from '../time/time.module.js';
 import { AssetsModule } from '../assets/assets.module.js';
+import { BillingModule } from '../billing/billing.module.js';
 import { CrmModule } from '../crm/crm.module.js';
 import { ChangesModule } from '../changes/changes.module.js';
 import { ProblemsModule } from '../problems/problems.module.js';
@@ -25,11 +26,13 @@ import { ImportService } from './import.service.js';
     ChangesModule,
     AssetsModule,
     CrmModule,
+    BillingModule,
     TimeModule,
     RoutingModule,
     KbModule,
   ],
   controllers: [DataTransferController],
   providers: [ExportService, ImportService],
+  exports: [ExportService],
 })
 export class DataTransferModule {}

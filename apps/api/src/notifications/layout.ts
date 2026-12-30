@@ -11,10 +11,12 @@ export interface EmailContent {
   actions?: { url: string; label: string; quiet?: boolean }[];
   /** The paragraphs after the first are someone's words, shown as a quotation. */
   quote?: boolean;
+  /** Shown after the paragraphs. Numbers are lined up on the right. */
+  table?: { columns: string[]; rows: (string | number)[][] };
 }
 
 /** Every FlowDesk email: a greeting, a sentence or two, one button, and why it was sent. */
-export function layout({ name, lines, quote, actions = [], button, about, why }: EmailContent & { name: string; button: { url: string; label: string }; about: string; why: string }) {
+export function layout({ name, lines, quote, table, actions = [], button, about, why }: EmailContent & { name: string; button: { url: string; label: string }; about: string; why: string }) {
   const [first, ...rest] = lines;
   return html`
     <div style="font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1c2430; max-width: 560px; line-height: 1.5;">
@@ -26,6 +28,19 @@ export function layout({ name, lines, quote, actions = [], button, about, why }:
           ? html`<blockquote style="margin: 0 0 16px; padding: 8px 16px; border-left: 3px solid #9db8e3; color: #4a5562; white-space: pre-wrap;">${line}</blockquote>`
           : html`<p>${line}</p>`,
       )}
+      ${table
+        ? html`<table style="border-collapse: collapse; font-size: 14px; margin: 0 0 16px;">
+            <tr>
+              ${table.columns.map((c) => html`<th style="text-align: left; padding: 6px 12px 6px 0; border-bottom: 2px solid #d5dbe3;">${c}</th>`)}
+            </tr>
+            ${table.rows.map(
+              (row) =>
+                html`<tr>
+                  ${row.map((cell) => html`<td style="padding: 6px 12px 6px 0; border-bottom: 1px solid #e6eaef; vertical-align: top; ${typeof cell === 'number' ? 'text-align: right;' : ''}">${typeof cell === 'number' ? cell.toLocaleString('en-IN') : cell}</td>`)}
+                </tr>`,
+            )}
+          </table>`
+        : ''}
       ${actions.length
         ? html`<p style="margin: 24px 0;">
             ${actions.map(

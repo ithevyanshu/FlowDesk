@@ -137,6 +137,12 @@ export class FieldsService implements OnModuleInit {
     return merged.custom;
   }
 
+  /** Refuses values the added columns can't take, or columns that aren't there. */
+  check(table: CustomTable, custom: Record<string, unknown>) {
+    const merged = mergeCustom(this.fields(table), {}, custom);
+    if (!merged.ok) throw new BadRequestException(merged.error);
+  }
+
   /** A record's built-in field values, by the names field rules use. */
   valuesOf(table: CustomTable, record: Record<string, unknown>) {
     return Object.fromEntries(TABLES[table].fields.map((f) => [f.key, record[f.prop]]));

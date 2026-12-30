@@ -80,7 +80,7 @@ export function NotificationBell() {
             )}
           </div>
           {failed && <p role="alert">Could not load your notifications. They’ll be tried again in a minute.</p>}
-          {inbox?.items.length === 0 && <p className="muted">Nothing yet. What your workspace’s notification rules tell you shows up here.</p>}
+          {inbox?.items.length === 0 && <p className="muted">Nothing yet. What your workspace’s automation rules tell you shows up here.</p>}
           {!!inbox?.items.length && (
             <ul>
               {inbox.items.map((n) => (

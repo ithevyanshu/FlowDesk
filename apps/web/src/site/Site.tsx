@@ -21,6 +21,12 @@ interface Props {
  * The public face of FlowDesk: what it is, how to run it, help and the legal pages, and
  * sign-up for a new workspace. Signed-in people see the same pages, with a way back to the app.
  */
+/** A page of the desk opened signed out, from an email or an asset's label: they sign in, then go on to it. */
+function SignInFirst() {
+  const { pathname, search } = useLocation()
+  return <Navigate to={`/sign-in?${new URLSearchParams({ to: pathname + search })}`} replace />
+}
+
 export default function PublicSite({ user, signIn, forgot }: Props) {
   const { pathname } = useLocation()
   useEffect(() => {
@@ -43,7 +49,7 @@ export default function PublicSite({ user, signIn, forgot }: Props) {
                 <Route path="/help" element={<Help />} />
                 <Route path="/terms" element={<Terms />} />
                 <Route path="/privacy" element={<Privacy />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
+                <Route path="*" element={<SignInFirst />} />
               </Routes>
             </main>
             <SiteFooter />
@@ -505,11 +511,13 @@ function Privacy() {
         <li>Account details: name, email, roles and a hashed password, never the password itself. With two-step sign-in, also the key your authenticator app uses, encrypted, and hashed recovery codes.</li>
         <li>What you write and attach in tickets, comments, subtasks, articles and the workspace’s other records, such as assets, changes and time logged.</li>
         <li>Emails to a workspace’s support address, if it connects one: the text and files become a ticket or a reply, and we list who sent what, and when. An email nothing proves is from its sender is only listed until an admin lets it in.</li>
-        <li>Customers, if a workspace keeps them: the names, emails, phone numbers, job titles and employers of people it deals with, notes about them, what they ask in their portal, and its calls, meetings and deals with them.</li>
+        <li>Customers, if a workspace keeps them: the names, emails, phone numbers, job titles and employers of people it deals with, notes about them, what they ask in their portal, and its calls, meetings and deals with them. Also the quotes and invoices it makes for them: names, addresses, GSTINs, emails, amounts and payments.</li>
         <li>Employees, if a workspace keeps their records: job, department, manager and work contact details; employment type, status and dates; and private details, which are date of birth, home address, emergency contact, bank account, PAN and UAN. Also their leave: dates, type, balances and the reason they gave, which may say something about their health; and, if the employer keeps attendance, when they came in and left, never where from; and, if it works out pay here, what they’re paid and what’s taken off; and their goals and reviews. Private details, pay, reviews, reasons for leave and documents about them, such as contracts and identity papers, are stored encrypted.</li>
         <li>Job candidates, if a workspace hires with FlowDesk: name, email, phone, CV, where they came from, notes, interviews and what interviewers thought, and any offer. Everything but the name and how far they are is stored encrypted.</li>
         <li>Conversations with AI agents, if a workspace adds one: the messages and what the agent looked up or did.</li>
         <li>Notifications: what your workspace’s rules told you about its records, by email or under the bell, and whether you’ve read it.</li>
+        <li>Reports people make, and who gets each one by email.</li>
+        <li>Messages sent to other systems your workspace’s admins connect.</li>
         <li>A history of changes, so every record shows who did what and when.</li>
         <li>Sign-in sessions, held in a cookie that only keeps you signed in. No advertising or tracking cookies. Your browser also remembers choices such as the theme and your recent pages.</li>
         <li>Server logs, to keep the service running and find faults.</li>
@@ -517,7 +525,7 @@ function Privacy() {
 
       <h2>If you’re a customer or contact of a workspace</h2>
       <p>
-        An organisation using FlowDesk may keep your details without you having an account here. It decides what it keeps and why, so ask it first. It can correct your details, or erase them from its customer records for good. That doesn’t change tickets that mention you, so ask about those too. If it gives you a customer portal, you see your own tickets there, your company’s if it allows that, and nothing it hasn’t chosen to show customers.
+        An organisation using FlowDesk may keep your details without you having an account here. It decides what it keeps and why, so ask it first. It can correct your details, or erase them from its customer records for good. That doesn’t change tickets that mention you, so ask about those too. Quotes and invoices stay for its accounts, without your name as the contact and your email. If it gives you a customer portal, you see your own tickets there, your company’s if it allows that, and nothing it hasn’t chosen to show customers.
       </p>
 
       <h2>If you applied for a job</h2>
@@ -537,6 +545,9 @@ function Privacy() {
       <p>
         People in your own workspace, as its admins allow, and customers it lets into its portal, who see only what’s meant for them. Nobody in another workspace, unless an admin copies or moves yours there. We don’t sell it. The server runs on <Fill>{OPERATOR.host}</Fill>, in its <Fill>{OPERATOR.region}</Fill> region, and emails go out through <Fill>{OPERATOR.emailProvider}</Fill>.
       </p>
+      <p>
+        An admin can also have FlowDesk tell another system when a ticket, asset, customer or other record is added or changed. That system then receives the record’s details and who changed it, and its owner decides what happens to them. Employee records are never sent this way.
+      </p>
 
       <h2>AI agents</h2>
       <p>
@@ -549,7 +560,8 @@ function Privacy() {
       <ul>
         <li>What you typed to create a workspace, if you never opened the link: deleted after a day, when the next person signs up.</li>
         <li>AI conversations: 90 days after they start.</li>
-        <li>Notifications: 90 days.</li>
+        <li>Notifications, and what your workspace’s rules changed: 90 days.</li>
+        <li>Messages sent to other systems: 30 days here.</li>
         <li>The list of emails received: a year, while the mailbox stays connected. Tickets made from them stay.</li>
         <li>Server logs: 30 days.</li>
         <li>Records of people who have left their employer: as long as the employer decides. It deletes them.</li>

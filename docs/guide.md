@@ -163,22 +163,42 @@ How it's sent:
 - **Production:** set `SMTP_URL` (STARTTLS on 587), `MAIL_FROM` and `APP_URL`. Encryption is required unless `SMTP_STARTTLS` says otherwise; only a server on this machine and the pilot's Mailpit go without. Apply the outbox's schema on deploy with `npx @nestjs/outbox migrate`, next to the Drizzle migrations. `OUTBOX_RELAY=off` and `MAIL_WORKER=off` turn off handing on and sending in a process that shouldn't do them.
 - Migration `0003_sent_emails` adds `sent_emails`. The outbox keeps its own tables in the `nest_outbox` schema.
 
-### Notification rules
+### Automation rules
 
-*Platform, Notification rules* (`/notification-rules`, admins only) tells people when a record starts to meet conditions you choose: every P1 incident to the managers, a warranty that ends in the next 30 days to whoever has the asset, a ticket nobody has touched for 4 hours to its group.
+*Platform, Automation rules* (`/notification-rules`, admins only) tells people, changes the record, or both, when a record starts to meet conditions you choose: every P1 incident to the managers, a warranty that ends in the next 30 days to whoever has the asset, a ticket nobody has touched for 4 hours to its group.
 
 - **What it watches:** incidents, service requests, subtasks, problems, changes, assets, companies, contacts or deals, with the same conditions as that list's *Filter*. No conditions means every new record. The form shows how many records meet them now. Employee records aren't offered: admins can't open them, and HR has its own reminders.
 - **Who it tells:** people on the record (whoever it's assigned to, the requester, the owner, everyone in its group, the group's manager, whoever created it), people and groups you name, and everyone with a role. Each person hears only about records they can open, checked again as an email is sent. Unlike the emails above, the person who made the change hears too, if the rule tells them.
 - **What it says:** a subject and a message, which can use `{{number}}`, `{{title}}`, `{{status}}` and `{{priority}}` where the table has them. It arrives by email, under the bell in the top bar, or both. Customers get the email only, without the priority or the rule's name.
 - **How often:** once, when a record starts to meet the conditions; again only if it stops and later meets them. *Remind them* repeats it while the record still does. More than 5 records for one person in one check become a single notification that lists them.
 - **Records that already meet the conditions** when a rule is made, turned on or gets new conditions aren't told about, unless you tick that box.
+- **What it changes.** A rule can also assign the record, change its fields, or add a subtask or an activity, depending on the table. It makes the changes as the admin who last saved the rule, so it can do what that admin can and nothing more, and that admin isn't emailed about records it assigns to them. The record's history names the rule. A rule needs someone to tell or something to change; only one that tells people needs a subject.
+- **Limits on changes:** 100 records in one check, and 5 changes a day to one record by one rule, so two rules can't push a record back and forth for ever. What a rule did is on its page for 90 days.
 - *Send me a test* sends you, and nobody else, what it would say. *Told lately* on the rule shows who heard what.
 
-Rules are checked every minute against what's stored, so it doesn't matter whether a record was changed on a page, by an import or by email. If a check fails (the module was turned off, or a field it uses was deleted), the rule's page says why and the other rules carry on. A workspace can have 50 rules. Config sets carry them, naming people by email and groups by name. A clone brings them switched off.
+Rules are checked every minute against what's stored, so it doesn't matter whether a record was changed on a page, by an import or by email. If a check fails (the module was turned off, or a field it uses was deleted), the rule's page says why and the other rules carry on. A workspace can have 50 rules. Config sets carry them, naming people by email and groups by name; one that changes records leaves them alone until an admin there saves it, and its page says so. A clone brings them switched off.
 
 The bell shows the last 30, with how many are unread; it looks again every minute. Notifications are deleted after 90 days, and erasing a contact deletes the ones about them.
 
-For developers: `src/notification-rules/`. `rule-tables.ts` says which people and words each table has, `RuleRecords` finds records through the lists' own `listWhere`, so access rules apply, and `RuleRunner` compares them with `notification_matches`. A check takes up to 1,000 records a rule; the ones with nobody to tell wait behind the rest. A BullMQ job runs it (`NOTIFICATION_RULES=off` to stop it). Migrations `0046_notification_rules` and `0048_rule_turns`.
+For developers: `src/notification-rules/`. `rule-tables.ts` says which people and words each table has, `RuleRecords` finds records through the lists' own `listWhere`, so access rules apply, and `RuleRunner` compares them with `notification_matches`. A check takes up to 1,000 records a rule; the ones with nobody to tell wait behind the rest. A BullMQ job runs it (`NOTIFICATION_RULES=off` to stop it). `RuleActionsService` makes the changes through each table's own service, so validation and access rules apply. Migrations `0046_notification_rules`, `0048_rule_turns` and `0049_rule_actions`.
+
+### Webhooks
+
+*Platform, Webhooks* (`/webhooks`, admins only) tells another system when a record is added or changed. Each webhook has an address and the tables it covers: the nine that automation rules cover, never employee records. A workspace can have 20.
+
+FlowDesk sends a `POST` with JSON: `{id, event, at, workspace, record, action, changes, by}`, where `record` holds its Sys ID, number, main words and `url`. Anything in the 200s counts as received. It waits 10 seconds, doesn't follow redirects, and tries again after 1, 5, 30 and 120 minutes. After 3 days of nothing but failures the webhook is switched off, and its page says why. Its messages stay on that page for 30 days, with *Send again*.
+
+**Check that a message is from FlowDesk.** The secret is shown once, when the webhook is made. Each message has the headers `X-FlowDesk-Event`, `X-FlowDesk-Delivery` and `X-FlowDesk-Signature: t=<seconds>,v1=<hex>`. The hex is the HMAC-SHA256, with that secret, of `<seconds>.<body>`, using the body exactly as it arrived:
+
+```js
+const [t, v1] = header.split(',').map((part) => part.slice(part.indexOf('=') + 1));
+const expected = createHmac('sha256', secret).update(`${t}.${rawBody}`).digest('hex');
+const genuine = v1.length === expected.length && timingSafeEqual(Buffer.from(v1), Buffer.from(expected)) && Math.abs(Date.now() / 1000 - Number(t)) < 300;
+```
+
+A message can arrive twice, or after a newer one: use `X-FlowDesk-Delivery` to skip repeats and `at` for the order.
+
+Addresses must be `https://` and may not be on this machine or a private network. `WEBHOOK_PRIVATE_HOSTS=on` allows private ones, over plain `http://` too; leave it off where strangers can make workspaces. `SECRETS_KEY` must be set, because secrets are stored encrypted. `WEBHOOKS=off` stops sending. Clones and config sets don't carry webhooks. `src/webhooks/`, `src/connections/outbound.ts`, migration `0050_webhooks`.
 
 ## Requester portal and knowledge base (ITSM-12)
 
@@ -231,6 +251,12 @@ It's kept per person (the `homepage` setting), and `/` and the logo at the desk 
 API:
 - `GET /api/reports/summary?from=&to=`, for staff
 - the ticket list takes `sla=at_risk` or `sla=breached`
+
+### Reports people make
+
+Anyone on the desk can make a report (`/reports`): a table, conditions, and either a list with the columns they pick or totals by a group. A report is private or shared with the desk. Whoever opens one sees only the records their own access allows, so two people can see different numbers. *Download CSV* gives the same rows.
+
+A report can be emailed daily, on weekdays, weekly or monthly to up to 50 people, each getting it with their own access. An email has the first 50 rows and 8 columns, and links to the rest. Anyone who gets one can choose *Stop emailing me*. Employee records aren't offered. `REPORT_EMAILS=off` stops the emails. `src/saved-reports/`, migration `0051_saved_reports`.
 
 ## Testing and the pilot (ITSM-14)
 
@@ -394,7 +420,7 @@ The API is `POST /api/import/<table>` with `{ format, content, filename?, mappin
 **Administration → Config sets** (`/config-sets`, admins only) moves setup from one FlowDesk to another: build a catalog item on test, then move exactly that change to production. FlowDesk's take on update sets.
 
 **Recording.** Setup changes are recorded as you make them:
-- what's recorded: groups, categories, catalog items and their approvers, SLA definitions, fields and field rules, access rules, list layouts, topics, menu sections and notification rules;
+- what's recorded: groups, categories, catalog items and their approvers, SLA definitions, fields and field rules, access rules, list layouts, topics, menu sections and automation rules;
 - where it goes: your *current* set, shown in the top bar as "Config set: …". With none chosen, changes go to the workspace's **Default** set, so nothing is lost;
 - one entry per record: editing a record again replaces its entry with the latest state.
 
@@ -407,7 +433,7 @@ Every service that writes these tables calls `ConfigRecorder` in the same transa
 2. **Export** it as a `.configset.json` file. Records the set points at but doesn't carry come along as they are now, "included because" the record that needs them (a group a category routes to, for example).
 3. **Retrieve** the file on the other instance. Nothing changes yet.
 4. **Preview.** Each entry shows create, update, delete, no change, **conflict** (changed on both sides, or here already with different settings), **missing reference** (points at someone or something that isn't here) or **can't be applied**. A conflict needs a choice: take the set's version, or skip it. A missing or failing row must be skipped.
-5. **Commit.** The changes are applied in one transaction, in dependency order (groups, categories, catalog, SLAs, fields, access rules, layouts, topics, menu sections, notification rules), through each screen's own validation. The commit is recorded in the committer's current set, so a set can move test → staging → production.
+5. **Commit.** The changes are applied in one transaction, in dependency order (groups, categories, catalog, SLAs, fields, access rules, layouts, topics, menu sections, automation rules), through each screen's own validation. The commit is recorded in the committer's current set, so a set can move test → staging → production.
 6. **Back out.** Each record is put back as it was before the commit. This is refused if any of them changed since.
 
 **Matching.** FlowDesk remembers which record here each record from another instance became (`transfer_links`), so later sets update the same record even after a rename. The first time, records are matched by name (an SLA by priority, type and name; a field by table and key; an access rule by what it covers).
@@ -645,6 +671,8 @@ An **asset** is something the desk looks after: a laptop, a server, an applicati
 - **Tickets.** Incidents, requests, problems and changes can each name any number of assets, from either side. It takes write access to the ticket and read access to the asset. Both histories record it, and requesters don't see it. An asset's page shows the tickets about it that you may open.
 - **Impact.** *Also affects* on a ticket or an asset lists whatever depends on it or runs on it, directly or through others (`src/assets/asset-graph.ts`). *Connects to* doesn't count, and retired assets aren't listed.
 
+- **Labels.** *Print labels* on the list (`/assets/labels`) makes a label with a QR code, the tag and the name for each asset in the view, up to 500; *Print label* on an asset makes one. Choose A4 sheets of 24, 21 or 65, or a 62 × 29 mm roll, and how many labels on the first sheet are used already. Print at 100%, without margins. Scanning a label with a phone's camera opens the asset, after signing in. The code holds the address you print from, so print from the address phones can reach, not `localhost`.
+
 Access rules cover the `assets` table: asset managers, managers and admins read, create and change them by default; viewers and change managers read them. Assets are found by global search (tag, name, serial number), copied by cloning, and can be exported and imported. An import matches by asset tag; each class's details are columns called `class_` and the detail's key. Relationships are exported but not imported. Asset classes aren't part of config sets.
 
 `GET`/`POST /api/assets`, `GET`/`PATCH /api/assets/:ref` (Sys ID or tag), `GET …/activity`, `GET …/graph`, `POST …/relations`, `POST …/relations/remove`, `POST …/links`, `DELETE …/links/:record`, `GET /api/assets/linked/:record`, and `GET`/`POST /api/asset-classes`, `PUT /api/asset-classes/:id`. Migration `0024_assets`.
@@ -692,6 +720,20 @@ With the CRM on, a ticket may be for a company and one of its contacts. Tickets 
 Deals take custom fields, condition filters, global search and export; there's no import. Clones carry deals and stages, and a test clone masks titles, descriptions, reasons and history. A clone file made before migration `0031_sales` restores without stages: an admin adds them before the first deal. Stages aren't part of config sets.
 
 `GET`/`POST /api/deals`, `GET /api/deals/summary` (count and value by stage, with the list's filters), `GET /api/deals/owners`, `GET`/`PATCH /api/deals/:ref` (Sys ID or number), `GET …/activity`. The list takes `kind=` (open, won, lost), `stage=`, `owner=` (me, none or a Sys ID), `company=`, `contact=`, `closeBefore=` and `quiet=true`. `GET`/`POST /api/deal-stages`, `PUT /api/deal-stages/order`, `PATCH`/`DELETE /api/deal-stages/:id`. Migration `0031_sales` adds both tables, the role, the stages and the rules to every workspace. Back up before applying it to the pilot.
+
+### Quotes and invoices
+
+- **Billing settings** (`/crm/billing-settings`, admins) say who quotes and invoices are from: legal name, address, GSTIN, how to pay, terms, how long quotes stay open and customers have to pay, and what invoice numbers start with. An address is needed before the first invoice is issued.
+- **Quotes** (`/crm/quotes`) are numbered `QUO0001001`. Start one from a deal, a company or the list; it fills in the customer from their last quote or invoice, or from the company. A quote is a draft, then sent, then accepted or declined. Only a draft can be changed; *Change it* makes a sent one a draft again. *Make an invoice* copies an accepted quote into a draft invoice.
+- **Invoices** (`/crm/invoices`) have no number until they're issued. Then they get the next one of the financial year, such as `INV-2627-00001`, and today's date, and can't be changed: who they're from is kept as it was that day. Numbers have no gaps, and a cancelled invoice keeps its number. To correct one, cancel it and make another. One with payments can't be cancelled until they're removed.
+- **Payments** are recorded by hand, in parts if need be, never more than is owed. An invoice paid in full becomes *Paid*. One past its due date shows as *Overdue*. FlowDesk doesn't take payments.
+- **Tax.** With a GSTIN in the settings, invoices are titled *Tax invoice*, and the customer's state decides between CGST with SGST (or UTGST) and IGST. Without one, each line's tax is just *Tax*. Each line's tax is rounded to the paisa. FlowDesk doesn't register e-invoices (IRN), file returns or make credit notes: have an accountant check your first invoices.
+- **Sending.** *Email it* sends the lines, totals and how to pay in the body of an email, with replies going to the address in the settings or to the sender. It refuses a contact marked *Asked not to be emailed*. For a PDF, choose *Print or save as PDF*.
+- **Who may do what.** By default managers, sales managers and admins see, make and change all of them. Sales people make quotes, see and change their own, and see the invoices they own; one made from a deal belongs to the deal's owner. These are access rules on the `quotes` and `invoices` tables. Agents and customers see none.
+
+Both have condition filters, search and export, with no import or custom fields. Erasing a contact removes their name and email from the quotes and invoices, which stay, made out to the company. A clone carries them; a test clone masks them and clears the billing settings. Automation rules, webhooks and reports don't cover them, and customers don't see them in the portal.
+
+`GET`/`PATCH /api/billing/settings`. `GET`/`POST /api/billing/quotes`, `GET`/`PATCH …/:ref` (Sys ID or number), `GET …/activity`, `POST …/status`, `…/send`, `…/cancel`, `…/invoice`; the same for `/api/billing/invoices`, with `POST …/issue`, `POST …/payments` and `DELETE …/payments/:id` instead of `status` and `invoice`. Lists take `status=`, `late=true`, `owner=`, `company=` and `deal=`. `src/billing/`; amounts are exact integers in `amounts.ts`, never floats. Migration `0052_quotes_invoices` adds the tables and the rules to every workspace. Back up before applying it to the pilot.
 
 ### Activities and follow-ups
 

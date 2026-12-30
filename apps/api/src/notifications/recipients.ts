@@ -23,7 +23,7 @@ export class Recipients {
   ) {}
 
   async for(event: NotificationEvent): Promise<string[]> {
-    const { ids, actor } = 'ticketId' in event ? await this.forTicket(event) : 'changeId' in event ? await this.forChange(event) : 'noticeId' in event ? await this.forService(event) : { ids: 'hrId' in event ? event.userIds : ['notificationId' in event ? event.userId : event.ownerId], actor: null };
+    const { ids, actor } = 'ticketId' in event ? await this.forTicket(event) : 'changeId' in event ? await this.forChange(event) : 'noticeId' in event ? await this.forService(event) : { ids: 'hrId' in event || 'reportId' in event ? event.userIds : ['notificationId' in event ? event.userId : event.ownerId], actor: null };
     const wanted = [...new Set(ids.filter((id): id is string => !!id && id !== actor))];
     if (!wanted.length) return [];
     const active = await this.db

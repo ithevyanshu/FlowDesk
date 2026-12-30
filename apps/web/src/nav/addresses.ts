@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router'
 /** What's under the HR portal itself; everything else that was under /people is about employees. */
 const HR_SECTIONS = new Set(['me', 'leave', 'attendance', 'payslips', 'reviews', 'openings', 'candidates', 'interviews', 'tasks', 'corrections', 'checklists', 'payroll', 'setup'])
 /** The pages about customers and deals that the desk (/deals) and the CRM workspace (/crm/deals) both have. */
-const SHARED = '(pipeline|deals|deal-stages|follow-ups|companies|contacts)(?=[/?#]|$)'
+const SHARED = '(pipeline|deals|deal-stages|quotes|invoices|billing-settings|follow-ups|companies|contacts)(?=[/?#]|$)'
 const DESK_PAGE = new RegExp(`^/${SHARED}`)
 const CRM_PAGE = new RegExp(`^/crm/${SHARED}`)
 /** HR's pages are at /people in the desk: /people/EMP0001001 and /people/leave are /hr/people/EMP0001001 and /hr/leave in the HR portal. */

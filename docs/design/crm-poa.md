@@ -120,7 +120,7 @@ Each phase needs a database backup first, the full test run, and a pilot refresh
 
 ## Not included
 
-Marketing campaigns, quotes and invoices, telephone integration, reading personal inboxes, AI lead scoring, and several currencies. They can be planned later if people ask for them.
+Marketing campaigns, telephone integration, reading personal inboxes, AI lead scoring, and several currencies. They can be planned later if people ask for them. Quotes and invoices were on this list, and were added in December 2026: see the guide.
 
 ## Decisions needed
 

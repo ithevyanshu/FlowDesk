@@ -18,6 +18,7 @@ import {
   ticketSlas,
   topics,
   users,
+  type SalesDocumentKind,
 } from '../database/schema.js';
 import { AccessService } from '../access/access.service.js';
 import { KbService } from '../kb/kb.service.js';
@@ -26,6 +27,8 @@ import { AssetsService } from '../assets/assets.service.js';
 import { CompaniesService } from '../crm/companies.service.js';
 import { ContactsService } from '../crm/contacts.service.js';
 import { DEAL_NUMBER } from '../crm/deals.schemas.js';
+import { INVOICE_NUMBER, QUOTE_NUMBER } from '../billing/billing.schemas.js';
+import { SalesDocumentsService } from '../billing/sales-documents.service.js';
 import { DealsService } from '../crm/deals.service.js';
 import { COMPANY_NUMBER } from '../crm/crm.schemas.js';
 import { ChangesService } from '../changes/changes.service.js';
@@ -48,7 +51,7 @@ export interface SearchHit {
 }
 
 export interface SearchGroup {
-  type: 'tickets' | 'subtasks' | 'problems' | 'changes' | 'assets' | 'companies' | 'contacts' | 'deals' | 'articles' | 'people';
+  type: 'tickets' | 'subtasks' | 'problems' | 'changes' | 'assets' | 'companies' | 'contacts' | 'deals' | 'quotes' | 'invoices' | 'articles' | 'people';
   label: string;
   items: SearchHit[];
   /** How many there are in all, where the list can tell. */
@@ -65,6 +68,7 @@ const CHANGE_NUMBER = /^CHG\d{7,}$/i;
 const assetHit = (a: { id: string; tag: string; name: string }) => ({ table: 'assets', id: a.id, number: a.tag, title: a.name, url: `/assets/${a.tag}` });
 const companyHit = (c: { id: string; number: string; name: string }) => ({ table: 'companies', id: c.id, number: c.number, title: c.name, url: `/crm/companies/${c.number}` });
 const contactHit = (c: { id: string; name: string; company: { name: string } | null }) => ({ table: 'contacts', id: c.id, title: c.name, detail: c.company?.name, url: `/crm/contacts/${c.id}` });
+const documentHit = (kind: SalesDocumentKind, d: { id: string; number: string | null; title: string; status: string }): SearchHit => ({ table: `${kind}s`, id: d.id, number: d.number ?? undefined, title: d.title, detail: d.status, url: `/crm/${kind}s/${d.number ?? d.id}` });
 const dealHit = (d: { id: string; number: string; title: string; stage: { name: string } }) => ({ table: 'deals', id: d.id, number: d.number, title: d.title, detail: d.stage.name, url: `/crm/deals/${d.number}` });
 const likeContains = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
@@ -97,6 +101,7 @@ export class SearchService {
     private readonly companies: CompaniesService,
     private readonly contacts: ContactsService,
     private readonly deals: DealsService,
+    private readonly documents: SalesDocumentsService,
     private readonly kb: KbService,
   ) {}
 
@@ -147,6 +152,8 @@ export class SearchService {
       async (id) => companyHit(await this.companies.findOne(user, id)),
       async (id) => contactHit(await this.contacts.findOne(user, id)),
       async (id) => dealHit(await this.deals.findOne(user, id)),
+      async (id) => documentHit('quote', await this.documents.findOne(user, 'quote', id)),
+      async (id) => documentHit('invoice', await this.documents.findOne(user, 'invoice', id)),
       async (id) => {
         const [row] = await this.db
           .select({ slug: kbArticles.slug })
@@ -223,6 +230,8 @@ export class SearchService {
                 ? await quietly(async () => companyHit(await this.companies.findOne(user, q)))
                 : DEAL_NUMBER.test(q) && this.access.can(user, 'deals', 'read')
                   ? await quietly(async () => dealHit(await this.deals.findOne(user, q)))
+                  : QUOTE_NUMBER.test(q) || INVOICE_NUMBER.test(q)
+                    ? await quietly(async () => documentHit(QUOTE_NUMBER.test(q) ? 'quote' : 'invoice', await this.documents.findOne(user, QUOTE_NUMBER.test(q) ? 'quote' : 'invoice', q)))
                   : // An asset's tag can look like any word, so only one that exists counts.
                     ASSET_TAG.test(q)
                     ? await quietly(async () => assetHit(await this.assets.findOne(user, q)))
@@ -230,7 +239,7 @@ export class SearchService {
     // A Sys ID names one record: the groups would only repeat it.
     if (isSysId(q)) return { query: q, exact, groups: [] };
 
-    const groups = await Promise.all([this.ticketHits(user, q, limit), this.subtaskHits(user, q, limit), this.problemHits(user, q, limit), this.changeHits(user, q, limit), this.assetHits(user, q, limit), this.companyHits(user, q, limit), this.contactHits(user, q, limit), this.dealHits(user, q, limit), this.articleHits(user, q, limit), this.peopleHits(user, q, limit)]);
+    const groups = await Promise.all([this.ticketHits(user, q, limit), this.subtaskHits(user, q, limit), this.problemHits(user, q, limit), this.changeHits(user, q, limit), this.assetHits(user, q, limit), this.companyHits(user, q, limit), this.contactHits(user, q, limit), this.dealHits(user, q, limit), this.documentHits(user, 'quote', q, limit), this.documentHits(user, 'invoice', q, limit), this.articleHits(user, q, limit), this.peopleHits(user, q, limit)]);
     return { query: q, exact, groups: groups.filter((g): g is SearchGroup => !!g && g.items.length > 0) };
   }
 
@@ -299,6 +308,13 @@ export class SearchService {
     const page = await quietly(() => this.deals.findAll(user, { q, page: 1, pageSize: limit }));
     if (!page) return null;
     return { type: 'deals', label: 'Deals', total: page.total, more: `/crm/deals?kind=&q=${encodeURIComponent(q)}`, items: page.items.map(dealHit) };
+  }
+
+  private async documentHits(user: User, kind: SalesDocumentKind, q: string, limit: number): Promise<SearchGroup | null> {
+    const page = await quietly(() => this.documents.findAll(user, kind, { q, page: 1, pageSize: limit }));
+    if (!page) return null;
+    const type = kind === 'quote' ? ('quotes' as const) : ('invoices' as const);
+    return { type, label: kind === 'quote' ? 'Quotes' : 'Invoices', total: page.total, more: `/crm/${type}?status=&q=${encodeURIComponent(q)}`, items: page.items.map((d) => documentHit(kind, d)) };
   }
 
   private async contactHits(user: User, q: string, limit: number): Promise<SearchGroup | null> {

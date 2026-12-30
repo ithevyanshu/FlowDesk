@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Plus, X } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router'
 import { api, ApiError, formatDate, ROLE_LABEL, type Group, type User } from '../api'
 import { decodeConditions, encodeConditions, type Condition } from '../conditions'
 import { useTables } from '../fields'
 import { blank, complete, ConditionRows } from '../FilterBuilder'
 import { Link } from '../nav/Link'
-import { RULE_TABLE_LABEL, ruleFields, type RuleDetail, type RuleInput, type RuleOptions, type RuleTable } from '../notificationRules'
+import { changesRecords, NO_ACTIONS, RULE_TABLE_LABEL, ruleFields, type RuleDetail, type RuleInput, type RuleOptions, type RuleTable } from '../notificationRules'
+import { Picker } from '../Picker'
 import { Notice, RecordHeader } from '../Record'
 import { ErrorLine, Loading, useRun } from '../RecordParts'
+import { RuleActionsEditor } from '../RuleActionsEditor'
 
 const LISTS: Record<RuleTable, string> = {
   incidents: '/incidents',
@@ -21,7 +23,7 @@ const LISTS: Record<RuleTable, string> = {
   contacts: '/contacts',
   deals: '/deals',
 }
-const BACK = { to: '/notification-rules', label: 'Notification rules' }
+const BACK = { to: '/notification-rules', label: 'Automation rules' }
 const subjectFor = (table: RuleTable) => (table === 'contacts' ? '{{title}}' : '{{number}}: {{title}}')
 const NEW: RuleInput = {
   name: '',
@@ -34,6 +36,7 @@ const NEW: RuleInput = {
   inApp: true,
   repeatHours: null,
   tellExisting: false,
+  actions: NO_ACTIONS,
   active: true,
 }
 const REPEATS: [number, string][] = [
@@ -44,7 +47,7 @@ const REPEATS: [number, string][] = [
   [168, 'Every week'],
 ]
 
-/** One notification rule: what it watches, who it tells, and what it says. */
+/** One rule: what it watches, what it does to the record, who it tells, and what it says. */
 export default function NotificationRuleForm({ me }: { me: User }) {
   const { id } = useParams()
   const { tables } = useTables()
@@ -66,7 +69,7 @@ export default function NotificationRuleForm({ me }: { me: User }) {
   if (!options || (id && !rule) || !tables.incidents)
     return (
       <section className="narrow-wide">
-        <RecordHeader back={BACK} title="Notification rule" />
+        <RecordHeader back={BACK} title="Automation rule" />
         {error ? <ErrorLine>{error}</ErrorLine> : <Loading />}
       </section>
     )
@@ -88,6 +91,8 @@ function RuleEditor({ me, rule, options, people, groups, onSaved }: { me: User; 
     setDraft((d) => ({ ...d, ...change }))
   }
   const tell = (change: Partial<RuleInput['recipients']>) => set({ recipients: { ...draft.recipients, ...change } })
+  const { people: onIt, userIds, groupIds, roles } = draft.recipients
+  const tells = !!(onIt.length || userIds.length || groupIds.length || roles.length)
   const about = options.tables.find((t) => t.key === draft.table)!
   const conditions = encodeConditions(rows)
   const ready = rows.every(complete)
@@ -123,6 +128,8 @@ function RuleEditor({ me, rule, options, people, groups, onSaved }: { me: User; 
     setRows([])
     set({
       table,
+      // Another table has other fields and statuses: only what it does afresh can be right.
+      actions: NO_ACTIONS,
       recipients: { ...draft.recipients, people: draft.recipients.people.filter((p) => next.people.some((x) => x.key === p)) },
       ...(draft.subject === subjectFor(draft.table) && { subject: subjectFor(table) }),
     })
@@ -140,8 +147,8 @@ function RuleEditor({ me, rule, options, people, groups, onSaved }: { me: User; 
   function save(event: FormEvent) {
     event.preventDefault()
     setNotice('')
-    const { name, table, recipients, subject, message, byEmail, inApp, repeatHours, tellExisting, active } = draft
-    const body: RuleInput = { name, table, conditions, recipients, subject, message, byEmail, inApp, repeatHours, tellExisting, active }
+    const { name, table, recipients, subject, message, byEmail, inApp, repeatHours, tellExisting, actions, active } = draft
+    const body: RuleInput = { name, table, conditions, recipients, subject, message, byEmail, inApp, repeatHours, tellExisting, actions, active }
     void run(async () => {
       const saved = await api<RuleDetail>(`/notification-rules${rule ? `/${rule.id}` : ''}`, { method: rule ? 'PUT' : 'POST', body })
       if (!rule) return navigate(`/notification-rules/${saved.id}`, { replace: true })
@@ -158,21 +165,23 @@ function RuleEditor({ me, rule, options, people, groups, onSaved }: { me: User; 
     })
   }
   const remove = () => {
-    if (window.confirm(`Delete the rule ${rule!.name}? It stops telling people at once.`)) void run(async () => navigate((await api(`/notification-rules/${rule!.id}`, { method: 'DELETE' }), '/notification-rules')))
+    if (window.confirm(`Delete the rule ${rule!.name}? It stops at once.`)) void run(async () => navigate((await api(`/notification-rules/${rule!.id}`, { method: 'DELETE' }), '/notification-rules')))
   }
 
   return (
     <section className="rule-form">
       <RecordHeader
         back={BACK}
-        title={rule ? rule.name : 'New notification rule'}
-        meta="People are told when a record starts to meet the conditions, once, and again only if it stops and later meets them."
+        title={rule ? rule.name : 'New automation rule'}
+        meta="It acts when a record starts to meet the conditions, once, and again only if it stops and later meets them."
         actions={
           rule && (
             <>
-              <button type="button" className="secondary" disabled={busy} onClick={test}>
-                Send me a test
-              </button>
+              {tells && (
+                <button type="button" className="secondary" disabled={busy} onClick={test}>
+                  Send me a test
+                </button>
+              )}
               <button type="button" className="secondary" disabled={busy} onClick={remove}>
                 Delete
               </button>
@@ -212,13 +221,18 @@ function RuleEditor({ me, rule, options, people, groups, onSaved }: { me: User; 
                 setRows(next)
               }}
             />
-            {rows.length === 0 && <p className="muted small">No conditions: people hear about every new record.</p>}
+            {rows.length === 0 && <p className="muted small">No conditions: every new record.</p>}
             <div>
               <button type="button" className="secondary small" disabled={rows.length >= 30} onClick={() => setRows([...rows, blank(fields[0])])}>
                 <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
                 Add condition
               </button>
             </div>
+          </fieldset>
+          <fieldset>
+            <legend>Change the record</legend>
+            <p className="hint">Done as the admin who last saved the rule, and shown in the record’s history.</p>
+            <RuleActionsEditor about={about} actions={draft.actions} fields={(tables[draft.table]?.fields ?? []).filter((f) => !f.builtIn && f.active)} people={people} groups={groups} onChange={(change) => set({ actions: { ...draft.actions, ...change } })} />
           </fieldset>
           <fieldset>
             <legend>Tell</legend>
@@ -243,45 +257,49 @@ function RuleEditor({ me, rule, options, people, groups, onSaved }: { me: User; 
               ))}
             </div>
           </fieldset>
-          <label>
-            Subject
-            <input required maxLength={150} value={draft.subject} onChange={(e) => set({ subject: e.target.value })} />
-          </label>
-          <label>
-            Message
-            <textarea ref={message} rows={4} maxLength={2000} value={draft.message} onChange={(e) => set({ message: e.target.value })} placeholder="Someone should look at this within 15 minutes." />
-          </label>
-          <div className="rule-words" role="group" aria-label="Add to the message">
-            <span className="hint">From the record:</span>
-            {about.words.map((w) => (
-              <button key={w} type="button" className="secondary small" onClick={() => insert(w)}>{`{{${w}}}`}</button>
-            ))}
-          </div>
-          <div className="check-grid">
-            <label className="check">
-              <input type="checkbox" checked={draft.byEmail} onChange={(e) => set({ byEmail: e.target.checked })} />
-              By email
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={draft.inApp} onChange={(e) => set({ inApp: e.target.checked })} />
-              Under the bell in FlowDesk
-            </label>
-          </div>
-          <label>
-            Remind them while it still meets the conditions
-            <select value={draft.repeatHours ?? ''} onChange={(e) => set({ repeatHours: e.target.value ? Number(e.target.value) : null })}>
-              <option value="">Don’t remind</option>
-              {[...REPEATS, ...(draft.repeatHours && !REPEATS.some(([h]) => h === draft.repeatHours) ? [[draft.repeatHours, `Every ${draft.repeatHours} hours`] as [number, string]] : [])].map(([hours, label]) => (
-                <option key={hours} value={hours}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+          {tells && (
+            <>
+              <label>
+                Subject
+                <input required maxLength={150} value={draft.subject} onChange={(e) => set({ subject: e.target.value })} />
+              </label>
+              <label>
+                Message
+                <textarea ref={message} rows={4} maxLength={2000} value={draft.message} onChange={(e) => set({ message: e.target.value })} placeholder="Someone should look at this within 15 minutes." />
+              </label>
+              <div className="rule-words" role="group" aria-label="Add to the message">
+                <span className="hint">From the record:</span>
+                {about.words.map((w) => (
+                  <button key={w} type="button" className="secondary small" onClick={() => insert(w)}>{`{{${w}}}`}</button>
+                ))}
+              </div>
+              <div className="check-grid">
+                <label className="check">
+                  <input type="checkbox" checked={draft.byEmail} onChange={(e) => set({ byEmail: e.target.checked })} />
+                  By email
+                </label>
+                <label className="check">
+                  <input type="checkbox" checked={draft.inApp} onChange={(e) => set({ inApp: e.target.checked })} />
+                  Under the bell in FlowDesk
+                </label>
+              </div>
+              <label>
+                Remind them while it still meets the conditions
+                <select value={draft.repeatHours ?? ''} onChange={(e) => set({ repeatHours: e.target.value ? Number(e.target.value) : null })}>
+                  <option value="">Don’t remind</option>
+                  {[...REPEATS, ...(draft.repeatHours && !REPEATS.some(([h]) => h === draft.repeatHours) ? [[draft.repeatHours, `Every ${draft.repeatHours} hours`] as [number, string]] : [])].map(([hours, label]) => (
+                    <option key={hours} value={hours}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
           <label className="check">
             <input type="checkbox" checked={draft.tellExisting} onChange={(e) => set({ tellExisting: e.target.checked })} />
             <span>
-              Also tell them about records that already meet the conditions
+              Also act on records that already meet the conditions
               <span className="hint">When the rule is made, turned on, or its conditions change. Otherwise only later ones count.</span>
             </span>
           </label>
@@ -318,6 +336,24 @@ function RuleEditor({ me, rule, options, people, groups, onSaved }: { me: User; 
               </>
             )}
           </article>
+          {rule && (changesRecords(rule.actions) || rule.runs.length > 0) && (
+            <article className="panel">
+              <h2>Changed lately</h2>
+              {rule.runs.length === 0 ? (
+                <p className="muted small">Nothing yet.</p>
+              ) : (
+                <ul className="rule-sent">
+                  {rule.runs.map((r) => (
+                    <li key={r.id}>
+                      {r.record}
+                      <span className={r.ok ? 'small' : 'small error'}>{r.result}</span>
+                      <span className="muted small">{formatDate(r.createdAt)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </article>
+          )}
           {rule && (
             <article className="panel">
               <h2>Told lately</h2>
@@ -340,39 +376,5 @@ function RuleEditor({ me, rule, options, people, groups, onSaved }: { me: User; 
         </aside>
       </div>
     </section>
-  )
-}
-
-/** People or groups chosen one at a time from a list. */
-function Picker({ label, add, chosen, choices, onChange }: { label: string; add: string; chosen: { id: string; label: string }[]; choices: { id: string; label: string }[]; onChange: (ids: string[]) => void }) {
-  const ids = chosen.map((c) => c.id)
-  return (
-    <>
-      <label>
-        {label}
-        <select value="" onChange={(e) => e.target.value && onChange([...ids, e.target.value])}>
-          <option value="">{add}</option>
-          {choices
-            .filter((c) => !ids.includes(c.id))
-            .map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-        </select>
-      </label>
-      {chosen.length > 0 && (
-        <div className="rule-picks">
-          {chosen.map((c) => (
-            <span key={c.id} className="filter-chip">
-              {c.label}
-              <button type="button" className="icon" aria-label={`Remove ${c.label}`} onClick={() => onChange(ids.filter((x) => x !== c.id))}>
-                <X size={14} strokeWidth={1.75} aria-hidden="true" />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-    </>
   )
 }

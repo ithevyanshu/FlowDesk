@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
 import { Link } from '../nav/Link'
 import { api, ApiError, can, formatDate, type Activity, type User } from '../api'
+import { CustomerDocuments } from '../CustomerWork'
 import { Timeline } from '../activities'
 import { DealFields, readDealForm } from '../DealInputs'
 import { CloseDate, dayText, DealStageName, money, type DealRecord, type DealStageList } from '../deals'
@@ -99,6 +100,7 @@ export default function DealDetail({ me }: { me: User }) {
           {rules.show('description') && deal.description && <p className="prewrap">{deal.description}</p>}
           {!deal.canEdit && <CustomFacts fields={rules.custom} values={deal.custom} />}
           <Timeline key={`${deal.id}:${deal.owner?.id}`} me={me} about={{ deal: deal.number, companyNumber: deal.company?.number, withContact: deal.contact }} canAdd={deal.canEdit} />
+          <CustomerDocuments me={me} query={{ deal: deal.number }} />
           <History activity={activity} describe={(a) => describe(a, deal.currency)} />
         </article>
         <aside>

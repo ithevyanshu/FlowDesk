@@ -71,6 +71,11 @@ export default function AssetDetail({ me }: { me: User }) {
             <span className="muted">{asset.class.name}</span>
           </>
         }
+        actions={
+          <Link className="button secondary" to={`/assets/labels?q=${encodeURIComponent(asset.tag)}&one=${asset.id}`}>
+            Print label
+          </Link>
+        }
       />
       <div className="detail-grid">
         <article>
