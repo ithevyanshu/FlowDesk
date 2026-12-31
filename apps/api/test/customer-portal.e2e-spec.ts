@@ -29,6 +29,7 @@ const OPEN = [
   'GET /api/tickets',
   'GET /api/tickets/:ref',
   'POST /api/tickets/:ref/transitions',
+  'POST /api/tickets/:ref/cancel',
   'GET /api/tickets/:ref/comments',
   'POST /api/tickets/:ref/comments',
   'GET /api/tickets/:ref/attachments/:id',
@@ -160,7 +161,10 @@ describe('The customer portal (e2e)', () => {
 
     // A colleague's ticket is to read: not to answer on, close or reopen.
     const theirs = await seen(`/tickets/${byBen.number}`, ana.cookie);
-    expect(theirs).toMatchObject({ title: 'Ben’s', canComment: false, allowedTransitions: [] });
+    expect(theirs).toMatchObject({ title: 'Ben’s', canComment: false, canCancel: false, allowedTransitions: [] });
+    await send('post', `/tickets/${theirs.number}/cancel`, {}, ana.cookie).expect(403);
+    const mine = await raise('Never mind', ana.cookie);
+    expect((await send('post', `/tickets/${mine.number}/cancel`, { reason: 'Found it' }, ana.cookie).expect(200)).body).toMatchObject({ status: 'closed', resolutionNote: 'Cancelled by the requester: Found it' });
     await send('post', `/tickets/${byBen.number}/comments`, { body: 'Me too' }, ana.cookie).expect(403);
     await send('post', `/tickets/${byBen.number}/transitions`, { to: 'closed' }, ana.cookie).expect(403);
 

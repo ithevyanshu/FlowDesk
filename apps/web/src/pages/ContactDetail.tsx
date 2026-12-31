@@ -11,8 +11,10 @@ import { CustomerDeals, CustomerTickets } from '../CustomerWork'
 import { PortalAccess } from '../PortalAccess'
 import { recordVisit } from '../nav/navStore'
 import { describeEdit, ErrorLine, History, Loading, useRun } from '../RecordParts'
+import { UserFact } from '../UserLink'
 import { Fact } from './TicketDetail'
 import { RecordHeader } from '../Record'
+import { useUnsaved, type Unsaved } from '../unsaved'
 
 /** One person at a company. */
 export default function ContactDetail({ me }: { me: User }) {
@@ -22,6 +24,7 @@ export default function ContactDetail({ me }: { me: User }) {
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
   const reload = useCallback(() => setVersion((v) => v + 1), [])
+  const unsaved = useUnsaved(contact?.id, contact?.updatedAt, reload)
   const rules = useFields('contacts')
   const erasing = useRun(reload, 'Could not erase the contact. Try again.')
 
@@ -99,7 +102,7 @@ export default function ContactDetail({ me }: { me: User }) {
                   </dd>
                 </div>
               )}
-              {contact.account && <Fact label="Account" value={contact.account.email} />}
+              {contact.account && <UserFact me={me} label="Account" user={contact.account} none="None">{contact.account.email}</UserFact>}
             </dl>
           )}
           {rules.show('notes') && contact.notes && <p className="prewrap">{contact.notes}</p>}
@@ -111,7 +114,7 @@ export default function ContactDetail({ me }: { me: User }) {
         </article>
         <aside>
           {(contact.portal || contact.canManagePortal) && <PortalAccess key={contact.id} contact={contact} onChanged={reload} />}
-          {contact.canEdit && <EditPanel key={contact.updatedAt} contact={contact} onSaved={reload} />}
+          {contact.canEdit && <EditPanel key={unsaved.key} contact={contact} unsaved={unsaved} onSaved={reload} />}
           <dl className="facts">
             <Fact label="Added" value={formatDate(contact.createdAt)} />
             <Fact label="Updated" value={formatDate(contact.updatedAt)} />
@@ -131,16 +134,20 @@ export default function ContactDetail({ me }: { me: User }) {
   )
 }
 
-function EditPanel({ contact, onSaved }: { contact: Contact; onSaved: () => void }) {
+function EditPanel({ contact, unsaved, onSaved }: { contact: Contact; unsaved: Unsaved; onSaved: () => void }) {
   const rules = useFields('contacts')
   const { busy, error, run } = useRun(onSaved)
   return (
     <form
       className="edit"
+      onChange={(e) => unsaved.mark(e.currentTarget)}
       onSubmit={(e: FormEvent<HTMLFormElement>) => {
         e.preventDefault()
         const form = new FormData(e.currentTarget)
-        void run(async () => api(`/contacts/${contact.id}`, { method: 'PATCH', body: await readContactForm(form, rules.custom) }))
+        void run(async () => {
+          await api(`/contacts/${contact.id}`, { method: 'PATCH', body: await readContactForm(form, rules.custom) })
+          unsaved.clear()
+        })
       }}
     >
       <ContactFields contact={contact} show={rules.show} required={rules.required} custom={rules.custom} />

@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { Link } from '../../nav/Link'
 import { api, formatDate } from '../../api'
-import { useHrMe } from '../../hr'
+import { useHrMe, useHrHome } from '../../hr'
 import { daysText, LEAVE_STATE_LABEL, LeaveState, spanText, todayText, useLoad, type LeaveRequest, type LeaveSpan, type LeaveStateName } from '../../leave'
 import { ListTable, type Column } from '../../ListTable'
 import { RecordHeader } from '../../Record'
@@ -31,6 +31,7 @@ const EMPTY: Record<LeaveStateName, string> = { pending: 'Nobody is waiting for 
 
 /** Leave to decide, and who's away when: for managers and HR. Everyone else sees their own days and the holidays. */
 export default function TeamLeave() {
+  const home = useHrHome()
   const me = useHrMe()
   const [params, setParams] = useSearchParams()
   const state = (STATES.find((s) => s === params.get('state')) ?? 'pending') as LeaveStateName
@@ -39,7 +40,7 @@ export default function TeamLeave() {
   return (
     <section>
       <RecordHeader
-        back={{ to: '/hr', label: 'HR home' }}
+        back={home}
         title={deciding ? 'Leave requests' : 'Leave calendar'}
         related={[...(me?.number ? [{ to: '/hr/leave', label: 'My leave' }] : []), ...(me?.hr ? [{ to: '/hr/leave/setup', label: 'Leave setup' }] : [])]}
       />

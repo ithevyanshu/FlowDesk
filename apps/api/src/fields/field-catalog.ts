@@ -273,7 +273,7 @@ export const TABLES: Record<CustomTable, { label: string; states: readonly strin
     label: 'Groups',
     states: [],
     fields: [core('name', 'Name'), description(), field('email', 'Email', 'text'), field('manager', 'Manager', 'reference', 'managerId', USER)],
-    fixed: [SYS_ID, ...dates('Added', true)],
+    fixed: [SYS_ID, fixed('triage', 'Sorts new tickets', 'checkbox', 'triage', LISTED), ...dates('Added', true)],
   },
   categories: {
     label: 'Categories',

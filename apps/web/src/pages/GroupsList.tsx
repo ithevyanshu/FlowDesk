@@ -38,6 +38,7 @@ export default function GroupsList({ me }: { me: User }) {
         <>
           <Link to={`/groups/${g.id}`}>{g.name}</Link>
           {g.description && <span className="meta">{g.description}</span>}
+          {g.triage && <span className="meta">Sorts new tickets</span>}
         </>
       ),
     },

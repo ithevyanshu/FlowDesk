@@ -87,7 +87,7 @@ export async function provisionOrganisation(db: Db, input: NewOrganisation) {
     const groupNames = team ? ['Service Desk'] : ['Service Desk', 'Desktop Support', 'Application Support', 'Network Team'];
     const groupRows = await tx
       .insert(groups)
-      .values(groupNames.map((name) => ({ orgId, name })))
+      .values(groupNames.map((name) => ({ orgId, name, triage: name === 'Service Desk' })))
       .returning();
     const groupId = (name: string) => (groupRows.find((g) => g.name === name) ?? groupRows[0]).id;
 

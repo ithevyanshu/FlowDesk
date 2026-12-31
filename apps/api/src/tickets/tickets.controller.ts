@@ -5,12 +5,14 @@ import { Can } from '@nestjs/authorization';
 import { OpenToCustomers } from '../access/customer-access.js';
 import type { User } from '../users/user.js';
 import {
+  cancelSchema,
   createTicketSchema,
   listTicketsSchema,
   linkSchema,
   mergeSchema,
   affectedSchema,
   type AffectedDto,
+  type CancelDto,
   type MergeDto,
   ticketRefSchema,
   transitionSchema,
@@ -22,6 +24,7 @@ import {
   type UpdateTicketDto,
 } from './tickets.schemas.js';
 import { TicketsService } from './tickets.service.js';
+import { TicketCancelService } from './ticket-cancel.service.js';
 import { TicketLinksService } from './ticket-links.service.js';
 import { TicketMergeService } from './ticket-merge.service.js';
 import { RateLimit } from '../rate-limits/rate-limit.decorator.js';
@@ -34,6 +37,7 @@ export class TicketsController {
     private readonly ticketsService: TicketsService,
     private readonly links: TicketLinksService,
     private readonly merges: TicketMergeService,
+    private readonly cancels: TicketCancelService,
   ) {}
 
   @Post()
@@ -73,6 +77,14 @@ export class TicketsController {
     @Body({ schema: transitionSchema }) body: TransitionDto,
   ) {
     return this.ticketsService.transition(user, ref, body);
+  }
+
+  /** The person who raised it calls it off, before it's resolved. */
+  @Post(':ref/cancel')
+  @OpenToCustomers()
+  @HttpCode(200)
+  cancel(@CurrentUser() user: User, @Param('ref', { schema: ticketRefSchema }) ref: string, @Body({ schema: cancelSchema }) body: CancelDto) {
+    return this.cancels.cancel(user, ref, body);
   }
 
   /** Makes another ticket this one's parent (replacing any it had). */

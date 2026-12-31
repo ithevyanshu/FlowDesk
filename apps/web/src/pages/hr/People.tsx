@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api } from '../../api'
 import type { FilterField } from '../../conditions'
-import { EMPLOYEE_STATUS_LABEL, EmployeeState, formatDay, TYPE_LABEL, type Department, type EmployeeListItem, type HrMe } from '../../hr'
+import { EMPLOYEE_STATUS_LABEL, EmployeeState, formatDay, hrMeAt, TYPE_LABEL, type Department, type EmployeeListItem, type HrMe } from '../../hr'
 import { useLoad } from '../../leave'
 import type { Column } from '../../ListTable'
+import { PortalContext } from '../../nav/addresses'
 import { Link } from '../../nav/Link'
 import { PagedList, type ListView } from '../../PagedList'
 import { Loading } from '../../RecordParts'
@@ -101,7 +102,9 @@ const EMPLOYMENT_FILTERS: FilterField[] = [
 
 /** The directory: who works here, for everyone inside. HR and managers see more columns, of their own people. */
 export default function People() {
-  const { data: me, error } = useLoad<HrMe>('/hr/me')
+  const at = useContext(PortalContext)
+  const { data, error } = useLoad<HrMe>('/hr/me')
+  const me = data && hrMeAt(at, data)
   const [params] = useSearchParams()
   const [departments, setDepartments] = useState<Department[]>([])
   const team = params.get('scope') === 'team'
@@ -150,6 +153,9 @@ export default function People() {
       actions={
         me?.hr && (
           <>
+            <Link className="button secondary" to="/hr/people/from-accounts">
+              Add from accounts
+            </Link>
             <Link className="button secondary" to="/hr/people/import">
               Import
             </Link>

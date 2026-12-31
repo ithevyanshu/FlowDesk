@@ -10,34 +10,47 @@ const CRM_PAGE = new RegExp(`^/crm/${SHARED}`)
 /** HR's pages are at /people in the desk: /people/EMP0001001 and /people/leave are /hr/people/EMP0001001 and /hr/leave in the HR portal. */
 const HR_HOME = '/people/home'
 const HR_PAGE = new RegExp(`^/hr/(${[...HR_SECTIONS].join('|')})(?=[/?#]|$)`)
+/** Someone's own pages: in the employee portal only, for people in HR too. */
+const OWN_PAGE = /^\/hr\/((me|interviews)(?=[/?#]|$)|(leave|attendance|payslips|reviews)(?=[?#]|$))/
+/** What only HR works with: in the HR portal only. */
+const HR_ONLY = /^\/hr\/(people\/(new|from-accounts|import)|corrections|checklists|setup|payroll|(leave|attendance)\/setup|leave\/report|reviews\/rounds)(?=[/?#]|$)/
+const IN_HR = /^\/hr(?=[/?#]|$)/
+const IN_EMPLOYEE = /^\/employee(?=[/?#]|$)/
+/** The pages both have, such as the directory, are the same address in each: /hr/people and /employee/people. */
+const asHr = (address: string) => address.replace(IN_EMPLOYEE, '/hr')
+const asEmployee = (address: string) => address.replace(IN_HR, '/employee')
 
 /**
  * Where a page is for this person. Someone without the desk has the pages about customers in the CRM
- * workspace only, and HR's in the HR portal.
+ * workspace only, and HR's in the employee portal, or in the HR portal if they work in HR.
  */
-export function currentAddress(address: string, desk = true) {
+export function currentAddress(address: string, desk: boolean, inHr: boolean): string {
+  // The HR portal was everyone's once, so emails and bookmarks lead there for pages that are in the employee portal now.
+  if (IN_HR.test(address)) return inHr && !OWN_PAGE.test(address) ? address : asEmployee(address)
+  if (IN_EMPLOYEE.test(address)) return inHr && HR_ONLY.test(asHr(address)) ? asHr(address) : address
   if (desk) return address
-  if (address === HR_HOME) return '/hr'
+  if (address === HR_HOME) return inHr ? '/hr' : '/employee'
   const hr = address.match(/^\/people(?=[/?#]|$)(?:\/([^/?#]+))?/)
-  if (hr) return `${hr[1] && HR_SECTIONS.has(hr[1]) ? '/hr' : '/hr/people'}${address.slice('/people'.length)}`
+  if (hr) return currentAddress(`${hr[1] && HR_SECTIONS.has(hr[1]) ? '/hr' : '/hr/people'}${address.slice('/people'.length)}`, desk, inHr)
   return DESK_PAGE.test(address) ? `/crm${address}` : address
 }
 
-/** The desk's own page for one of the CRM workspace's or the HR portal's, if it has it. The HR portal's home stays the portal's. */
+/** The desk's own page for one of the CRM workspace's, the HR portal's or the employee portal's, if it has it. The portals' homes stay theirs. */
 export function deskAddress(address: string) {
   if (CRM_PAGE.test(address)) return address.slice('/crm'.length)
-  if (/^\/hr\/people(?=[/?#]|$)/.test(address)) return address.slice('/hr'.length)
-  return HR_PAGE.test(address) ? `/people${address.slice('/hr'.length)}` : address
+  const hr = asHr(address)
+  if (/^\/hr\/people(?=[/?#]|$)/.test(hr)) return hr.slice('/hr'.length)
+  return HR_PAGE.test(hr) ? `/people${hr.slice('/hr'.length)}` : address
 }
 
 /** Where the desk's menu, favorites and history lead: today's address, in the desk. */
 export const menuAddress = deskAddress
 
-export type Portal = 'portal' | 'crm' | 'hr' | 'customer'
+export type Portal = 'portal' | 'crm' | 'hr' | 'employee' | 'customer'
 /** Which portal the page is open in; null at the service desk. The address alone can't say: /account pages open in all of them. */
 export const PortalContext = createContext<Portal | null>(null)
 
-const portalOf = (address: string) => (address.match(/^\/(portal|crm|hr|customer)(?=[/?#]|$)/)?.[1] ?? null) as Portal | null
+const portalOf = (address: string) => (address.match(/^\/(portal|crm|hr|employee|customer)(?=[/?#]|$)/)?.[1] ?? null) as Portal | null
 
 const NEW_TAB = { target: '_blank', rel: 'noopener', title: 'Opens in a new tab' } as const
 const SAME_TAB = {}
@@ -55,14 +68,19 @@ export function useTab() {
 
 /**
  * Keeps a link on the side it's on. Pages both have link to each other by their CRM or HR address,
- * which stays as it is in that portal and becomes the desk's at the desk.
+ * which stays as it is in that portal and becomes the desk's at the desk. HR's pages do so by their
+ * HR address; in the employee portal it becomes that portal's, unless only HR has the page.
  */
 export function useHere() {
   const at = useContext(PortalContext)
   const inCrm = /^\/crm(\/|$)/.test(useLocation().pathname)
   return useCallback(
     (address: string) => {
-      if (/^\/hr(?=[/?#]|$)/.test(address)) return at ? address : address === '/hr' ? HR_HOME : deskAddress(address)
+      if (IN_HR.test(address)) {
+        if (!at) return address === '/hr' ? HR_HOME : deskAddress(address)
+        return OWN_PAGE.test(address) || (at === 'employee' && !HR_ONLY.test(address)) ? asEmployee(address) : address
+      }
+      if (at && IN_EMPLOYEE.test(address)) return address
       return inCrm ? address : deskAddress(address)
     },
     [at, inCrm],

@@ -4,7 +4,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { ASSET_STATUSES, assets, changes, companies, contacts, deals, dealStages, groups, problems, subtasks, tickets, type RuleActions, type RuleTable } from '../database/schema.js';
 
 /** What a rule can do to a record. `assignee` is the owner, on tables whose records have one. */
-export type RuleAct = 'group' | 'assignee' | 'priority' | 'status' | 'fields' | 'subtask' | 'note';
+export type RuleAct = 'group' | 'assignee' | 'priority' | 'status' | 'fields' | 'subtask' | 'note' | 'request';
 
 export interface RuleTableInfo {
   /** For several of its records, in a sentence: "7 incidents". */
@@ -38,7 +38,7 @@ const ticketTable = (label: string, listPath: string): RuleTableInfo => ({
   words: { number: tickets.number, title: tickets.title, status: tickets.status, priority: tickets.priority },
   people: { ...assignee(tickets.assigneeId), requester: { label: 'The requester', id: tickets.requesterId }, ...managerOf(tickets.assignedGroupId), ...createdBy(tickets.createdById) },
   group: tickets.assignedGroupId,
-  acts: ['group', 'assignee', 'priority', 'status', 'fields', 'subtask', 'note'],
+  acts: ['group', 'assignee', 'priority', 'status', 'fields', 'subtask', 'note', 'request'],
 });
 
 export const RULE_TABLE_INFO: Record<RuleTable, RuleTableInfo> = {
@@ -54,7 +54,7 @@ export const RULE_TABLE_INFO: Record<RuleTable, RuleTableInfo> = {
     words: { number: subtasks.number, title: subtasks.title, status: subtasks.status, priority: subtasks.priority },
     people: { ...assignee(subtasks.assigneeId), ...managerOf(subtasks.assignedGroupId), ...createdBy(subtasks.createdById) },
     group: subtasks.assignedGroupId,
-    acts: ['group', 'assignee', 'priority', 'fields'],
+    acts: ['group', 'assignee', 'priority', 'fields', 'request'],
   },
   problems: {
     label: 'problems',
@@ -66,7 +66,7 @@ export const RULE_TABLE_INFO: Record<RuleTable, RuleTableInfo> = {
     words: { number: problems.number, title: problems.title, status: problems.status, priority: problems.priority },
     people: { ...assignee(problems.assigneeId), ...managerOf(problems.assignedGroupId), ...createdBy(problems.createdById) },
     group: problems.assignedGroupId,
-    acts: ['group', 'assignee', 'priority', 'fields'],
+    acts: ['group', 'assignee', 'priority', 'fields', 'request'],
   },
   changes: {
     label: 'changes',
@@ -78,7 +78,7 @@ export const RULE_TABLE_INFO: Record<RuleTable, RuleTableInfo> = {
     words: { number: changes.number, title: changes.title, status: changes.status },
     people: { ...assignee(changes.assigneeId), ...managerOf(changes.assignedGroupId), ...createdBy(changes.createdById) },
     group: changes.assignedGroupId,
-    acts: ['group', 'assignee', 'fields'],
+    acts: ['group', 'assignee', 'fields', 'request'],
   },
   assets: {
     label: 'assets',
@@ -90,7 +90,7 @@ export const RULE_TABLE_INFO: Record<RuleTable, RuleTableInfo> = {
     words: { number: assets.tag, title: assets.name, status: assets.status },
     people: { owner: { label: 'Whoever has it', id: assets.ownerId }, ...managerOf(assets.supportGroupId), ...createdBy(assets.createdById) },
     group: assets.supportGroupId,
-    acts: ['group', 'assignee', 'status', 'fields'],
+    acts: ['group', 'assignee', 'status', 'fields', 'request'],
   },
   companies: {
     label: 'companies',
@@ -101,7 +101,7 @@ export const RULE_TABLE_INFO: Record<RuleTable, RuleTableInfo> = {
     ref: companies.number,
     words: { number: companies.number, title: companies.name, status: companies.status },
     people: { owner: { label: 'Its owner', id: companies.ownerId }, ...createdBy(companies.createdById) },
-    acts: ['assignee', 'fields'],
+    acts: ['assignee', 'fields', 'request'],
   },
   contacts: {
     label: 'contacts',
@@ -112,7 +112,7 @@ export const RULE_TABLE_INFO: Record<RuleTable, RuleTableInfo> = {
     ref: contacts.id,
     words: { title: contacts.name },
     people: { owner: { label: 'Their company’s owner', id: sql`(select ${companies.ownerId} from ${companies} where ${companies.id} = ${contacts.companyId})` }, ...createdBy(contacts.createdById) },
-    acts: ['fields'],
+    acts: ['fields', 'request'],
   },
   deals: {
     label: 'deals',
@@ -123,7 +123,7 @@ export const RULE_TABLE_INFO: Record<RuleTable, RuleTableInfo> = {
     ref: deals.number,
     words: { number: deals.number, title: deals.title, status: sql`(select ${dealStages.name} from ${dealStages} where ${dealStages.id} = ${deals.stageId})` },
     people: { owner: { label: 'Its owner', id: deals.ownerId }, ...createdBy(deals.createdById) },
-    acts: ['assignee', 'fields'],
+    acts: ['assignee', 'fields', 'request'],
   },
 };
 
@@ -145,6 +145,7 @@ export const actsIn = (a: RuleActions): RuleAct[] =>
       ['fields', a.fields.length],
       ['subtask', a.subtask],
       ['note', a.note],
+      ['request', a.request],
     ] as [RuleAct, unknown][]
   )
     .filter(([, given]) => !!given)

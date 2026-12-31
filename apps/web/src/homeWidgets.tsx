@@ -5,6 +5,7 @@ import {
   can,
   formatDate,
   type Group,
+  isHr,
   isSales,
   isStaff,
   type Page,
@@ -56,8 +57,10 @@ const READY: { id: string; name: string; widgets: string[] }[] = [
 ]
 /** Whether the service desk's own dashboard is for them: it counts every ticket. */
 export const seesDeskFigures = (user: User) => isStaff(user) || (usesDesk(user) && can(user, 'reports', 'read') && can(user, 'groups', 'read'))
+/** Their own work comes first for anyone whose job isn't the desk, sales or HR as a whole. */
+const startsWithOwn = (user: User) => !seesDeskFigures(user) && (usesDesk(user) || !(isSales(user) || isHr(user)))
 /** The ones this person has a use for, the one they start with first. */
-export const readyDashboards = (user: User) => (usesDesk(user) && !seesDeskFigures(user) ? [...READY].reverse() : READY).filter((d) => (d.id === 'crm' ? (usesDesk(user) || isSales(user)) && seesCustomers(user) : d.id === 'hr' ? !!user.hrEnabled : true))
+export const readyDashboards = (user: User) => (startsWithOwn(user) ? [...READY].reverse() : READY).filter((d) => (d.id === 'crm' ? (usesDesk(user) || isSales(user)) && seesCustomers(user) : d.id === 'hr' ? !!user.hrEnabled : true))
 
 /** Every widget of these this person may add. `hr` is their place in HR, when the workspace keeps employee records. */
 export function homeWidgets(user: User, hr: HrMe | null, T: (id: string, fallback: string) => string = (_, f) => f): HomeWidget[] {

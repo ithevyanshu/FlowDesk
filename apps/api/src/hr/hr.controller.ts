@@ -13,6 +13,7 @@ import {
   decideSchema,
   departmentSchema,
   employeeRefSchema,
+  fromAccountsSchema,
   idSchema,
   importEmployeesSchema,
   listCorrectionsSchema,
@@ -22,6 +23,7 @@ import {
   type CreateEmployeeDto,
   type DecideDto,
   type DepartmentDto,
+  type FromAccountsDto,
   type ImportEmployeesDto,
   type ListCorrectionsQuery,
   type ListEmployeesQuery,
@@ -69,6 +71,15 @@ export class HrController {
     return this.importer.import(user, body.csv, body.dryRun);
   }
 
+  /** Records for people who have an account and no record yet. */
+  @Post('employees/from-accounts')
+  @HttpCode(200)
+  @Can(HrPolicy, 'manage')
+  @RateLimit('records')
+  fromAccounts(@CurrentUser() user: User, @Body({ schema: fromAccountsSchema }) body: FromAccountsDto) {
+    return this.employees.createFromAccounts(user, body.userIds);
+  }
+
   @Get('employees/:ref')
   @Can(HrPolicy, 'use')
   findOne(@CurrentUser() user: User, @Param('ref', { schema: employeeRefSchema }) ref: string) {
@@ -92,6 +103,12 @@ export class HrController {
   @Can(HrPolicy, 'manage')
   updatePrivate(@CurrentUser() user: User, @Param('ref', { schema: employeeRefSchema }) ref: string, @Body({ schema: privateSchema }) body: PrivateDetails) {
     return this.employees.updatePrivate(user, ref, body);
+  }
+
+  @Get('employees/:ref/assets')
+  @Can(HrPolicy, 'use')
+  assets(@CurrentUser() user: User, @Param('ref', { schema: employeeRefSchema }) ref: string) {
+    return this.employees.assets(user, ref);
   }
 
   @Get('employees/:ref/log')

@@ -179,14 +179,17 @@ export function ChoosePassword({ why }: { why: 'reset' | 'sign-up' }) {
     }
   }
 
+  // Someone else may be signed in on this browser: then /sign-in would open their account.
+  const signIn = () => void api('/auth/sign-out', { method: 'POST' }).catch(() => {}).then(() => window.location.assign('/sign-in'))
+
   if (done)
     return (
       <div className="card" role="status">
         <h1>Password changed</h1>
         <p>You were signed out everywhere. Sign in with the new one.</p>
-        <a href="/sign-in" className="button">
+        <button type="button" onClick={signIn}>
           Sign in
-        </a>
+        </button>
       </div>
     )
   if (!token)

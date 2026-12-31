@@ -98,7 +98,7 @@ export const LIST_FIELDS = {
   },
   deals: { sys_id: sysId(deals.id), description: text(deals.description), lost_reason: text(deals.lostReason), created_by: user(deals.createdById) },
   users: { availability: choice(users.availability, AVAILABILITY), opened: date(users.createdAt), updated: date(users.updatedAt) },
-  groups: { description: text(groups.description), opened: date(groups.createdAt), updated: date(groups.updatedAt) },
+  groups: { description: text(groups.description), triage: yes(groups.triage), opened: date(groups.createdAt), updated: date(groups.updatedAt) },
   categories: { description: text(categories.description), sort_order: { kind: 'number' as const, expr: categories.sortOrder } },
   catalog: {
     description: text(catalogItems.description),

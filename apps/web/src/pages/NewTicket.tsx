@@ -4,8 +4,11 @@ import {
   api,
   ApiError,
   can,
+  formatSize,
   isCustomer,
   isStaff,
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS,
   PRIORITY_LABEL,
   type CatalogField,
   type CatalogItem,
@@ -66,6 +69,8 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
         .catch(() => {})
   }, [companyRef])
 
+  const [raised, setRaised] = useState<{ number: string; problem: string } | null>(null)
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -92,13 +97,44 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
       // Left empty, the API works the customer out from the requester.
       const { company: number, contactId } = await readCustomer(form)
       if (number) Object.assign(body, { company: number, contactId })
+      const files = form.getAll('files').filter((f): f is File => f instanceof File && f.size > 0)
+      const big = files.find((f) => f.size > MAX_ATTACHMENT_BYTES)
+      if (big) throw new ApiError(400, `${big.name} is over ${formatSize(MAX_ATTACHMENT_BYTES)}.`)
+      if (files.length > MAX_ATTACHMENTS) throw new ApiError(400, `Attach up to ${MAX_ATTACHMENTS} files.`)
       const ticket = await api<Ticket>('/tickets', { body })
+      if (files.length) {
+        const upload = new FormData()
+        upload.set('body', '')
+        upload.set('internal', 'false')
+        files.forEach((f) => upload.append('files', f))
+        try {
+          await api(`/tickets/${ticket.number}/comments`, { body: upload })
+        } catch (e) {
+          // The ticket is there: sending the form again would raise a second one.
+          return setRaised({ number: ticket.number, problem: e instanceof ApiError && e.status !== 415 ? e.message : 'Attach images, PDFs, text, CSV or Office files.' })
+        }
+      }
       navigate(paths.ticket(ticket.number))
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not create the ticket.')
       setBusy(false)
     }
   }
+
+  if (raised)
+    return (
+      <section className="narrow">
+        <RecordHeader title={`${raised.number} is raised`} />
+        <p role="alert" className="error">
+          Your files weren’t attached. {raised.problem}
+        </p>
+        <div className="actions">
+          <Link className="button" to={paths.ticket(raised.number)}>
+            Open {raised.number} to add them
+          </Link>
+        </div>
+      </section>
+    )
 
   return (
     <section className="narrow">
@@ -216,6 +252,14 @@ export default function NewTicket({ user, kind }: { user: User; kind: Kind }) {
                 ))}
               </select>
             </label>}
+
+            <label>
+              Files
+              <input type="file" name="files" multiple />
+              <small>
+                A screenshot helps. Up to {MAX_ATTACHMENTS} files, {formatSize(MAX_ATTACHMENT_BYTES)} each.
+              </small>
+            </label>
 
             <ErrorLine>{error}</ErrorLine>
             <div className="actions">

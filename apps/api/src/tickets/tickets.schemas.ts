@@ -80,6 +80,10 @@ export const transitionSchema = z.object({
 });
 export type TransitionDto = z.infer<typeof transitionSchema>;
 
+/** Why the requester calls it off, if they care to say. */
+export const cancelSchema = z.object({ reason: z.string().trim().max(2000).optional() }).strict();
+export type CancelDto = z.infer<typeof cancelSchema>;
+
 export const updateTicketSchema = z
   .object({
     priority: z.enum(PRIORITIES),

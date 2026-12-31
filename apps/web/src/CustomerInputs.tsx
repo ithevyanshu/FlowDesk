@@ -86,7 +86,8 @@ export function CustomerFields({
 
 /** What CustomerFields hold; null for a field left empty, nothing for one that wasn't there to fill in. */
 export async function readCustomer(form: FormData) {
-  if (!form.has('company')) return {}
+  // A company that's fixed (a deal's) isn't sent; who it's for there still is.
+  if (!form.has('company')) return form.has('contactId') ? { contactId: String(form.get('contactId')) || null } : {}
   const company = await readCompany(String(form.get('company')))
   // No contact list shows without a company: then there's no contact either.
   return { company, contactId: String(form.get('contactId') ?? '') || null }

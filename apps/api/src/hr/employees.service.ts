@@ -4,13 +4,12 @@ import { alias } from 'drizzle-orm/pg-core';
 import { and, asc, count, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { AccessService } from '../access/access.service.js';
 import { filterSql, type FilterFields } from '../conditions/conditions.js';
-import { dayIn } from '../crm/days.js';
 import type { Db } from '../database/db.js';
-import { businessCalendars, departments, employeeCorrections, employeePrivate, employees, EMPLOYEE_STATUSES, EMPLOYMENT_TYPES, hrLog, users, type CorrectionState } from '../database/schema.js';
+import { assetClasses, assets, businessCalendars, candidates, departments, employeeCorrections, employeePrivate, employees, EMPLOYEE_STATUSES, EMPLOYMENT_TYPES, hrLog, users, type CorrectionState } from '../database/schema.js';
 import { nextNumber } from '../tenancy/numbers.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { isCustomer, type User } from '../users/user.js';
-import { lockHr, logHr, type Tx } from './hr-people.service.js';
+import { inDirectory, lockHr, logHr, type Tx } from './hr-people.service.js';
 import type { CreateEmployeeDto, DecideDto, DepartmentDto, ListEmployeesQuery, UpdateEmployeeDto } from './hr.schemas.js';
 import { PRIVATE_FIELDS, seal, unseal, type PrivateDetails } from './private-details.js';
 
@@ -102,7 +101,7 @@ export class EmployeesService {
 
   /** Who the directory shows: not people who have left, or whose first day hasn't come. */
   listed() {
-    return and(ne(employees.status, 'left'), or(isNull(employees.joinedOn), sql`${employees.joinedOn} <= ${dayIn(new Date())}`))!;
+    return inDirectory();
   }
 
   async teamOf(user: User): Promise<SQL | null> {
@@ -187,10 +186,11 @@ export class EmployeesService {
       .where(and(eq(employees.managerId, employee.id), inOrg(employees.orgId), hr ? ne(employees.status, 'left') : this.listed()))
       .orderBy(asc(employees.name));
     const [account] = hr && employee.userId ? await this.db.select({ id: users.id, name: users.name, email: users.email, active: users.active }).from(users).where(eq(users.id, employee.userId)) : [];
+    const [candidate] = hr ? await this.db.select({ id: candidates.id }).from(candidates).where(and(eq(candidates.employeeId, employee.id), inOrg(candidates.orgId))).limit(1) : [];
     return {
       ...row,
       reports,
-      ...(hr && { account: account ?? null }),
+      ...(hr && { account: account ?? null, candidateId: candidate?.id ?? null }),
       self: employee.userId === user.id,
       /** Whether private details can be opened: the employee's own, or HR. Asked for apart, as each opening is logged. */
       seesPrivate: hr || level === 'self',
@@ -198,6 +198,20 @@ export class EmployeesService {
       ...(hr && { calendarId: employee.calendarId }),
       updatedAt: hr ? employee.updatedAt : undefined,
     };
+  }
+
+  /** What they have to give back one day: for them, the people above them and HR, whoever else sees the assets. */
+  async assets(user: User, ref: string) {
+    const { employee, level } = await this.open(user, ref);
+    if (level === 'colleague') throw new ForbiddenException('Only they, the people above them and HR see what they have');
+    if (!employee.userId) return [];
+    return this.db
+      .select({ id: assets.id, tag: assets.tag, name: assets.name, class: assetClasses.name, status: assets.status })
+      .from(assets)
+      .innerJoin(assetClasses, eq(assetClasses.id, assets.classId))
+      .where(and(inOrg(assets.orgId), eq(assets.ownerId, employee.userId), ne(assets.status, 'retired')))
+      .orderBy(asc(assets.tag))
+      .limit(200);
   }
 
   /** Everyone in the directory with who they report to, for the web app to draw. */
@@ -301,6 +315,47 @@ export class EmployeesService {
       .returning({ id: employees.id });
     await logHr(tx, user, 'created', row.id);
     return row.id;
+  }
+
+  /**
+   * A record for each account: a new one with the account's name and email, or the one with that work
+   * email that had no account yet. All or none.
+   */
+  async createFromAccounts(user: User, userIds: string[]) {
+    const ids = [...new Set(userIds)];
+    return this.saving(() =>
+      this.db.transaction(async (tx) => {
+        await lockHr(tx);
+        const accounts = await tx
+          .select({ id: users.id, name: users.name, email: users.email, record: employees.number })
+          .from(users)
+          .leftJoin(employees, eq(employees.userId, users.id))
+          .where(and(inOrg(users.orgId), inArray(users.id, ids), eq(users.active, true), sql`not ('customer' = any(${users.roles}))`))
+          .orderBy(asc(sql`lower(${users.name})`));
+        if (accounts.length !== ids.length) throw new BadRequestException('Choose the accounts of people who work here and can sign in');
+        const taken = accounts.find((a) => a.record);
+        if (taken) throw new ConflictException(`${taken.name} has an employee record already: ${taken.record}`);
+        const here = await tx
+          .select({ id: employees.id, workEmail: employees.workEmail, userId: employees.userId, name: employees.name })
+          .from(employees)
+          .where(and(inOrg(employees.orgId), inArray(employees.workEmail, accounts.map((a) => a.email))));
+        const byEmail = new Map(here.map((e) => [e.workEmail, e]));
+        const result = { created: 0, linked: 0 };
+        for (const a of accounts) {
+          const known = byEmail.get(a.email);
+          if (known?.userId) throw new ConflictException(`${known.name}’s record has the work email ${a.email} and another account`);
+          if (known) {
+            await tx.update(employees).set({ userId: a.id, updatedAt: new Date() }).where(eq(employees.id, known.id));
+            await logHr(tx, user, 'updated', known.id, { userId: { from: null, to: a.email } });
+            result.linked++;
+          } else {
+            await this.insert(tx, user, { name: a.name, workEmail: a.email, userId: a.id });
+            result.created++;
+          }
+        }
+        return result;
+      }),
+    );
   }
 
   async update(user: User, ref: string, input: UpdateEmployeeDto) {

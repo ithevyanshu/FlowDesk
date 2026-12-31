@@ -5,7 +5,7 @@ import { Mailer } from '@nestjs/mail';
 import { eq } from 'drizzle-orm';
 import { maySignIn } from '../crm/portal-access.js';
 import type { Db } from '../database/db.js';
-import { auditLog, users } from '../database/schema.js';
+import { auditLog, organisations, users } from '../database/schema.js';
 import { UsersRepository } from '../users/users.repository.js';
 import { AccountMail } from './account.mail.js';
 import { CredentialsService } from './credentials.service.js';
@@ -42,15 +42,18 @@ export class PasswordLinks implements PasswordResetHandler {
   }
 
   async send({ userId, email, url }: PasswordResetLink) {
-    const [user] = await this.db.select({ name: users.name }).from(users).where(eq(users.id, userId));
+    const [user] = await this.db.select({ name: users.name, org: organisations.name, new: users.passwordChangeRequired }).from(users).innerJoin(organisations, eq(organisations.id, users.orgId)).where(eq(users.id, userId));
     if (!user) return;
     try {
       await this.mailer.send(AccountMail, {
         to: { address: email, name: user.name },
         data: {
           name: user.name,
-          subject: 'Choose your FlowDesk password',
-          lines: [`Choose the password you sign in to FlowDesk with, as ${email}.`, 'The link works once, for 24 hours. Your password stays as it is until you use it.'],
+          // One given out by an admin and never replaced: they may not know they have an account.
+          subject: user.new ? `Your FlowDesk account at ${user.org}` : 'Choose your FlowDesk password',
+          lines: user.new
+            ? [`${user.org} has an account for you in FlowDesk, where it handles IT help and requests. Choose the password you sign in with, as ${email}.`, 'The link works once, for 24 hours.']
+            : [`Choose the password you sign in to FlowDesk with, as ${email}. Your account is at ${user.org}.`, 'The link works once, for 24 hours. Your password stays as it is until you use it.'],
           button: { url, label: 'Choose a password' },
         },
       });

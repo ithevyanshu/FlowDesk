@@ -15,11 +15,19 @@ type Changes = Record<string, { from: unknown; to: unknown }>;
 /**
  * A prefix query that matches any of the words, so a ticket title like "VPN
  * won't connect from home" finds the VPN article; ranking puts the articles
- * matching most words first. Only letters and digits reach to_tsquery.
+ * matching most words first. A word with a hyphen is looked for whole, or it would find every
+ * word that starts like its parts ("wi-fi" and "file"). Only letters and digits reach to_tsquery.
  */
 export function searchQuery(q: string) {
-  const words = (q.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 12);
-  return words.length ? words.map((w) => `${w}:*`).join(' | ') : null;
+  const words = q.toLowerCase().match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu) ?? [];
+  // The t of "won't" would match everything that starts with a t.
+  const telling = words.filter((w) => w.length > 1);
+  return (
+    (telling.length ? telling : words)
+      .slice(0, 12)
+      .map((w) => `${w.replaceAll('-', '')}:*`)
+      .join(' | ') || null
+  );
 }
 
 /** Plain text for a list: the Markdown marks dropped, the first couple of lines. */

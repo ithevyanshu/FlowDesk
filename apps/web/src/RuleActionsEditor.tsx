@@ -1,5 +1,5 @@
 import { Plus, X } from 'lucide-react'
-import { PRIORITY_LABEL, STATUS_LABEL, type Group, type Priority, type TicketStatus, type User } from './api'
+import { isStaffRoles, joinsGroups, PRIORITY_LABEL, STATUS_LABEL, type Group, type Priority, type TicketStatus, type User } from './api'
 import { ASSET_STATUS_LABEL } from './assets'
 import type { TableField } from './fields'
 import type { RuleActions, RuleOptions } from './notificationRules'
@@ -23,6 +23,15 @@ export function RuleActionsEditor({
   groups: Group[]
   onChange: (change: Partial<RuleActions>) => void
 }) {
+  // Only who these records can be given to: with a group chosen, someone in it.
+  const chosenGroup = about.key === 'assets' ? undefined : groups.find((g) => g.id === a.groupId)
+  const takes = (p: User) => {
+    const inGroup = chosenGroup?.members.find((m) => m.id === p.id)
+    if (chosenGroup && !inGroup) return false
+    if (['incidents', 'requests', 'subtasks'].includes(about.key)) return isStaffRoles(p.roles)
+    if (about.key === 'problems' || about.key === 'changes') return inGroup?.works?.[about.key] ?? joinsGroups(p.roles)
+    return !p.roles.includes('customer')
+  }
   const does = (act: RuleOptions['tables'][number]['acts'][number]) => about.acts.includes(act)
   const owned = ['assets', 'companies', 'deals'].includes(about.key)
   const free = fields.filter((f) => !a.fields.some((x) => x.key === f.key))
@@ -54,11 +63,11 @@ export function RuleActionsEditor({
           <select value={a.assigneeId ?? ''} onChange={(e) => onChange({ assigneeId: e.target.value || null })}>
             <option value="">Leave as it is</option>
             {people
-              .filter((p) => p.active || p.id === a.assigneeId)
+              .filter((p) => (p.active && takes(p)) || p.id === a.assigneeId)
               .map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
-                  {p.active ? '' : ' (inactive)'}
+                  {!p.active ? ' (inactive)' : takes(p) ? '' : ' (can’t be given these)'}
                 </option>
               ))}
           </select>

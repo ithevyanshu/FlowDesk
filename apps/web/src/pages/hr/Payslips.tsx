@@ -1,9 +1,11 @@
+import { useContext } from 'react'
 import { useParams } from 'react-router'
+import { PortalContext } from '../../nav/addresses'
 import { Link } from '../../nav/Link'
 import { formatDate } from '../../api'
 
 import { monthText } from '../../attendance'
-import { formatDay } from '../../hr'
+import { formatDay, useHrHome } from '../../hr'
 import { useLoad } from '../../leave'
 import { Lines, money, type Slip } from '../../pay'
 import { RecordHeader } from '../../Record'
@@ -11,10 +13,11 @@ import { ErrorLine, Loading } from '../../RecordParts'
 
 /** The payslips someone has had from here. Ones a provider made are under My details. */
 export default function Payslips() {
+  const home = useHrHome()
   const { data, error } = useLoad<{ id: string; month: string; net: number }[]>('/hr/payslips/mine')
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="My payslips" related={[{ to: '/hr/me', label: 'My details' }]} />
+      <RecordHeader back={home} title="My payslips" related={[{ to: '/hr/me', label: 'My details' }]} />
       <ErrorLine>{error}</ErrorLine>
       {!data && !error && <Loading />}
       {data &&
@@ -36,6 +39,7 @@ export default function Payslips() {
 
 /** One payslip, made to be printed. */
 export function PayslipPage() {
+  const inHr = useContext(PortalContext) === 'hr'
   const { id } = useParams()
   const { data, error } = useLoad<Slip & { month: string; state: 'draft' | 'finished'; finishedAt: string | null; joinedOn: string | null }>(`/hr/payslips/${id}`)
   if (error) return <p className="empty">{error}</p>
@@ -51,7 +55,7 @@ export function PayslipPage() {
   return (
     <section className="narrow-wide payslip">
       <RecordHeader
-        back={{ to: '/hr/payslips', label: 'My payslips' }}
+        back={inHr ? { to: '/hr/payroll', label: 'Payroll' } : { to: '/hr/payslips', label: 'My payslips' }}
         title={`Payslip, ${monthText(data.month)}`}
         meta={data.state === 'draft' ? 'A draft: only HR sees it' : data.finishedAt && `Made on ${formatDate(data.finishedAt)}`}
         actions={

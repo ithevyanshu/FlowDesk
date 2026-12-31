@@ -370,7 +370,7 @@ export class HiringService {
   // ---------------------------------------------------------------- for emails
 
   async interviewForMail(id: string) {
-    const [row] = await this.db.select({ startsAt: interviews.startsAt, cancelledAt: interviews.cancelledAt, candidateId: candidates.id, name: candidates.name, opening: jobOpenings.title }).from(interviews).innerJoin(candidates, eq(candidates.id, interviews.candidateId)).innerJoin(jobOpenings, eq(jobOpenings.id, candidates.openingId)).where(and(eq(interviews.id, id), inOrg(interviews.orgId)));
+    const [row] = await this.db.select({ startsAt: interviews.startsAt, minutes: interviews.minutes, place: interviews.place, cancelledAt: interviews.cancelledAt, candidateId: candidates.id, name: candidates.name, opening: jobOpenings.title }).from(interviews).innerJoin(candidates, eq(candidates.id, interviews.candidateId)).innerJoin(jobOpenings, eq(jobOpenings.id, candidates.openingId)).where(and(eq(interviews.id, id), inOrg(interviews.orgId)));
     return row;
   }
 

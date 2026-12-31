@@ -7,7 +7,7 @@ import { CompaniesService } from '../crm/companies.service.js';
 import { ContactsService } from '../crm/contacts.service.js';
 import { DealsService } from '../crm/deals.service.js';
 import type { Db } from '../database/db.js';
-import { type ASSET_STATUSES, auditLog, notificationMatches, ruleRuns, type notificationRules, type RuleTable } from '../database/schema.js';
+import { type ASSET_STATUSES, auditLog, notificationMatches, restCalls, ruleRuns, type notificationRules, type RuleRequest, type RuleTable } from '../database/schema.js';
 import { ProblemsService } from '../problems/problems.service.js';
 import { SubtasksService } from '../subtasks/subtasks.service.js';
 import { CommentsService } from '../tickets/comments.service.js';
@@ -16,6 +16,8 @@ import { hasRole, type User } from '../users/user.js';
 import { UsersRepository } from '../users/users.repository.js';
 import { RuleRecords, type RuleRecord } from './rule-records.service.js';
 import { doesSomething, fillWords, readable, RULE_TABLE_INFO } from './rule-tables.js';
+
+const wordsFor = (words: RuleRecord['words']) => Object.fromEntries(Object.entries(words).map(([k, v]) => [k, k === 'status' ? readable(v) : String(v ?? '')]));
 
 type Rule = typeof notificationRules.$inferSelect;
 /** The rest wait for the next check, a minute later. */
@@ -99,6 +101,10 @@ export class RuleActor {
     const done: string[] = [];
     try {
       await this.perform(rule, user, record, done);
+      if (rule.actions.request) {
+        await this.request(rule, rule.actions.request, user, record);
+        done.push('REST request put in line');
+      }
       await log(done.join(', '), true);
       return true;
     } catch (e) {
@@ -109,9 +115,23 @@ export class RuleActor {
     }
   }
 
+  /** Sent apart, within seconds: another system that's slow to answer mustn't hold up the rules. */
+  private async request(rule: Rule, { methodId, values, note }: RuleRequest, user: User, { ref, words }: RuleRecord) {
+    const theirs = wordsFor(words);
+    await this.db.insert(restCalls).values({
+      orgId: rule.orgId,
+      methodId,
+      ruleId: rule.id,
+      userId: user.id,
+      record: String(words.number ?? ''),
+      values: Object.fromEntries(Object.entries(values).map(([word, text]) => [word, fillWords(text, theirs)])),
+      note: note && (rule.table === 'incidents' || rule.table === 'requests') && !!ref,
+    });
+  }
+
   private async perform({ table, actions: a }: Rule, user: User, record: RuleRecord, done: string[]) {
     const { ref } = record;
-    const words = Object.fromEntries(Object.entries(record.words).map(([k, v]) => [k, k === 'status' ? readable(v) : String(v ?? '')]));
+    const words = wordsFor(record.words);
     const ticket = table === 'incidents' || table === 'requests';
     const custom = a.fields.length ? Object.fromEntries(a.fields.map((f) => [f.key, f.value])) : undefined;
     if (a.groupId || a.assigneeId || a.priority || custom || (table === 'assets' && a.status)) {

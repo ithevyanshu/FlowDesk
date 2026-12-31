@@ -1,4 +1,4 @@
-import { can, isCustomer, isSales, type User, usesDesk } from './api'
+import { can, isCustomer, isHr, isSales, type User, usesDesk } from './api'
 import { SectionBar } from './SectionBar'
 
 /**
@@ -14,10 +14,10 @@ export function PortalBar({ user, onSignedOut, onChanged }: { user: User; onSign
     { to: '/portal/tickets', label: isCustomer(user) ? 'Tickets' : 'My tickets' },
     ...(can(user, 'services', 'read') ? [{ to: '/portal/status', label: 'Service status' }] : []),
     ...(can(user, 'knowledge', 'read') ? [{ to: '/portal/kb', label: 'Help articles' }] : []),
-    ...(user.hrEnabled ? [{ to: '/hr', label: 'HR' }] : []),
+    ...(user.hrEnabled ? [{ to: '/employee', label: 'Employee portal' }] : []),
     ...(user.roles.includes('approver') ? [{ to: '/portal/approvals', label: 'Approvals' }] : []),
   ]
-  const away = isCustomer(user) ? [{ to: '/customer', label: 'Your account' }] : usesDesk(user) ? [{ to: '/dashboards', label: 'Back to the desk' }] : isSales(user) ? [{ to: '/crm', label: 'CRM' }] : []
+  const away = isCustomer(user) ? [{ to: '/customer', label: 'Your account' }] : usesDesk(user) ? [{ to: '/dashboards', label: 'Back to the desk' }] : isSales(user) ? [{ to: '/crm', label: 'CRM' }] : isHr(user) ? [{ to: '/hr', label: 'HR portal' }] : []
   return <SectionBar user={user} name={isCustomer(user) ? 'Support' : 'Portal'} home="/portal" links={links} away={away} onSignedOut={onSignedOut} onChanged={onChanged} />
 }
 

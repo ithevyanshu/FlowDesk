@@ -2,8 +2,10 @@ import { excerpt, searchQuery, slugify } from './kb.service.js';
 
 describe('knowledge base helpers', () => {
   it('builds a prefix query from words only', () => {
-    expect(searchQuery("VPN won't connect")).toBe('vpn:* | won:* | t:* | connect:*');
+    expect(searchQuery("VPN won't connect")).toBe('vpn:* | won:* | connect:*');
     expect(searchQuery("'); drop table kb_articles; --")).toBe('drop:* | table:* | kb:* | articles:*');
+    expect(searchQuery('Wi-Fi')).toBe('wifi:*');
+    expect(searchQuery('c')).toBe('c:*');
     expect(searchQuery('!!! ???')).toBeNull();
   });
 

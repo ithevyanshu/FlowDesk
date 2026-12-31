@@ -18,6 +18,7 @@ interface TicketView {
   requester: { id: string; name: string; email: string };
   catalogItem: unknown;
   allowedTransitions: unknown;
+  canCancel: boolean;
   canComment: boolean;
   affectsMe: boolean;
   mergedInto: unknown;
@@ -46,6 +47,7 @@ export function ticketForCustomer<T extends TicketView>(t: T): T {
     requester: { id: t.requester.id, name: t.requester.name },
     catalogItem: t.catalogItem,
     allowedTransitions: t.allowedTransitions,
+    canCancel: t.canCancel,
     canComment: t.canComment,
     affectsMe: t.affectsMe,
     mergedInto: t.mergedInto,

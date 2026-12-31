@@ -304,11 +304,13 @@ export const groups = pgTable('groups', {
   description: text('description'),
   email: text('email'),
   managerId: uuid('manager_id').references(() => users.id, { onDelete: 'set null' }),
+  /** Told of new tickets that no routing rule sends anywhere. One group per workspace. */
+  triage: boolean('triage').notNull().default(false),
   /** Values of the columns admins added to this table (table_fields), by key. */
   custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-}, (t) => [uniqueIndex('groups_org_name_uq').on(t.orgId, t.name)]);
+}, (t) => [uniqueIndex('groups_org_name_uq').on(t.orgId, t.name), uniqueIndex('groups_org_triage_uq').on(t.orgId).where(sql`${t.triage}`)]);
 
 export const groupMembers = pgTable(
   'group_members',
@@ -1200,9 +1202,13 @@ export const kbArticles = pgTable(
   (t) => [uniqueIndex('kb_articles_org_slug_uq').on(t.orgId, t.slug), index().on(t.orgId, t.status), index('kb_articles_search_index').using('gin', kbSearchVector(t.title, t.body))],
 );
 
-/** Title words weigh more than body words. The search query must use this same expression to use the index. */
+/**
+ * Title words weigh more than body words, and a word with a hyphen is found without it too (Wi-Fi,
+ * wifi). The search query must use this same expression to use the index.
+ */
 export function kbSearchVector(title: AnyPgColumn | SQL, body: AnyPgColumn | SQL) {
-  return sql`(setweight(to_tsvector('english', ${title}), 'A') || setweight(to_tsvector('english', ${body}), 'B'))`;
+  const both = (text: AnyPgColumn | SQL) => sql`to_tsvector('english', ${text} || ' ' || regexp_replace(${text}, '([[:alnum:]])-(?=[[:alnum:]])', '\\1', 'g'))`;
+  return sql`(setweight(${both(title)}, 'A') || setweight(${both(body)}, 'B'))`;
 }
 
 /**
@@ -1345,6 +1351,15 @@ export interface RuleActions {
   subtask: { title: string; groupId: string } | null;
   /** A work note on the ticket. */
   note: string;
+  /** A REST request sent about the record. Rules saved before there were any don't have it. */
+  request?: RuleRequest | null;
+}
+export interface RuleRequest {
+  methodId: string;
+  /** What to put in each of the method's {{words}}: text that may use the record's own. */
+  values: Record<string, string>;
+  /** Adds the answer to the ticket as a work note. */
+  note: boolean;
 }
 
 /**
@@ -1501,6 +1516,93 @@ export const webhookDeliveries = pgTable(
     doneAt: at('done_at'),
   },
   (t) => [index().on(t.webhookId, t.state, t.id), index().on(t.auditId), index().on(t.createdAt)],
+);
+
+// ---------------------------------------------------------------- REST requests
+
+export const REST_AUTHS = ['none', 'basic', 'bearer', 'header'] as const;
+export type RestAuth = (typeof REST_AUTHS)[number];
+export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'] as const;
+export type HttpMethod = (typeof HTTP_METHODS)[number];
+export const REST_BODIES = ['none', 'json', 'form', 'text'] as const;
+export type RestBody = (typeof REST_BODIES)[number];
+export interface NameValue {
+  name: string;
+  value: string;
+}
+
+/** Another system's API: where it is and how to sign in to it. Its methods are the calls that can be made. */
+export const restRequests = pgTable(
+  'rest_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    /** What every method's path is added to. */
+    url: text('url').notNull(),
+    auth: text('auth').$type<RestAuth>().notNull().default('none'),
+    /** The user name, or the header a key goes in. */
+    authName: text('auth_name').notNull().default(''),
+    /** The password, token or key. Encrypted with SECRETS_KEY, and never sent to the browser. */
+    secretEncrypted: text('secret_encrypted'),
+    /** Sent with every method. */
+    headers: jsonb('headers').$type<NameValue[]>().notNull().default([]),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('rest_requests_org_name_uq').on(t.orgId, sql`lower(${t.name})`)],
+);
+
+/** One call to that system. Its path, query, headers and body may hold {{words}} filled in as it's sent. */
+export const restMethods = pgTable(
+  'rest_methods',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: orgId(),
+    requestId: uuid('request_id')
+      .notNull()
+      .references(() => restRequests.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    method: text('method').$type<HttpMethod>().notNull(),
+    path: text('path').notNull().default(''),
+    query: jsonb('query').$type<NameValue[]>().notNull().default([]),
+    headers: jsonb('headers').$type<NameValue[]>().notNull().default([]),
+    bodyType: text('body_type').$type<RestBody>().notNull().default('none'),
+    body: text('body').notNull().default(''),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('rest_methods_name_uq').on(t.requestId, sql`lower(${t.name})`)],
+);
+
+/** Each time one was sent. What went out and came back isn't kept, only how it went. */
+export const restCalls = pgTable(
+  'rest_calls',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    orgId: orgId(),
+    methodId: uuid('method_id')
+      .notNull()
+      .references(() => restMethods.id, { onDelete: 'cascade' }),
+    /** Whoever pressed Send, or the admin a rule runs as. */
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Null when a person sent it. */
+    ruleId: uuid('rule_id').references(() => notificationRules.id, { onDelete: 'set null' }),
+    /** The number of the record a rule sent it about. */
+    record: text('record').notNull().default(''),
+    /** The words to fill in: emptied once it's sent. */
+    values: jsonb('values').$type<Record<string, string>>().notNull().default({}),
+    /** Add the answer to the ticket. */
+    note: boolean('note').notNull().default(false),
+    state: text('state').$type<'waiting' | 'sending' | 'answered' | 'failed'>().notNull().default('waiting'),
+    status: integer('status'),
+    ms: integer('ms'),
+    error: text('error'),
+    createdAt: createdAt(),
+    startedAt: at('started_at'),
+  },
+  (t) => [index().on(t.methodId, t.id), index().on(t.state), index().on(t.createdAt)],
 );
 
 // ---------------------------------------------------------------- reports people make

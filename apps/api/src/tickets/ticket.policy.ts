@@ -76,6 +76,11 @@ export class TicketPolicy {
     return this.access.canTicket(user, 'write', ticket);
   }
 
+  /** Call off a ticket they raised, before it's resolved: from then on they close or reopen it. */
+  async cancel(user: User, ticket: TicketAccess) {
+    return ticket.requesterId === user.id && (ticket.status === 'pending_approval' || EDITABLE.includes(ticket.status)) && (await this.access.canTicket(user, 'write', ticket));
+  }
+
   /** Reply on a ticket until it is closed or rejected. */
   async comment(user: User, ticket: TicketAccess) {
     if (LOCKED.includes(ticket.status) || !(await this.access.canTicket(user, 'read', ticket))) return false;

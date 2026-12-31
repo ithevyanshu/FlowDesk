@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useContext, useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useParams } from 'react-router'
+import { PortalContext } from '../../nav/addresses'
 import { Link } from '../../nav/Link'
-import { api, ApiError, formatDate } from '../../api'
-import { describeHr, EmployeeState, formatDay, PRIVATE_FIELDS, TYPE_LABEL, useHrMe, type Correction, type Employee, type HrLogEntry, type PrivateDetails } from '../../hr'
+import { api, ApiError, can, formatDate, type User, usesDesk } from '../../api'
+import { describeHr, EmployeeState, formatDay, PRIVATE_FIELDS, TYPE_LABEL, useHrMe, type Correction, type Employee, type HrLogEntry, type PrivateDetails, useHrHome } from '../../hr'
 import { RecordHeader } from '../../Record'
 import { ErrorLine, Loading, useRun } from '../../RecordParts'
+import { UserLink } from '../../UserLink'
 import { Fact } from '../TicketDetail'
 import { EmployeeFields, readEmployeeForm } from './EmployeeFields'
+import { AssetsPanel } from './AssetsPanel'
 import { AttendancePanel } from './AttendancePanel'
 import { SalaryPanel } from './SalaryPanel'
 import { GoalsPanel } from './GoalsPanel'
@@ -15,27 +18,31 @@ import { LeavePanel } from './LeavePanel'
 import { ChecklistPanel, DeleteRecord, HandoverPanel } from './MovesPanel'
 
 /** The person signed in's own record. */
-export function MyDetails() {
+export function MyDetails({ user }: { user: User }) {
+  const home = useHrHome()
   const me = useHrMe()
   const inPortal = !useLocation().pathname.startsWith('/account')
   if (!me) return <Loading />
   if (!me.number)
     return (
       <section className="narrow">
-        <RecordHeader back={inPortal ? { to: '/hr', label: 'HR home' } : undefined} title="My details" />
+        <RecordHeader back={inPortal ? home : undefined} title="My details" />
         <p className="empty">HR hasn’t added your record yet, or hasn’t linked it to this account. Ask them to.</p>
       </section>
     )
-  return <Record key={me.number} number={me.number} mine inPortal={inPortal} />
+  return <Record key={me.number} me={user} number={me.number} mine inPortal={inPortal} />
 }
 
-export default function EmployeeDetail() {
+export default function EmployeeDetail({ me }: { me: User }) {
   const { ref = '' } = useParams()
-  return <Record key={ref} number={ref} />
+  return <Record key={ref} me={me} number={ref} />
 }
 
 /** One employee. What shows follows what the API sent: a colleague gets the directory's part. */
-function Record({ number, mine, inPortal = true }: { number: string; mine?: boolean; inPortal?: boolean }) {
+function Record({ me, number, mine, inPortal = true }: { me: User; number: string; mine?: boolean; inPortal?: boolean }) {
+  // HR changes records in the HR portal or the desk. In the employee portal they're an employee like any other.
+  const readOnly = useContext(PortalContext) === 'employee'
+  const home = useHrHome()
   const [employee, setEmployee] = useState<Employee | null>(null)
   const [log, setLog] = useState<HrLogEntry[] | null>(null)
   const [error, setError] = useState('')
@@ -50,14 +57,14 @@ function Record({ number, mine, inPortal = true }: { number: string; mine?: bool
         const entries = e.seesPrivate ? await api<HrLogEntry[]>(`${path}/log`) : null
         if (!current) return
         setError('')
-        setEmployee(e)
+        setEmployee(readOnly ? { ...e, canEdit: false } : e)
         setLog(entries)
       })
       .catch((e) => current && setError(e instanceof ApiError && e.status < 500 ? 'There’s nobody with that number, or they aren’t in the directory.' : 'Could not load this person'))
     return () => {
       current = false
     }
-  }, [number, version])
+  }, [number, version, readOnly])
 
   if (error)
     return (
@@ -72,7 +79,7 @@ function Record({ number, mine, inPortal = true }: { number: string; mine?: bool
   return (
     <section className="detail">
       <RecordHeader
-        back={inPortal ? { to: '/hr/people', label: 'People' } : undefined}
+        back={!inPortal ? undefined : mine ? home : { to: '/hr/people', label: 'People' }}
         number={employee.number}
         title={mine ? 'My details' : employee.name}
         badges={
@@ -96,6 +103,15 @@ function Record({ number, mine, inPortal = true }: { number: string; mine?: bool
               <dd>{employee.workEmail ? <a href={`mailto:${employee.workEmail}`}>{employee.workEmail}</a> : <span className="muted">Not set</span>}</dd>
             </div>
             <Fact label="Work phone" value={employee.workPhone || null} />
+            {employee.canEdit && <AccountFact me={me} employee={employee} />}
+            {employee.candidateId && (
+              <div>
+                <dt>Hired from</dt>
+                <dd>
+                  <Link to={`/hr/candidates/${employee.candidateId}`}>Their application</Link>
+                </dd>
+              </div>
+            )}
           </dl>
           {known && (
             <>
@@ -121,6 +137,7 @@ function Record({ number, mine, inPortal = true }: { number: string; mine?: bool
               </ul>
             </>
           )}
+          {known && <AssetsPanel me={me} employee={employee} />}
           {known && <ChecklistPanel employee={employee} />}
           {known && !employee.self && employee.status !== 'active' && <HandoverPanel employee={employee} onSaved={reload} />}
           {employee.canEdit && <LeavePanel number={employee.number} own={employee.self} />}
@@ -158,6 +175,35 @@ function Record({ number, mine, inPortal = true }: { number: string; mine?: bool
         )}
       </div>
     </section>
+  )
+}
+
+/** How they sign in here, or how they could, for HR. */
+function AccountFact({ me, employee }: { me: User; employee: Employee }) {
+  const { account } = employee
+  const makes = usesDesk(me) && can(me, 'users', 'create')
+  return (
+    <div>
+      <dt>FlowDesk account</dt>
+      <dd>
+        {account ? (
+          <>
+            <UserLink me={me} user={account}>
+              {account.email}
+            </UserLink>
+            {!account.active && <span className="muted"> (switched off)</span>}
+          </>
+        ) : employee.status === 'left' ? (
+          <span className="muted">None</span>
+        ) : !employee.workEmail ? (
+          <span className="muted">None. Add their work email to give them one.</span>
+        ) : makes ? (
+          <Link to={`/users/new?employee=${employee.number}`}>Create an account</Link>
+        ) : (
+          <span className="muted">None. Ask an admin to create one.</span>
+        )}
+      </dd>
+    </div>
   )
 }
 

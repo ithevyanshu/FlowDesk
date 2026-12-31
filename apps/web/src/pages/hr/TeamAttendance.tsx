@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from '../../nav/Link'
 import { api } from '../../api'
 import { hoursText, MonthPicker, type Correction, type Summary } from '../../attendance'
-import { formatDay, useHrMe } from '../../hr'
+import { formatDay, useHrMe, useHrHome } from '../../hr'
 import { todayText, useLoad } from '../../leave'
 import { RecordHeader } from '../../Record'
 import { ErrorLine, Loading, useRun } from '../../RecordParts'
@@ -24,6 +24,7 @@ const columns = (month: string): Column<Row>[] => [
 
 /** Corrections waiting for an answer, and each person's month. For managers and HR. */
 export default function TeamAttendance() {
+  const home = useHrHome()
   const me = useHrMe()
   const thisMonth = todayText().slice(0, 7)
   const [month, setMonth] = useState(thisMonth)
@@ -32,9 +33,9 @@ export default function TeamAttendance() {
   return (
     <section>
       <RecordHeader
-        back={{ to: '/hr', label: 'HR home' }}
+        back={home}
         title="Team attendance"
-        related={[{ to: '/hr/attendance', label: 'My attendance' }, ...(me?.hr ? [{ to: '/hr/attendance/setup', label: 'Attendance setup' }] : [])]}
+        related={[...(me?.number ? [{ to: '/hr/attendance', label: 'My attendance' }] : []), ...(me?.hr ? [{ to: '/hr/attendance/setup', label: 'Attendance setup' }] : [])]}
       />
       <ErrorLine>{error}</ErrorLine>
       {!data && !error && <Loading />}

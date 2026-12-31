@@ -15,6 +15,7 @@ import {
   Logs,
   MailOpen,
   Webhook,
+  ArrowLeftRight,
   Workflow,
   Milestone,
   BadgeDollarSign,
@@ -68,7 +69,7 @@ import {
   UserSearch,
 } from 'lucide-react'
 import { can, canImport, isHr, isStaff, readsTickets, seesApprovals, seesCustomers, setsUp, usesDesk, type User } from '../api'
-import { deskAddress } from './addresses'
+import { currentAddress, deskAddress } from './addresses'
 import { recordVisit, type Entry } from './navStore'
 
 export interface Module extends Entry {
@@ -182,6 +183,13 @@ const hrModules = (user: User) =>
     hrModule(p.to === '/hr/leave/team' && !user.hrTeam ? { ...p, label: 'Leave calendar' } : p),
   )
 
+/** HR's pages for someone without the desk, by the portal each is in for them. */
+const portalPages = (user: User) => {
+  const pages = hrPages(user).map((p) => ({ ...p, to: currentAddress(p.to, false, isHr(user)) }))
+  const of = (home: string, name: string) => ({ name, pages: [{ to: home, label: `${name} home` }, ...pages.filter((p) => p.to.startsWith(`${home}/`))] })
+  return isHr(user) ? [of('/employee', 'Employee portal'), of('/hr', 'HR portal')] : [of('/employee', 'Employee portal')]
+}
+
 /** Every page a topic in the menu can lead to, by the menu section or portal it's in. */
 export const pagesFor = (user: User) =>
   [
@@ -189,7 +197,11 @@ export const pagesFor = (user: User) =>
     // Only what the desk doesn't have itself.
     { name: 'CRM workspace', pages: seesCustomers(user) ? crmLinks(user).filter((l) => l.to !== '/crm' && deskAddress(l.to) === l.to) : [] },
     // All of HR's, for menu topics too: the admin making one may have no record of their own.
-    { name: usesDesk(user) ? 'HR' : 'HR portal', pages: usesDesk(user) && user.hrEnabled ? [{ to: '/people/home', label: 'HR home' }, ...hrPages(user).map((p) => ({ ...p, to: deskAddress(p.to) })), { to: '/hr', label: 'HR portal' }] : hrPages(user) },
+    ...(!user.hrEnabled
+      ? []
+      : usesDesk(user)
+        ? [{ name: 'HR', pages: [{ to: '/people/home', label: 'HR home' }, ...hrPages(user).map((p) => ({ ...p, to: deskAddress(p.to) })), { to: '/employee', label: 'Employee portal' }, ...(isHr(user) || user.roles.includes('admin') ? [{ to: '/hr', label: 'HR portal' }] : [])] }]
+        : portalPages(user)),
   ].filter((g) => g.pages.length)
 
 /** Every page this user can open, grouped the way the desk works. Access rules decide what shows. */
@@ -264,7 +276,7 @@ export function modulesFor(user: User): ModuleGroup[] {
     add('Knowledge', [can(user, 'knowledge', 'read') && { path: '/kb', label: 'Knowledge base', icon: BookOpen }])
   }
   if (staff && user.hrEnabled) {
-    add('HR', [{ path: '/people/home', label: 'HR home', icon: House }, ...hrModules(user), { path: '/hr', label: 'HR portal', icon: LayoutGrid }])
+    add('HR', [{ path: '/people/home', label: 'HR home', icon: House }, ...hrModules(user), { path: '/employee', label: 'Employee portal', icon: LayoutGrid }, isHr(user) && { path: '/hr', label: 'HR portal', icon: LayoutGrid }])
     if (isHr(user)) add('HR work', HR_WORK.flatMap((g) => g.pages).map(hrModule))
   }
   add('People', [
@@ -294,6 +306,7 @@ export function modulesFor(user: User): ModuleGroup[] {
     admin && { path: '/branding', label: 'Branding', icon: Palette },
     admin && { path: '/notification-rules', label: 'Automation rules', icon: BellRing },
     admin && { path: '/webhooks', label: 'Webhooks', icon: Webhook },
+    admin && { path: '/rest-requests', label: 'REST requests', icon: ArrowLeftRight },
     admin && { path: '/menu', label: 'Menu sections', icon: ListPlus },
     admin && { path: '/acl', label: 'Access control', icon: ShieldCheck },
     admin && { path: '/tables', label: 'Tables and fields', icon: Table2 },

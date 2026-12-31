@@ -90,8 +90,16 @@ export class UsersController {
 
   @Get('users')
   @Can(UserPolicy, 'list')
-  list() {
-    return this.usersRepository.list();
+  async list(@CurrentUser() me: User) {
+    const [people, records, contacts] = await Promise.all([this.usersRepository.list(), this.hrPeople.recordsOfAccounts(me), this.accessService.can(me, 'contacts', 'read') ? this.usersRepository.contacts() : new Map<string, string>()]);
+    return people.map((p) => ({ ...p, employee: records.get(p.id) ?? null, contactId: contacts.get(p.id) ?? null }));
+  }
+
+  /** Who a new account could be for. */
+  @Get('users/employees-without-account')
+  @Can(UserPolicy, 'create')
+  employeesWithoutAccount(@CurrentUser() me: User) {
+    return this.hrPeople.withoutAccount(me);
   }
 
   @Post('users')
@@ -100,13 +108,15 @@ export class UsersController {
     if (body.roles?.some((r) => r !== 'requester')) await this.authorizationService.authorize(UserPolicy, 'setRoles', me);
     checkRolesGiven(me, body.roles);
     if (body.password && !hasRole(me, 'admin')) throw new ForbiddenException(LINKS_ONLY);
-    const { custom: input, ...account } = body;
+    const { custom: input, employee: number, ...account } = body;
+    const employee = number ? await this.hrPeople.forNewAccount(me, number, account) : null;
     const custom = this.fields.prepare('users', { values: this.fields.valuesOf('users', account), custom: input, scope: 'create' });
     // With no password to hand over, one nobody has ever seen: they choose theirs from the email.
     const user = await this.credentialsService.register({ ...account, password: account.password ?? temporaryPassword(), temporary: true });
     if (Object.keys(custom).length) await this.usersRepository.update(user.id, { custom });
+    if (employee) await this.hrPeople.linkAccount(me, employee.number, user);
     if (!account.password) this.passwordLinks.request(user.email);
-    return { ...user, custom, linkSent: !account.password };
+    return { ...user, custom, employee: employee && { number: employee.number, name: employee.name }, linkSent: !account.password };
   }
 
   /**

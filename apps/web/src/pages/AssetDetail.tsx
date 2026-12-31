@@ -11,8 +11,10 @@ import { AlsoAffects } from '../LinkedAssets'
 import { recordVisit } from '../nav/navStore'
 import { problemState } from '../problems'
 import { describeEdit, ErrorLine, History, LinkedRecords, Loading, useRun } from '../RecordParts'
+import { UserFact } from '../UserLink'
 import { Fact } from './TicketDetail'
 import { RecordHeader } from '../Record'
+import { useUnsaved, type Unsaved } from '../unsaved'
 
 // The drawing brings its own library: load it only where there's something to draw.
 const AssetGraph = lazy(() => import('../AssetGraph'))
@@ -26,6 +28,7 @@ export default function AssetDetail({ me }: { me: User }) {
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
   const reload = useCallback(() => setVersion((v) => v + 1), [])
+  const unsaved = useUnsaved(asset?.id, asset?.updatedAt, reload)
   const rules = useFields('assets', asset?.status)
 
   useEffect(() => {
@@ -80,7 +83,7 @@ export default function AssetDetail({ me }: { me: User }) {
       <div className="detail-grid">
         <article>
           <dl className="facts plan-facts">
-            {rules.show('owner') && <Fact label="Owner" value={asset.owner?.name ?? 'Nobody'} />}
+            {rules.show('owner') && <UserFact me={me} label="Owner" user={asset.owner} none="Nobody" />}
             {rules.show('support_group') && <Fact label="Support group" value={asset.group?.name ?? 'None'} />}
             {asset.company && (
               <div>
@@ -102,8 +105,9 @@ export default function AssetDetail({ me }: { me: User }) {
         <aside>
           {asset.canEdit && (
             <EditPanel
-              key={asset.updatedAt}
+              key={unsaved.key}
               me={me}
+              unsaved={unsaved}
               asset={asset}
               onSaved={(tag) => {
                 if (tag !== asset.tag) navigate(`/assets/${tag}`, { replace: true })
@@ -224,12 +228,13 @@ function Relations({ asset, path, onChanged }: { asset: Asset; path: string; onC
   )
 }
 
-function EditPanel({ me, asset, onSaved }: { me: User; asset: Asset; onSaved: (tag: string) => void }) {
+function EditPanel({ me, asset, unsaved, onSaved }: { me: User; asset: Asset; unsaved: Unsaved; onSaved: (tag: string) => void }) {
   const rules = useFields('assets', asset.status)
   const { busy, error, run } = useRun(() => {})
   return (
     <form
       className="edit"
+      onChange={(e) => unsaved.mark(e.currentTarget)}
       onSubmit={(e: FormEvent<HTMLFormElement>) => {
         e.preventDefault()
         const form = new FormData(e.currentTarget)
@@ -237,7 +242,9 @@ function EditPanel({ me, asset, onSaved }: { me: User; asset: Asset; onSaved: (t
           const body = await readAssetForm(form, rules.custom)
           // An unticked box isn't in the form: say so, so it's cleared.
           for (const f of asset.class.fields) if (f.type === 'checkbox' && body.classId === asset.class.id) body.attributes[f.key] ??= false
-          onSaved((await api<Asset>(`/assets/${encodeURIComponent(asset.tag)}`, { method: 'PATCH', body })).tag)
+          const saved = await api<Asset>(`/assets/${encodeURIComponent(asset.tag)}`, { method: 'PATCH', body })
+          unsaved.clear()
+          onSaved(saved.tag)
         })
       }}
     >

@@ -1,17 +1,9 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../api'
-import { EMPLOYEE_STATUS_LABEL, EmployeePicker, readEmployee, TYPE_LABEL, type Department, type Employee, type EmployeeStatus } from '../../hr'
-
-interface Account {
-  id: string
-  name: string
-  email: string
-  /** The employee it belongs to already. */
-  employee: string | null
-}
+import { EMPLOYEE_STATUS_LABEL, EmployeePicker, readEmployee, TYPE_LABEL, type Account, type Department, type Employee, type EmployeeStatus } from '../../hr'
 
 /** Every field of a record but the private details, for HR. */
-export function EmployeeFields({ employee }: { employee?: Employee }) {
+export function EmployeeFields({ employee, account }: { employee?: Employee; /** Whose record a new one is. */ account?: Account }) {
   const [departments, setDepartments] = useState<Department[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
   const [calendars, setCalendars] = useState<{ id: string; name: string; usual: boolean }[]>([])
@@ -36,7 +28,7 @@ export function EmployeeFields({ employee }: { employee?: Employee }) {
     <>
       <label>
         Name
-        <input name="name" required minLength={2} maxLength={200} defaultValue={employee?.name} />
+        <input name="name" required minLength={2} maxLength={200} defaultValue={employee?.name ?? account?.name} />
       </label>
       <label>
         Job title
@@ -60,7 +52,7 @@ export function EmployeeFields({ employee }: { employee?: Employee }) {
       </label>
       <label>
         Work email
-        <input name="workEmail" type="email" maxLength={320} defaultValue={employee?.workEmail ?? ''} />
+        <input name="workEmail" type="email" maxLength={320} defaultValue={employee?.workEmail ?? account?.email ?? ''} />
       </label>
       <label>
         Work phone
@@ -68,7 +60,7 @@ export function EmployeeFields({ employee }: { employee?: Employee }) {
       </label>
       <label>
         FlowDesk account
-        <select name="userId" key={`account:${choices.length}`} defaultValue={mine?.id ?? ''}>
+        <select name="userId" key={`account:${choices.length}`} defaultValue={mine?.id ?? account?.id ?? ''}>
           <option value="">None yet</option>
           {choices.map((a) => (
             <option key={a.id} value={a.id}>

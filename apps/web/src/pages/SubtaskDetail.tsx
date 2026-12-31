@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { recordVisit } from '../nav/navStore'
 import {
@@ -20,6 +20,7 @@ import { TimeLog } from '../TimeLog'
 import { CustomFacts, CustomInputs } from '../FieldInputs'
 import { ErrorLine, Loading } from '../RecordParts'
 import { RecordHeader } from '../Record'
+import { useUnsaved, useWrite, type Unsaved } from '../unsaved'
 
 /** One subtask: what it's for, who has it, where it stands, and its history. */
 export default function SubtaskDetail() {
@@ -28,8 +29,9 @@ export default function SubtaskDetail() {
   const [activity, setActivity] = useState<Activity[]>([])
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
-  const reload = () => setVersion((v) => v + 1)
+  const reload = useCallback(() => setVersion((v) => v + 1), [])
   const rules = useFields('subtasks', task?.status)
+  const unsaved = useUnsaved(task?.id, task?.updatedAt, reload)
 
   useEffect(() => {
     let current = true
@@ -80,7 +82,7 @@ export default function SubtaskDetail() {
         }
       />
 
-      <Actions task={task} onChanged={reload} />
+      <Actions task={task} onChanged={reload} saveFirst={unsaved.saveFirst} />
 
       <div className="detail-grid">
         <article>
@@ -117,7 +119,7 @@ export default function SubtaskDetail() {
 
         <aside>
           {task.canEdit ? (
-            <EditPanel key={task.updatedAt} task={task} onChanged={reload} />
+            <EditPanel key={unsaved.key} task={task} unsaved={unsaved} onChanged={reload} />
           ) : (
             <>
               <dl className="facts">
@@ -147,7 +149,7 @@ function actionLabel(from: SubtaskStatus, to: SubtaskStatus) {
   return 'Cancel subtask'
 }
 
-function Actions({ task, onChanged }: { task: Subtask; onChanged: () => void }) {
+function Actions({ task, onChanged, saveFirst }: { task: Subtask; onChanged: () => void; saveFirst: () => Promise<void> }) {
   const [pending, setPending] = useState<{ to: SubtaskStatus; requires?: SubtaskNote } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -157,6 +159,7 @@ function Actions({ task, onChanged }: { task: Subtask; onChanged: () => void }) 
     setBusy(true)
     setError('')
     try {
+      await saveFirst()
       await api(`/subtasks/${task.number}/transitions`, { body: { to, note } })
       setPending(null)
       onChanged()
@@ -202,7 +205,7 @@ function Actions({ task, onChanged }: { task: Subtask; onChanged: () => void }) 
   )
 }
 
-function EditPanel({ task, onChanged }: { task: Subtask; onChanged: () => void }) {
+function EditPanel({ task, unsaved, onChanged }: { task: Subtask; unsaved: Unsaved; onChanged: () => void }) {
   const [groups, setGroups] = useState<Group[]>([])
   const [groupId, setGroupId] = useState(task.group.id)
   const [error, setError] = useState('')
@@ -215,9 +218,8 @@ function EditPanel({ task, onChanged }: { task: Subtask; onChanged: () => void }
   const group = groups.find((g) => g.id === groupId)
   const people = group ? group.members.filter((m) => m.active && m.works?.tickets !== false) : []
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
+  async function write(from: HTMLFormElement) {
+    const form = new FormData(from)
     const text = (k: string) => String(form.get(k) ?? '').trim()
     const body = {
       title: text('title'),
@@ -227,10 +229,18 @@ function EditPanel({ task, onChanged }: { task: Subtask; onChanged: () => void }
       ...(rules.show('assignee') && { assigneeId: text('assigneeId') || null }),
       custom: readCustom(form, rules.custom),
     }
+    await api(`/subtasks/${task.number}`, { method: 'PATCH', body })
+    unsaved.clear()
+  }
+  useWrite(unsaved, write)
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
     setBusy(true)
     setError('')
     try {
-      await api(`/subtasks/${task.number}`, { method: 'PATCH', body })
+      await write(form)
       onChanged()
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not save.')
@@ -240,7 +250,7 @@ function EditPanel({ task, onChanged }: { task: Subtask; onChanged: () => void }
   }
 
   return (
-    <form className="edit" onSubmit={save}>
+    <form className="edit" onSubmit={save} onChange={(e) => unsaved.mark(e.currentTarget)}>
       <label>
         Title
         <input name="title" required minLength={3} maxLength={200} defaultValue={task.title} />

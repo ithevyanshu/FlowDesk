@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, formatDate, type User } from '../../api'
 import { describeHr, type Department, type HrLogEntry } from '../../hr'
+import { Link } from '../../nav/Link'
 import { RecordHeader } from '../../Record'
 import { ErrorLine, useRun } from '../../RecordParts'
 import { LeaverSettings } from './LeaverSettings'
@@ -171,7 +172,7 @@ function DepartmentRow({ department: d, onSaved }: { department: Department; onS
     )
   return (
     <li>
-      <span className="link-title">{d.name}</span>
+      <Link to={`/hr/people?department=${d.id}`}>{d.name}</Link>
       <span className="muted">
         {d.people} {d.people === 1 ? 'person' : 'people'}
       </span>

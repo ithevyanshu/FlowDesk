@@ -10,8 +10,10 @@ import { useFields } from '../fields'
 import { CompanyWork } from '../CustomerWork'
 import { recordVisit } from '../nav/navStore'
 import { describeEdit, ErrorLine, History, Loading, useRun } from '../RecordParts'
+import { UserFact } from '../UserLink'
 import { Fact } from './TicketDetail'
 import { RecordHeader } from '../Record'
+import { useUnsaved, type Unsaved } from '../unsaved'
 
 /** How many contacts the page shows before sending the reader to the list. */
 const SHOWN = 25
@@ -25,6 +27,7 @@ export default function CompanyDetail({ me }: { me: User }) {
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
   const reload = useCallback(() => setVersion((v) => v + 1), [])
+  const unsaved = useUnsaved(company?.id, company?.updatedAt, reload)
   const rules = useFields('companies', company?.status)
   const seesContacts = can(me, 'contacts', 'read')
 
@@ -81,7 +84,7 @@ export default function CompanyDetail({ me }: { me: User }) {
       <div className="detail-grid">
         <article>
           <dl className="facts plan-facts">
-            {rules.show('owner') && <Fact label="Owner" value={company.owner?.name ?? 'Nobody'} />}
+            {rules.show('owner') && <UserFact me={me} label="Owner" user={company.owner} none="Nobody" />}
             {rules.show('industry') && <Fact label="Industry" value={company.industry || 'Not set'} />}
             {rules.show('website') && (
               <div>
@@ -149,7 +152,7 @@ export default function CompanyDetail({ me }: { me: User }) {
           <History activity={activity} describe={describe} />
         </article>
         <aside>
-          {company.canEdit && <EditPanel key={company.updatedAt} company={company} onSaved={reload} />}
+          {company.canEdit && <EditPanel key={unsaved.key} company={company} unsaved={unsaved} onSaved={reload} />}
           <dl className="facts">
             <Fact label="Added" value={formatDate(company.createdAt)} />
             <Fact label="Updated" value={formatDate(company.updatedAt)} />
@@ -160,16 +163,20 @@ export default function CompanyDetail({ me }: { me: User }) {
   )
 }
 
-function EditPanel({ company, onSaved }: { company: Company; onSaved: () => void }) {
+function EditPanel({ company, unsaved, onSaved }: { company: Company; unsaved: Unsaved; onSaved: () => void }) {
   const rules = useFields('companies', company.status)
   const { busy, error, run } = useRun(onSaved)
   return (
     <form
       className="edit"
+      onChange={(e) => unsaved.mark(e.currentTarget)}
       onSubmit={(e: FormEvent<HTMLFormElement>) => {
         e.preventDefault()
         const form = new FormData(e.currentTarget)
-        void run(async () => api(`/companies/${company.number}`, { method: 'PATCH', body: await readCompanyForm(form, rules.custom) }))
+        void run(async () => {
+          await api(`/companies/${company.number}`, { method: 'PATCH', body: await readCompanyForm(form, rules.custom) })
+          unsaved.clear()
+        })
       }}
     >
       <CompanyFields company={company} show={rules.show} required={rules.required} custom={rules.custom} />

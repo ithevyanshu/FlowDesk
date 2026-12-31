@@ -22,7 +22,7 @@ export const RULE_TABLE_LABEL: Record<RuleTable, string> = {
   deals: 'Deals',
 }
 
-export type RuleAct = 'group' | 'assignee' | 'priority' | 'status' | 'fields' | 'subtask' | 'note'
+export type RuleAct = 'group' | 'assignee' | 'priority' | 'status' | 'fields' | 'subtask' | 'note' | 'request'
 /** What a rule does to the record itself. Null or empty: nothing. */
 export interface RuleActions {
   groupId: string | null
@@ -33,6 +33,8 @@ export interface RuleActions {
   fields: { key: string; value: string | number | boolean }[]
   subtask: { title: string; groupId: string } | null
   note: string
+  /** A REST request sent about the record. */
+  request?: { methodId: string; values: Record<string, string>; note: boolean } | null
 }
 export const NO_ACTIONS: RuleActions = { groupId: null, assigneeId: null, priority: null, status: null, statusNote: '', fields: [], subtask: null, note: '' }
 export const changesRecords = (a: RuleActions) => !!(a.groupId || a.assigneeId || a.priority || a.status || a.fields.length || a.subtask || a.note)

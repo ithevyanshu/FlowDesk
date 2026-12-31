@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { Link } from '../nav/Link'
 import { usePaths } from '../paths'
@@ -45,6 +45,8 @@ import {
   type User,
 } from '../api'
 import { RecordHeader } from '../Record'
+import { UserFact } from '../UserLink'
+import { useUnsaved, useWrite, type Unsaved } from '../unsaved'
 
 export default function TicketDetail({ user }: { user: User }) {
   const { ref = '' } = useParams()
@@ -57,7 +59,8 @@ export default function TicketDetail({ user }: { user: User }) {
   const readsSubtasks = can(user, 'subtasks', 'read')
 
   const [version, setVersion] = useState(0)
-  const reload = () => setVersion((v) => v + 1)
+  const reload = useCallback(() => setVersion((v) => v + 1), [])
+  const unsaved = useUnsaved(ticket?.id, ticket?.updatedAt, reload)
 
   useEffect(() => {
     let current = true
@@ -104,9 +107,6 @@ export default function TicketDetail({ user }: { user: User }) {
     )
   if (!ticket || (ref.toUpperCase() !== ticket.number && ref !== ticket.id)) return <Loading />
 
-  const labels = new Map(ticket.catalogItem?.formFields.map((f) => [f.key, f.label]))
-  const formEntries = Object.entries(ticket.formData ?? {}).filter(([, v]) => v !== undefined && v !== '')
-
   return (
     <section className="detail">
       <RecordHeader
@@ -121,9 +121,9 @@ export default function TicketDetail({ user }: { user: User }) {
         }
       />
 
-      <Journey status={ticket.status} />
+      <Journey ticket={ticket} />
 
-      <Actions ticket={ticket} onChanged={reload}>
+      <Actions ticket={ticket} onChanged={reload} saveFirst={unsaved.saveFirst}>
         {ticket.canMerge && <MergeTicket key={ticket.id} ticket={ticket} />}
         {ticket.canMerge && ticket.type === 'incident' && can(user, 'status_notices', 'create') && (
           <Link className="button secondary" to={`/status/new?${new URLSearchParams({ incident: ticket.number, title: ticket.title })}`}>
@@ -142,8 +142,10 @@ export default function TicketDetail({ user }: { user: User }) {
           {chain && chain.steps.length > 0 && <Approval path={`/tickets/${ticket.number}`} active={ticket.status === 'pending_approval'} chain={chain} onDecided={reload} />}
           <Merges ticket={ticket} />
           {ticket.resolutionNote && !ticket.mergedInto && (
-            <p className="callout ok">
-              <strong>Resolution:</strong> {ticket.resolutionNote}
+            <p className={ticket.resolvedAt ? 'callout ok' : 'callout'}>
+              {/* Closed without being resolved: the note says it was cancelled. */}
+              {ticket.resolvedAt && <strong>Resolution: </strong>}
+              {ticket.resolutionNote}
             </p>
           )}
 
@@ -160,19 +162,7 @@ export default function TicketDetail({ user }: { user: User }) {
             </>
           )}
 
-          {formEntries.length > 0 && (
-            <>
-              <h2>Request details</h2>
-              <dl className="facts">
-                {formEntries.map(([k, v]) => (
-                  <div key={k}>
-                    <dt>{labels.get(k) ?? k}</dt>
-                    <dd>{typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v)}</dd>
-                  </div>
-                ))}
-              </dl>
-            </>
-          )}
+          <Answers ticket={ticket} />
 
           <h2>Conversation</h2>
           <Feed ticket={ticket} activity={activity} comments={comments} />
@@ -186,12 +176,12 @@ export default function TicketDetail({ user }: { user: User }) {
 
         <aside>
           {ticket.canEdit ? (
-            <EditPanel key={ticket.updatedAt} me={user} ticket={ticket} rules={rules} onChanged={reload} />
+            <EditPanel key={unsaved.key} me={user} ticket={ticket} rules={rules} unsaved={unsaved} onChanged={reload} />
           ) : (
             <>
               <dl className="facts">
                 {rules.show('group') && <Fact label="Assignment group" value={ticket.group?.name} />}
-                {rules.show('assignee') && <Fact label="Assigned to" value={ticket.assignee?.name} />}
+                {rules.show('assignee') && <UserFact me={user} label="Assigned to" user={ticket.assignee} none="Not set" />}
                 {rules.show('category') && <Fact label="Category" value={ticket.category?.name} />}
               </dl>
               <CustomFacts fields={rules.custom} values={ticket.custom} />
@@ -214,8 +204,8 @@ export default function TicketDetail({ user }: { user: User }) {
                 </dd>
               </div>
             )}
-            <Fact label="Requester" value={`${ticket.requester.name} (${ticket.requester.email})`} />
-            {ticket.createdBy.id !== ticket.requester.id && <Fact label="Raised by" value={ticket.createdBy.name} />}
+            <UserFact me={user} label="Requester" user={ticket.requester} none="Not set">{`${ticket.requester.name} (${ticket.requester.email})`}</UserFact>
+            {ticket.createdBy.id !== ticket.requester.id && <UserFact me={user} label="Raised by" user={ticket.createdBy} none="Not set" />}
             {ticket.catalogItem && <Fact label="Catalog item" value={ticket.catalogItem.name} />}
             <Fact label="Opened" value={formatDate(ticket.createdAt)} />
             {ticket.firstRespondedAt && <Fact label="First response" value={formatDate(ticket.firstRespondedAt)} />}
@@ -403,12 +393,14 @@ function actionLabel(from: TicketStatus, to: TicketStatus) {
   return STATUS_LABEL[to]
 }
 
-export function Actions({ ticket, onChanged, children }: { ticket: Ticket; onChanged: () => void; children?: ReactNode }) {
+export function Actions({ ticket, onChanged, saveFirst, children }: { ticket: Ticket; onChanged: () => void; saveFirst?: () => Promise<void>; children?: ReactNode }) {
   const [pending, setPending] = useState<{ to: TicketStatus; requires?: NoteKind } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
 
-  if (!ticket.allowedTransitions.length && !children) return null
+  if (!ticket.allowedTransitions.length && !ticket.canCancel && !children) return null
+  if (cancelling) return <CancelTicket ticket={ticket} onDone={onChanged} onKeep={() => setCancelling(false)} />
   // Resolving waits for the subtasks; the API says so too.
   const blocked = (to: TicketStatus) => to === 'resolved' && (ticket.openSubtasks.length > 0 || ticket.openChildren.length > 0 || ticket.needsTime)
 
@@ -416,6 +408,7 @@ export function Actions({ ticket, onChanged, children }: { ticket: Ticket; onCha
     setBusy(true)
     setError('')
     try {
+      await saveFirst?.()
       await api(`/tickets/${ticket.number}/transitions`, { body: { to, note } })
       setPending(null)
       onChanged()
@@ -444,6 +437,11 @@ export function Actions({ ticket, onChanged, children }: { ticket: Ticket; onCha
             {actionLabel(ticket.status, t.to)}
           </button>
         ))}
+      {!pending && ticket.canCancel && (
+        <button type="button" className="secondary" disabled={busy} onClick={() => setCancelling(true)}>
+          Cancel ticket
+        </button>
+      )}
       {!pending && children}
       {!pending && ticket.allowedTransitions.some((t) => blocked(t.to)) && ticket.openSubtasks.length > 0 && (
         <p className="muted small action-note">
@@ -477,7 +475,49 @@ export function Actions({ ticket, onChanged, children }: { ticket: Ticket; onCha
   )
 }
 
-function EditPanel({ me, ticket, rules, onChanged }: { me: User; ticket: Ticket; rules: ReturnType<typeof useFields>; onChanged: () => void }) {
+/** Whoever raised a ticket calls it off: asks first, since it can't be taken back. */
+function CancelTicket({ ticket, onDone, onKeep }: { ticket: Ticket; onDone: () => void; onKeep: () => void }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const reason = String(new FormData(event.currentTarget).get('reason') ?? '').trim()
+    setBusy(true)
+    setError('')
+    try {
+      await api(`/tickets/${ticket.number}/cancel`, { body: reason ? { reason } : {} })
+      onKeep()
+      onDone()
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not cancel the ticket. Try again.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="actionbar">
+      <form className="noteform" onSubmit={submit}>
+        <p>Work on this ticket stops, and it can’t be opened again.</p>
+        <label>
+          Why don’t you need it any more? (optional)
+          <textarea name="reason" rows={3} autoFocus maxLength={2000} />
+        </label>
+        <div className="row">
+          <button type="submit" disabled={busy}>
+            {busy ? 'Cancelling…' : 'Cancel ticket'}
+          </button>
+          <button type="button" className="secondary" disabled={busy} onClick={onKeep}>
+            Keep ticket
+          </button>
+        </div>
+        <ErrorLine>{error}</ErrorLine>
+      </form>
+    </div>
+  )
+}
+
+function EditPanel({ me, ticket, rules, unsaved, onChanged }: { me: User; ticket: Ticket; rules: ReturnType<typeof useFields>; unsaved: Unsaved; onChanged: () => void }) {
   const [categories, setCategories] = useState<Category[]>([])
   const [groups, setGroups] = useState<Group[]>([])
   const [agents, setAgents] = useState<User[]>([])
@@ -495,9 +535,8 @@ function EditPanel({ me, ticket, rules, onChanged }: { me: User; ticket: Ticket;
   const group = groups.find((g) => g.id === groupId)
   const people = group ? group.members.filter((m) => m.active && m.works?.tickets !== false) : agents
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
+  async function write(from: HTMLFormElement) {
+    const form = new FormData(from)
     const value = (k: string) => String(form.get(k) ?? '') || undefined
     // Only the fields the access rules let this person change.
     const can = ticket.editable
@@ -508,14 +547,22 @@ function EditPanel({ me, ticket, rules, onChanged }: { me: User; ticket: Ticket;
       ...(can.assignee && rules.show('assignee') && { assigneeId: value('assigneeId') ?? null }),
       ...(can.custom && rules.custom.length > 0 && { custom: readCustom(form, rules.custom) }),
     }
+    if (can.company) {
+      const { company, contactId } = await readCustomer(form)
+      Object.assign(body, { company, ...(can.contact && { contactId }) })
+    }
+    await api(`/tickets/${ticket.number}`, { method: 'PATCH', body })
+  }
+  useWrite(unsaved, write)
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
     setBusy(true)
     setError('')
     try {
-      if (can.company) {
-        const { company, contactId } = await readCustomer(form)
-        Object.assign(body, { company, ...(can.contact && { contactId }) })
-      }
-      await api(`/tickets/${ticket.number}`, { method: 'PATCH', body })
+      await write(form)
+      unsaved.clear()
       onChanged()
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not save.')
@@ -525,7 +572,7 @@ function EditPanel({ me, ticket, rules, onChanged }: { me: User; ticket: Ticket;
   }
 
   return (
-    <form className="edit" onSubmit={save}>
+    <form className="edit" onSubmit={save} onChange={(e) => unsaved.mark(e.currentTarget)}>
       <label>
         Priority
         <select name="priority" defaultValue={ticket.priority} disabled={!ticket.editable.priority}>
@@ -623,6 +670,7 @@ function describe(a: Activity): string {
   if (a.action === 'change_unlinked') return `unlinked it from change ${String(c.change?.from)}`
   if (a.action === 'asset_linked') return `linked asset ${String(c.asset?.to)}`
   if (a.action === 'asset_unlinked') return `unlinked asset ${String(c.asset?.from)}`
+  if (a.action === 'cancelled') return `cancelled the ticket${c.reason ? `: “${String(c.reason.to)}”` : ''}`
   if (a.action === 'merged') return `merged ${String(c.duplicate?.to)} into this ticket`
   if (a.action === 'merged_into')
     return c.status ? `closed it as a duplicate of ${String(c.survivor?.to)}` : `moved it on to ${String(c.survivor?.to)}, which ${String(c.survivor?.from)} was merged into`
@@ -661,13 +709,16 @@ const STOPS: TicketStatus[] = ['new', 'assigned', 'in_progress', 'resolved', 'cl
 const STOP_OF: Partial<Record<TicketStatus, TicketStatus>> = { pending_approval: 'new', on_hold: 'in_progress', rejected: 'closed' }
 
 /** The ticket's position along the flow: the one rich element on this page. */
-export function Journey({ status }: { status: TicketStatus }) {
-  const at = STOPS.indexOf(STOP_OF[status] ?? status)
+/** Closed without being resolved (cancelled, or a duplicate): which stops it made in between isn't shown. */
+export function Journey({ ticket: { status, resolvedAt } }: { ticket: Ticket }) {
+  const cut = status === 'closed' && !resolvedAt
+  const stops: TicketStatus[] = cut ? ['new', 'closed'] : STOPS
+  const at = stops.indexOf(STOP_OF[status] ?? status)
   return (
     <ol className="journey" aria-label={`Status: ${STATUS_LABEL[status]}`}>
-      {STOPS.map((s, i) => {
+      {stops.map((s, i) => {
         const now = i === at
-        const cls = now ? (status === 'rejected' ? 'off' : 'now') : i < at ? 'done' : ''
+        const cls = now ? (status === 'rejected' || cut ? 'off' : 'now') : i < at ? 'done' : ''
         return (
           <li key={s} className={cls} aria-current={now ? 'step' : undefined}>
             <span>{now ? STATUS_LABEL[status] : STATUS_LABEL[s]}</span>
@@ -753,6 +804,26 @@ export function Feed({ ticket, activity, comments }: { ticket: Ticket; activity:
 }
 
 /** Writes a reply (or, for staff, a work note) with up to five files. */
+/** What the requester filled in on the catalog item's form. */
+export function Answers({ ticket }: { ticket: Ticket }) {
+  const labels = new Map(ticket.catalogItem?.formFields.map((f) => [f.key, f.label]))
+  const entries = Object.entries(ticket.formData ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== '')
+  if (!entries.length) return null
+  return (
+    <>
+      <h2>Request details</h2>
+      <dl className="facts">
+        {entries.map(([k, v]) => (
+          <div key={k}>
+            <dt>{labels.get(k) ?? k}</dt>
+            <dd>{typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v)}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  )
+}
+
 export function Composer({ ticket, staff, onSent }: { ticket: Ticket; staff: boolean; onSent: () => void }) {
   const [internal, setInternal] = useState(!ticket.canComment)
   const [files, setFiles] = useState<File[]>([])

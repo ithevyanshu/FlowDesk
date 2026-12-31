@@ -68,7 +68,7 @@ export class TicketMergeService {
 
       await this.repoint(tx, user, duplicate, survivor);
       await tx.insert(ticketMerges).values({ duplicateId: duplicate.id, survivorId: survivor.id, mergedById: user.id });
-      await this.copyConversation(tx, duplicate.id, survivor.id);
+      await this.copyConversation(tx, duplicate, survivor.id);
       await this.copyPeople(tx, user, duplicate, survivor);
       await this.moveSubtasks(tx, user, duplicate, survivor);
       await this.moveChildren(tx, user, duplicate, survivor);
@@ -107,7 +107,10 @@ export class TicketMergeService {
   }
 
   /** Replies, work notes and files, with their authors and dates, marked with where they came from. */
-  private async copyConversation(tx: Tx, from: string, to: string) {
+  private async copyConversation(tx: Tx, duplicate: Row, to: string) {
+    const from = duplicate.id;
+    // What they wrote when they raised it comes first, as their message.
+    if (duplicate.description.trim()) await tx.insert(ticketComments).values({ ticketId: to, authorId: duplicate.requesterId, body: duplicate.description, internal: false, mergedFromId: from, createdAt: duplicate.createdAt });
     const comments = await tx.select().from(ticketComments).where(eq(ticketComments.ticketId, from)).orderBy(asc(ticketComments.createdAt));
     const copies = new Map<string, string>();
     for (const { id, ticketId: _t, mergedFromId, ...comment } of comments) {

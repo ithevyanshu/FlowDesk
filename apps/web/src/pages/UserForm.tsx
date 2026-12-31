@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, type FormEvent } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { api, ApiError, AVAILABILITY_LABEL, can, formatDate, isCustomer, isStaffRoles, joinsGroups, readsTickets, ROLE_GROUPS, ROLE_LABEL, ROLE_NOTE, ROLES, type Group, type Role, type User } from '../api'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { api, ApiError, AVAILABILITY_LABEL, can, formatDate, isCustomer, isHr, isStaffRoles, joinsGroups, readsTickets, ROLE_GROUPS, ROLE_LABEL, ROLE_NOTE, ROLES, type Group, type Role, type User } from '../api'
 import { Notice, RecordHeader } from '../Record'
 import { readCustom, useFields } from '../fields'
 import { CustomInputs } from '../FieldInputs'
@@ -32,6 +32,13 @@ export default function UserForm({ me }: { me: User }) {
   const rules = useFields('users')
   // Anyone else who adds people sends a link, so they never know someone's password.
   const [byLink, setByLink] = useState(true)
+  // A new account can be for someone HR has a record of: then it goes to their work email, by link only.
+  const [params, setParams] = useSearchParams()
+  const [employees, setEmployees] = useState<{ number: string; name: string; workEmail: string; jobTitle: string }[]>([])
+  const employee = isNew ? employees.find((e) => e.number === params.get('employee')) : undefined
+  useEffect(() => {
+    if (isNew && me.hrEnabled) api<typeof employees>('/users/employees-without-account').then(setEmployees).catch(() => {})
+  }, [isNew, me])
 
   useEffect(() => {
     if (!id) return
@@ -58,7 +65,7 @@ export default function UserForm({ me }: { me: User }) {
     try {
       if (isNew) {
         const created = await api<User & { linkSent: boolean }>('/users', {
-          body: { name: form.get('name'), email: form.get('email'), password: form.get('password') ?? undefined, roles, custom },
+          body: { name: form.get('name'), email: form.get('email'), password: form.get('password') ?? undefined, roles, custom, ...(employee && { employee: employee.number }) },
         })
         navigate(`/users/${created.id}`, {
           state: {
@@ -85,6 +92,11 @@ export default function UserForm({ me }: { me: User }) {
     if (!person) return
     setError('')
     setNotice('')
+    if (!active) {
+      const open = readsTickets(me) && staffPerson ? await api<{ total: number }>(`/tickets?${new URLSearchParams({ assignee: person.id, status: 'new,pending_approval,assigned,in_progress,on_hold', pageSize: '1' })}`).then((p) => p.total, () => 0) : 0
+      const work = open ? ` ${open} open ${open === 1 ? 'ticket stays' : 'tickets stay'} assigned to them until someone moves ${open === 1 ? 'it' : 'them'}.` : ''
+      if (!confirm(`Deactivate ${person.name}? They’re signed out and can’t sign in until you reactivate them.${work}`)) return
+    }
     try {
       await api(`/users/${person.id}`, { method: 'PATCH', body: { active } })
       setPerson({ ...person, active })
@@ -152,6 +164,10 @@ export default function UserForm({ me }: { me: User }) {
             ? [
                 ...(readsTickets(me) ? [{ to: `/tickets?${new URLSearchParams({ requester: person.id, status: '' })}`, label: 'Tickets they raised' }] : []),
                 ...(staffPerson && readsTickets(me) ? [{ to: `/tickets?${new URLSearchParams({ assignee: person.id })}`, label: 'Tickets assigned to them' }] : []),
+                ...(!customer && can(me, 'assets', 'read') ? [{ to: `/assets?${new URLSearchParams({ owner: person.id })}`, label: 'Assets they have' }] : []),
+                ...(!customer && can(me, 'companies', 'read') ? [{ to: `/companies?${new URLSearchParams({ owner: person.id })}`, label: 'Companies they look after' }] : []),
+                ...(!customer && can(me, 'deals', 'read') ? [{ to: `/deals?${new URLSearchParams({ owner: person.id })}`, label: 'Their deals' }] : []),
+                ...(person.contactId ? [{ to: `/contacts/${person.contactId}`, label: 'Their contact' }] : []),
                 ...(can(me, 'groups', 'read') ? [{ to: '/groups', label: 'Groups' }] : []),
               ]
             : [{ to: '/users/import', label: 'Import many from a file' }]
@@ -160,17 +176,37 @@ export default function UserForm({ me }: { me: User }) {
       <div className="record-grid">
         <form className="form" onSubmit={submit}>
           <h2 className="form-title">Details</h2>
+          {isNew && employees.length > 0 && (
+            <label>
+              Employee
+              <select
+                value={employee?.number ?? ''}
+                onChange={(e) => {
+                  setByLink(true)
+                  setParams(e.target.value ? { employee: e.target.value } : {}, { replace: true })
+                }}
+              >
+                <option value="">Nobody with a record</option>
+                {employees.map((e) => (
+                  <option key={e.number} value={e.number}>
+                    {e.name} ({[e.number, e.jobTitle].filter(Boolean).join(', ')})
+                  </option>
+                ))}
+              </select>
+              <span className="hint">{employee ? 'The account goes with their record, private details included, so it uses the work email HR has for them.' : 'Pick someone HR has a record of, and the account is linked to it.'}</span>
+            </label>
+          )}
           <label>
             Name
-            <input name="name" required maxLength={200} defaultValue={person?.name} disabled={!writable} />
+            <input key={employee?.number} name="name" required maxLength={200} defaultValue={person?.name ?? employee?.name} disabled={!writable} />
           </label>
           <label>
             Email
-            <input name="email" type="email" required defaultValue={person?.email} disabled={!isNew} />
+            <input key={employee?.number} name="email" type="email" required defaultValue={person?.email ?? employee?.workEmail} readOnly={!!employee} disabled={!isNew} />
           </label>
           {isNew && (
             <>
-              {admin ? (
+              {admin && !employee ? (
                 <label>
                   Password
                   <select value={byLink ? 'link' : 'temporary'} onChange={(e) => setByLink(e.target.value === 'link')}>
@@ -242,6 +278,20 @@ export default function UserForm({ me }: { me: User }) {
 
         {person && (
           <aside className="record-side">
+            {me.hrEnabled && !customer && (
+              <div className="panel">
+                <h2>Employee record</h2>
+                {person.employee ? (
+                  <Link to={`/people/${person.employee.number}`}>
+                    {person.employee.name} ({person.employee.number})
+                  </Link>
+                ) : isHr(me) && person.active ? (
+                  <Link to={`/people/new?account=${person.id}`}>Add an employee record</Link>
+                ) : (
+                  <p className="muted small">None in the directory. HR adds it.</p>
+                )}
+              </div>
+            )}
             <div className="panel">
               <h2>Groups</h2>
               {memberOf.length ? (

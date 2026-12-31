@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react'
+import { useContext, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
+import { PortalContext } from '../../nav/addresses'
 import { Link } from '../../nav/Link'
 import { api } from '../../api'
 import { formatDay } from '../../hr'
@@ -29,11 +30,12 @@ const RATINGS = ['Below what’s expected', 'Meets what’s expected', 'Above wh
 
 /** Rounds of reviews, newest first. HR only. */
 export default function ReviewRounds() {
+  const inHr = useContext(PortalContext) === 'hr'
   const { data, error, reload } = useLoad<Round[]>('/hr/reviews/cycles')
   const [adding, setAdding] = useState(false)
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/hr/reviews', label: 'Reviews' }} title="Review rounds" />
+      <RecordHeader back={inHr ? { to: '/hr', label: 'HR home' } : { to: '/hr/reviews', label: 'Reviews' }} title="Review rounds" />
       <ErrorLine>{error}</ErrorLine>
       {!data && !error && <Loading />}
       {data?.length === 0 && !adding && <p className="empty">No rounds yet. Check each person’s manager first: that’s who writes their review.</p>}

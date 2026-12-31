@@ -11,6 +11,8 @@ import { Picker } from '../Picker'
 import { Notice, RecordHeader } from '../Record'
 import { ErrorLine, Loading, useRun } from '../RecordParts'
 import { RuleActionsEditor } from '../RuleActionsEditor'
+import { RuleRequestEditor } from '../RuleRequestEditor'
+import type { RestChoice } from '../restRequests'
 
 const LISTS: Record<RuleTable, string> = {
   incidents: '/incidents',
@@ -55,10 +57,12 @@ export default function NotificationRuleForm({ me }: { me: User }) {
   const [options, setOptions] = useState<RuleOptions | null>(null)
   const [people, setPeople] = useState<(User & { active: boolean })[]>([])
   const [groups, setGroups] = useState<Group[]>([])
+  const [requests, setRequests] = useState<RestChoice[]>([])
   const [error, setError] = useState('')
   useEffect(() => {
-    Promise.all([api<RuleOptions>('/notification-rules/options'), api<(User & { active: boolean })[]>('/users'), api<Group[]>('/groups'), id ? api<RuleDetail>(`/notification-rules/${id}`) : null])
-      .then(([o, u, g, r]) => {
+    Promise.all([api<RuleOptions>('/notification-rules/options'), api<(User & { active: boolean })[]>('/users'), api<Group[]>('/groups'), id ? api<RuleDetail>(`/notification-rules/${id}`) : null, api<RestChoice[]>('/rest-requests/methods')])
+      .then(([o, u, g, r, q]) => {
+        setRequests(q)
         setOptions(o)
         setPeople(u)
         setGroups(g)
@@ -73,10 +77,10 @@ export default function NotificationRuleForm({ me }: { me: User }) {
         {error ? <ErrorLine>{error}</ErrorLine> : <Loading />}
       </section>
     )
-  return <RuleEditor key={rule?.id ?? 'new'} me={me} rule={rule} options={options} people={people} groups={groups} onSaved={setRule} />
+  return <RuleEditor key={rule?.id ?? 'new'} me={me} rule={rule} options={options} people={people} groups={groups} requests={requests} onSaved={setRule} />
 }
 
-function RuleEditor({ me, rule, options, people, groups, onSaved }: { me: User; rule: RuleDetail | null; options: RuleOptions; people: (User & { active: boolean })[]; groups: Group[]; onSaved: (rule: RuleDetail) => void }) {
+function RuleEditor({ me, rule, options, people, groups, requests, onSaved }: { me: User; rule: RuleDetail | null; options: RuleOptions; people: (User & { active: boolean })[]; groups: Group[]; requests: RestChoice[]; onSaved: (rule: RuleDetail) => void }) {
   const navigate = useNavigate()
   const { tables } = useTables()
   const [draft, setDraft] = useState<RuleInput>(() => rule ?? NEW)
@@ -235,6 +239,11 @@ function RuleEditor({ me, rule, options, people, groups, onSaved }: { me: User; 
             <RuleActionsEditor about={about} actions={draft.actions} fields={(tables[draft.table]?.fields ?? []).filter((f) => !f.builtIn && f.active)} people={people} groups={groups} onChange={(change) => set({ actions: { ...draft.actions, ...change } })} />
           </fieldset>
           <fieldset>
+            <legend>Call another system</legend>
+            <p className="hint">Sent once for each record, within seconds. If it fails it isn’t sent again: the request’s page says how it went.</p>
+            <RuleRequestEditor about={about} request={draft.actions.request} choices={requests} onChange={(request) => set({ actions: { ...draft.actions, request } })} />
+          </fieldset>
+          <fieldset>
             <legend>Tell</legend>
             <p className="hint">Each person hears only about records they can open.</p>
             <div className="check-grid">
@@ -336,7 +345,7 @@ function RuleEditor({ me, rule, options, people, groups, onSaved }: { me: User; 
               </>
             )}
           </article>
-          {rule && (changesRecords(rule.actions) || rule.runs.length > 0) && (
+          {rule && (changesRecords(rule.actions) || rule.actions.request || rule.runs.length > 0) && (
             <article className="panel">
               <h2>Changed lately</h2>
               {rule.runs.length === 0 ? (

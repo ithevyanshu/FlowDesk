@@ -54,7 +54,9 @@ export default function AclForm() {
         const found = l.rules.find((r) => r.id === id)
         if (!found) return setError('No such rule.')
         setRule(found)
-        setDraft({ ...found, field: found.field ?? '' })
+        // Only what the form changes: the API refuses the rest.
+        const { table, operation, field, roles, condition, description, active } = found
+        setDraft({ table, operation, field: field ?? '', roles, condition, description, active })
       })
       .catch(() => setError('Could not load the rule'))
   }, [id])

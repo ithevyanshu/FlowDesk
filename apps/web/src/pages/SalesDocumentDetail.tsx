@@ -1,5 +1,5 @@
 import { Plus, X } from 'lucide-react'
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
 import { api, ApiError, formatDate, type Activity, type User } from '../api'
 import { dayText } from '../deals'
@@ -24,6 +24,7 @@ import {
   type SalesDocument,
 } from '../salesDocuments'
 import { SalesPaper } from '../SalesPaper'
+import { useUnsaved, useWrite, type Unsaved } from '../unsaved'
 
 type Panel = 'send' | 'pay' | 'cancel' | null
 
@@ -39,7 +40,9 @@ export default function SalesDocumentDetail({ me, kind }: { me: User; kind: Docu
   const [notice, setNotice] = useState('')
   const [version, setVersion] = useState(0)
   const { busy, error, setError, run } = useRun(() => {}, 'That didn’t work. Try again.')
+  const reload = useCallback(() => setVersion((v) => v + 1), [])
   const { path, one, title } = KINDS[kind]
+  const unsaved = useUnsaved(doc?.id, doc?.updatedAt, reload)
   useEffect(() => {
     let current = true
     const at = `/billing/${path}/${encodeURIComponent(ref)}`
@@ -76,15 +79,27 @@ export default function SalesDocumentDetail({ me, kind }: { me: User; kind: Docu
   if (!doc || !settings || ![doc.id, doc.number?.toLowerCase()].includes(ref.toLowerCase())) return <Loading />
 
   const at = `/billing/${path}/${doc.id}`
+  // What's typed in the draft is saved first: what goes out is always what's on the screen.
   const act = (work: () => Promise<SalesDocument>, said: string) => {
     setNotice('')
-    void run(async () => done(await work(), said))
+    void run(async () => {
+      await unsaved.saveFirst()
+      done(await work(), said)
+    })
   }
   const move = (status: DocumentStatus, said: string) => act(() => api<SalesDocument>(`${at}/status`, { body: { status } }), said)
   const open = (next: Panel) => {
     setNotice('')
     setError('')
     setPanel(panel === next ? null : next)
+  }
+  const openSend = () => {
+    if (panel === 'send') return open('send')
+    // Saved before the form opens, so the paper under it already shows what the customer will get.
+    void run(async () => {
+      await unsaved.saveFirst()
+      open('send')
+    })
   }
   const draft = doc.status === 'draft'
   const live = doc.status !== 'cancelled'
@@ -108,7 +123,7 @@ export default function SalesDocumentDetail({ me, kind }: { me: User; kind: Docu
               Print or save as PDF
             </button>
             {doc.canEdit && live && (kind === 'quote' || !draft) && (
-              <button type="button" className={doc.emailedAt || doc.status === 'accepted' ? 'secondary' : ''} onClick={() => open('send')}>
+              <button type="button" className={doc.emailedAt || doc.status === 'accepted' ? 'secondary' : ''} disabled={busy} onClick={openSend}>
                 Email it
               </button>
             )}
@@ -134,12 +149,12 @@ export default function SalesDocumentDetail({ me, kind }: { me: User; kind: Docu
         }
       />
       <Notice error={error} notice={notice} />
-      {panel === 'send' && <SendForm doc={doc} at={at} onSent={(d) => done(d, 'Sent.')} onBack={() => setPanel(null)} />}
+      {panel === 'send' && <SendForm doc={doc} at={at} saveFirst={unsaved.saveFirst} onSent={(d) => done(d, 'Sent.')} onBack={() => setPanel(null)} />}
       {panel === 'pay' && <PaymentForm doc={doc} at={at} onPaid={(d) => done(d, d.status === 'paid' ? 'Paid in full.' : 'Payment recorded.')} onBack={() => setPanel(null)} />}
       {panel === 'cancel' && <CancelForm at={at} one={one} onCancelled={(d) => done(d, 'Cancelled.')} onBack={() => setPanel(null)} />}
       <div className="detail-grid">
         <div>
-          {draft && doc.canEdit && <Editor key={doc.updatedAt} doc={doc} at={at} settings={settings} onSaved={(d) => done(d, 'Saved.')} />}
+          {draft && doc.canEdit && <Editor key={unsaved.key} doc={doc} at={at} settings={settings} unsaved={unsaved} onSaved={(d) => done(d, 'Saved.')} />}
           <SalesPaper doc={doc} states={settings.states} />
           <History activity={activity} describe={(a) => describe(a, doc)} />
         </div>
@@ -266,7 +281,7 @@ const FIELD: Record<keyof DocumentLine, string> = { description: 'description', 
 const BLANK: DocumentLine = { description: '', code: '', quantity: '1', unit: '', price: '', discount: '0', taxRate: '18' }
 
 /** A draft's content. What it adds up to shows on the paper below, once it's saved. */
-function Editor({ doc, at, settings, onSaved }: { doc: SalesDocument; at: string; settings: BillingSettings; onSaved: (doc: SalesDocument) => void }) {
+function Editor({ doc, at, settings, unsaved, onSaved }: { doc: SalesDocument; at: string; settings: BillingSettings; unsaved: Unsaved; onSaved: (doc: SalesDocument) => void }) {
   const [customer, setCustomer] = useState<DocumentCustomer>(doc.customer)
   const [lines, setLines] = useState<(DocumentLine & { key: number })[]>(() =>
     (doc.lines.length ? doc.lines : [{ ...BLANK, taxRate: settings.gstin ? '18' : '0' }]).map(({ description, code, quantity, unit, price, discount, taxRate }, key) => ({ description, code, quantity, unit, price, discount, taxRate, key })),
@@ -274,22 +289,31 @@ function Editor({ doc, at, settings, onSaved }: { doc: SalesDocument; at: string
   const { busy, error, run } = useRun(() => {})
   const setLine = (key: number, change: Partial<DocumentLine>) => setLines(lines.map((l) => (l.key === key ? { ...l, ...change } : l)))
   const field = (key: keyof DocumentCustomer) => ({ value: customer[key], onChange: (e: { target: { value: string } }) => setCustomer({ ...customer, [key]: e.target.value }) })
+  const editor = useRef<HTMLFormElement>(null)
+  const touched = () => editor.current && unsaved.mark(editor.current)
+  async function write(from: HTMLFormElement) {
+    const form = new FormData(from)
+    const body = { title: form.get('title'), dueOn: String(form.get('dueOn') ?? '') || null, terms: form.get('terms'), customer, lines: lines.map(({ key: _k, ...l }) => l) }
+    try {
+      return await api<SalesDocument>(at, { method: 'PATCH', body })
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e
+      // The API names a field by its key: say which line and box it is instead.
+      throw new ApiError(e.status, e.message.replace(/lines\.(\d+)\.(\w+): /g, (_, i, key) => `Line ${Number(i) + 1}, ${FIELD[key as keyof DocumentLine] ?? key}: `).replace(/customer\.\w+: /g, ''))
+    }
+  }
+  useWrite(unsaved, write)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
+    const form = event.currentTarget
     void run(async () => {
-      const body = { title: form.get('title'), dueOn: String(form.get('dueOn') ?? '') || null, terms: form.get('terms'), customer, lines: lines.map(({ key: _k, ...l }) => l) }
-      try {
-        onSaved(await api<SalesDocument>(at, { method: 'PATCH', body }))
-      } catch (e) {
-        if (!(e instanceof ApiError)) throw e
-        // The API names a field by its key: say which line and box it is instead.
-        throw new ApiError(e.status, e.message.replace(/lines\.(\d+)\.(\w+): /g, (_, i, key) => `Line ${Number(i) + 1}, ${FIELD[key as keyof DocumentLine] ?? key}: `).replace(/customer\.\w+: /g, ''))
-      }
+      const saved = await write(form)
+      unsaved.clear()
+      onSaved(saved)
     })
   }
   return (
-    <form className="form document-editor" onSubmit={submit}>
+    <form ref={editor} className="form document-editor" onSubmit={submit} onChange={touched}>
       <div className="form-row">
         <label>
           Title
@@ -378,7 +402,10 @@ function Editor({ doc, at, settings, onSaved }: { doc: SalesDocument; at: string
               Tax %
               <input value={l.taxRate} inputMode="decimal" onChange={(e) => setLine(l.key, { taxRate: e.target.value })} />
             </label>
-            <button type="button" className="icon secondary" aria-label={`Remove line ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines(lines.filter((x) => x !== l))}>
+            <button type="button" className="icon secondary" aria-label={`Remove line ${i + 1}`} disabled={lines.length === 1} onClick={() => {
+                setLines(lines.filter((x) => x !== l))
+                touched()
+              }}>
               <X size={16} strokeWidth={1.75} aria-hidden="true" />
             </button>
           </div>
@@ -388,7 +415,10 @@ function Editor({ doc, at, settings, onSaved }: { doc: SalesDocument; at: string
             type="button"
             className="secondary small"
             disabled={lines.length >= 100}
-            onClick={() => setLines([...lines, { ...BLANK, taxRate: lines.at(-1)!.taxRate, key: Math.max(...lines.map((l) => l.key)) + 1 }])}
+            onClick={() => {
+              setLines([...lines, { ...BLANK, taxRate: lines.at(-1)!.taxRate, key: Math.max(...lines.map((l) => l.key)) + 1 }])
+              touched()
+            }}
           >
             <Plus size={14} strokeWidth={1.75} aria-hidden="true" /> Add a line
           </button>
@@ -408,7 +438,7 @@ function Editor({ doc, at, settings, onSaved }: { doc: SalesDocument; at: string
   )
 }
 
-function SendForm({ doc, at, onSent, onBack }: { doc: SalesDocument; at: string; onSent: (doc: SalesDocument) => void; onBack: () => void }) {
+function SendForm({ doc, at, saveFirst, onSent, onBack }: { doc: SalesDocument; at: string; saveFirst: () => Promise<void>; onSent: (doc: SalesDocument) => void; onBack: () => void }) {
   const { busy, error, run } = useRun(() => {})
   return (
     <form
@@ -416,7 +446,10 @@ function SendForm({ doc, at, onSent, onBack }: { doc: SalesDocument; at: string;
       onSubmit={(e: FormEvent<HTMLFormElement>) => {
         e.preventDefault()
         const form = new FormData(e.currentTarget)
-        void run(async () => onSent(await api<SalesDocument>(`${at}/send`, { body: { to: form.get('to'), message: form.get('message') } })))
+        void run(async () => {
+          await saveFirst()
+          onSent(await api<SalesDocument>(`${at}/send`, { body: { to: form.get('to'), message: form.get('message') } }))
+        })
       }}
     >
       <label>

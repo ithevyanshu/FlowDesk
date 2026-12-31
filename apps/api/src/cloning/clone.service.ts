@@ -31,6 +31,7 @@ import {
   transferLinks,
   userIdentities,
   users,
+  type RuleActions,
 } from '../database/schema.js';
 import { FieldsService } from '../fields/fields.service.js';
 import { withOrg } from '../tenancy/tenant.js';
@@ -785,6 +786,11 @@ export class CloneService {
       case 'notification_rules':
         // They take note of what's here before they tell anyone. A copy's email nobody until an admin there turns them on.
         Object.assign(row, { startedAt: null, tellExisting: false, runAsId: null, lastSentAt: null, lastError: null });
+        // REST requests hold another system's keys and aren't copied, so a rule can't send one here.
+        if ((row.actions as RuleActions).request) {
+          row.actions = { ...(row.actions as RuleActions), request: null };
+          if (!ctx.notes.some((n) => n.startsWith('REST requests'))) ctx.notes.push('REST requests weren’t copied: make the ones you need again, and choose them in the rules that send them.');
+        }
         if (!ctx.undo) {
           if (row.active && !ctx.notes.some((n) => n.startsWith('Automation rules')))
             ctx.notes.push('Automation rules arrived switched off: turn on the ones you want here.');

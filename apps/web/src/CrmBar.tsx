@@ -10,7 +10,7 @@ export function CrmBar({ user, onSignedOut, onChanged }: { user: User; onSignedO
   useRecordVisits(user)
   const desk = usesDesk(user) ? [{ to: '/dashboards', label: 'Service desk' }] : can(user, 'incidents', 'read') || can(user, 'requests', 'read') ? [{ to: '/portal', label: 'Self-service portal' }] : []
   return (
-    <SectionBar user={user} name="CRM" home="/crm" links={crmLinks(user)} away={user.hrEnabled ? [...desk, { to: '/hr', label: 'HR' }] : desk} onSignedOut={onSignedOut} onChanged={onChanged}>
+    <SectionBar user={user} name="CRM" home="/crm" links={crmLinks(user)} away={user.hrEnabled ? [...desk, { to: '/employee', label: 'Employee portal' }] : desk} onSignedOut={onSignedOut} onChanged={onChanged}>
       <GlobalSearch />
     </SectionBar>
   )

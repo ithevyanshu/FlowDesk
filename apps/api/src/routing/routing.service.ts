@@ -33,7 +33,7 @@ export class RoutingService {
 
   /**
    * The group a new ticket goes to: the catalog item's fulfilment group for a
-   * request, else the category's default group. Null leaves it New for triage.
+   * request, else the category's default group. Null leaves it New, and the triage group is told.
    */
   async routeFor(ticket: { categoryId?: string | null; catalogItemId?: string | null }): Promise<string | null> {
     if (ticket.catalogItemId) {
@@ -54,9 +54,13 @@ export class RoutingService {
     return !!row;
   }
 
+  /** What "my groups" means in the lists: those they're in, and those they manage. */
   async groupIdsOf(userId: string) {
-    const rows = await this.db.select({ id: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, userId));
-    return rows.map((r) => r.id);
+    const [member, managed] = await Promise.all([
+      this.db.select({ id: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, userId)),
+      this.db.select({ id: groups.id }).from(groups).where(eq(groups.managerId, userId)),
+    ]);
+    return [...new Set([...member, ...managed].map((r) => r.id))];
   }
 
   // ------------------------------------------------------------ groups
@@ -69,6 +73,7 @@ export class RoutingService {
           name: groups.name,
           description: groups.description,
           email: groups.email,
+          triage: groups.triage,
           custom: groups.custom,
           more: moreOf(LIST_FIELDS.groups),
           manager: { id: manager.id, name: manager.name },
@@ -108,10 +113,14 @@ export class RoutingService {
     if (input.managerId) await this.requireStaff(input.managerId, 'Manager');
     const custom = this.fields.prepare('groups', { values: this.fields.valuesOf('groups', input), custom: input.custom, scope: 'create' });
     try {
-      const [group] = await this.db
-        .insert(groups)
-        .values({ ...input, custom, orgId: orgId() })
-        .returning();
+      const group = await this.db.transaction(async (tx) => {
+        if (input.triage) await this.takeTriage(tx, actorId);
+        const [row] = await tx
+          .insert(groups)
+          .values({ ...input, custom, orgId: orgId() })
+          .returning();
+        return row;
+      });
       await this.audit('group', group.id, actorId, 'created', { name: { from: null, to: group.name } });
       await this.recorder.record(actorId, 'groups', group.id);
       return group;
@@ -127,11 +136,15 @@ export class RoutingService {
     if (input.managerId) await this.requireStaff(input.managerId, 'Manager');
     const custom = this.fields.prepare('groups', { values: this.fields.valuesOf('groups', { ...before, ...input }), custom: input.custom, before: before.custom, scope: 'update' });
     try {
-      const [after] = await this.db
-        .update(groups)
-        .set({ ...input, ...(input.custom && { custom }) })
-        .where(and(eq(groups.id, id), inOrg(groups.orgId)))
-        .returning();
+      const after = await this.db.transaction(async (tx) => {
+        if (input.triage && !before.triage) await this.takeTriage(tx, actorId);
+        const [row] = await tx
+          .update(groups)
+          .set({ ...input, ...(input.custom && { custom }) })
+          .where(and(eq(groups.id, id), inOrg(groups.orgId)))
+          .returning();
+        return row;
+      });
       const changes = { ...diff(before, after, Object.keys(input).filter((k) => k !== 'custom')), ...this.fields.describeChanges('groups', before.custom, after.custom) };
       await this.audit('group', id, actorId, 'updated', changes);
       await this.recorder.record(actorId, 'groups', id);
@@ -235,6 +248,12 @@ export class RoutingService {
   }
 
   // ------------------------------------------------------------ helpers
+
+  /** Off the group that has it, so another can. */
+  private async takeTriage(tx: Pick<Db, 'update' | 'insert'>, actorId: string) {
+    const had = await tx.update(groups).set({ triage: false }).where(and(inOrg(groups.orgId), eq(groups.triage, true))).returning({ id: groups.id });
+    if (had.length) await tx.insert(auditLog).values(had.map(({ id }) => ({ orgId: orgId(), entityType: 'group', entityId: id, actorId, action: 'updated', changes: { triage: { from: true, to: false } } })));
+  }
 
   private async requireGroup(id: string) {
     const group = await this.db.query.groups.findFirst({ where: and(eq(groups.id, id), inOrg(groups.orgId)) });

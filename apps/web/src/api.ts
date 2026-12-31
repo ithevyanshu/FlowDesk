@@ -367,6 +367,8 @@ export interface Ticket {
   category: Ref | null
   catalogItem: (Ref & { formFields: CatalogField[] }) | null
   allowedTransitions: { to: TicketStatus; requires?: NoteKind }[]
+  /** They raised it, and it isn't resolved yet: they may call it off. */
+  canCancel: boolean
   canEdit: boolean
   /** Which fields the access rules let this person change now; custom: the columns admins added. */
   editable: Record<'priority' | 'category' | 'group' | 'assignee' | 'company' | 'contact' | 'custom', boolean>
@@ -529,6 +531,8 @@ export interface Group {
   description: string | null
   email: string | null
   manager: { id: string; name: string } | null
+  /** Told of new tickets that no routing rule sends anywhere: one group has it. */
+  triage: boolean
   members: GroupMember[]
   /** Values of the columns admins added, by key. */
   custom?: Record<string, unknown>

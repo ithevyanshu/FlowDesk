@@ -200,6 +200,21 @@ export function sortOrder(
     : sql`${column} asc nulls last`;
 }
 
+/** History the requester isn't shown: the desk's rules, its subtasks, and who and what else is involved. */
+const DESK_ONLY = new Set([
+  'rule_ran',
+  'subtask_added',
+  'subtask_closed',
+  'subtask_reopened',
+  'affected_added',
+  'affected_removed',
+  'merged',
+  'child_added',
+  'child_removed',
+  'parent_set',
+  'parent_removed',
+]);
+
 /** How a write is made: `quiet` skips the emails (imports). */
 export interface WriteOptions {
   quiet?: boolean;
@@ -435,7 +450,15 @@ export class TicketsService {
                   assigneeId: null,
                 },
               ]
-            : []),
+            : waiting
+              ? []
+              : [
+                  {
+                    type: 'unrouted' as const,
+                    ticketId: ticket.id,
+                    actorId: user.id,
+                  },
+                ]),
         );
       return ticket.id;
     });
@@ -550,7 +573,8 @@ export class TicketsService {
       filters.push(
         or(
           ilike(tickets.number, likeContains(query.q)),
-          ilike(tickets.title, likeContains(query.q)),
+          // With or without its hyphens: Wi-Fi, wifi.
+          sql`replace(${tickets.title}, '-', '') ilike ${likeContains(query.q.replaceAll('-', ''))}`,
         )!,
       );
     const sees = this.customers.sees(user);
@@ -772,6 +796,12 @@ export class TicketsService {
       ))
         ? availableTransitions(user, ticket)
         : [],
+      canCancel: await this.authorizationService.can(
+        TicketPolicy,
+        'cancel',
+        user,
+        facts,
+      ),
       canEdit: Object.values(editable).some(Boolean) || canCustom,
       editable: { ...editable, custom: canCustom },
       // Resolving waits for these: numbers only, so they say nothing to people who can't see subtasks.
@@ -1395,8 +1425,10 @@ export class TicketsService {
         ),
       )
       .orderBy(asc(auditLog.createdAt), asc(auditLog.id))
-      // How the desk automates its work is its own.
-      .then((all) => (usesDesk(user) ? all : all.filter((e) => e.action !== 'rule_ran')));
+      // How the desk goes about its work is its own.
+      .then((all) =>
+        usesDesk(user) ? all : all.filter((e) => !DESK_ONLY.has(e.action)),
+      );
     // Problems, changes and assets are the desk's own: whoever can't read them isn't told of them here either.
     const problems = this.access.can(user, 'problems', 'read');
     const planned = this.access.can(user, 'changes', 'read');

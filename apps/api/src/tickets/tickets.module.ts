@@ -14,13 +14,14 @@ import { TicketPolicy } from './ticket.policy.js';
 import { UsersModule } from '../users/users.module.js';
 import { TicketsController } from './tickets.controller.js';
 import { TicketsService } from './tickets.service.js';
+import { TicketCancelService } from './ticket-cancel.service.js';
 import { TicketLinksService } from './ticket-links.service.js';
 import { TicketMergeService } from './ticket-merge.service.js';
 
 @Module({
   imports: [RoutingModule, CatalogModule, CustomersModule, SlaModule, UsersModule],
   controllers: [TicketsController, CommentsController, ApprovalsController, ApprovalLinksController],
-  providers: [TicketsService, TicketLinksService, TicketMergeService, CommentsService, ApprovalsService, ApprovalLinksService, ApprovalSteps, TicketPolicy],
+  providers: [TicketsService, TicketLinksService, TicketMergeService, TicketCancelService, CommentsService, ApprovalsService, ApprovalLinksService, ApprovalSteps, TicketPolicy],
   exports: [TicketsService, TicketMergeService, CommentsService, ApprovalsService, ApprovalSteps],
 })
 export class TicketsModule {}

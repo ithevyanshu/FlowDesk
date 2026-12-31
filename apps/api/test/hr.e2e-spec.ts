@@ -19,6 +19,7 @@ type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 const FOR_HR = [
   'POST /api/hr/employees',
   'POST /api/hr/employees/import',
+  'POST /api/hr/employees/from-accounts',
   'PATCH /api/hr/employees/:ref',
   'PATCH /api/hr/employees/:ref/private',
   'POST /api/hr/departments',
@@ -105,7 +106,7 @@ const FOR_ALL = ['GET /api/hr/me', 'GET /api/hr/employees', 'GET /api/hr/employe
   // hr-payroll.e2e-spec.ts
   'GET /api/hr/payslips/mine', 'GET /api/hr/payslips/:id',
 ];
-const OWN_ONLY = ['GET /api/hr/employees/:ref/private', 'GET /api/hr/employees/:ref/log', 'GET /api/hr/employees/:ref/leave',
+const OWN_ONLY = ['GET /api/hr/employees/:ref/private', 'GET /api/hr/employees/:ref/assets', 'GET /api/hr/employees/:ref/log', 'GET /api/hr/employees/:ref/leave',
   'GET /api/hr/employees/:ref/checklists', 'GET /api/hr/employees/:ref/handover', 'GET /api/hr/employees/:ref/documents', 'POST /api/hr/employees/:ref/documents', 'GET /api/hr/employees/:ref/attendance', 'GET /api/hr/employees/:ref/salary', 'GET /api/hr/employees/:ref/goals', 'GET /api/hr/employees/:ref/reviews'];
 
 const PRIVATE = { dateOfBirth: '1994-02-11', homeAddress: '7 Test Lane', emergencyName: 'Kin', bankAccount: '123456789012', bankIfsc: 'TEST0123456', pan: 'ABCDE1234F', uan: '100200300400' };

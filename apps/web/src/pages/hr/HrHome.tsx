@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
+import { PortalContext } from '../../nav/addresses'
 import { Link } from '../../nav/Link'
 import { formatDate, isHr, type User } from '../../api'
 import { useHrMe, type HrMe } from '../../hr'
@@ -8,9 +9,60 @@ import { HR_WORK } from '../../nav/modules'
 import { RecordHeader } from '../../Record'
 import { LeaveLeft, PayslipsPanel, TimeOff } from './MyPanels'
 
-/** The HR portal's home: what waits for an answer, someone's own leave and payslips, and HR's work. */
+/** What HR opens every day, before the rest of its work. */
+const DAILY = {
+  name: 'Every day',
+  pages: [
+    { to: '/hr/people', label: 'People' },
+    { to: '/hr/leave/team', label: 'Leave requests' },
+    { to: '/hr/attendance/team', label: 'Team attendance' },
+    { to: '/hr/openings', label: 'Openings' },
+    { to: '/hr/tasks', label: 'Joining and leaving tasks' },
+    { to: '/hr/people/chart', label: 'Organisation chart' },
+  ],
+}
+
+/** The HR portal's home: what waits for HR, and everything only HR works with. */
+export function HrWorkHome() {
+  const me = useHrMe()
+  return (
+    <section className="sales-home">
+      <RecordHeader
+        title="HR"
+        meta="Everyone’s records, leave, pay and hiring. Your own are in the employee portal."
+        actions={
+          <Link className="button" to="/hr/people/new">
+            Add employee
+          </Link>
+        }
+      />
+      {me && <Waiting me={me} />}
+      <Work groups={[DAILY, ...HR_WORK]} />
+    </section>
+  )
+}
+
+const Work = ({ groups }: { groups: typeof HR_WORK }) => (
+  <div className="hr-work">
+    {groups.map((g) => (
+      <section key={g.name} className="panel">
+        <h3>{g.name}</h3>
+        <ul>
+          {g.pages.map((p) => (
+            <li key={p.to}>
+              <Link to={p.to}>{p.label}</Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+)
+
+/** The employee portal's home: what waits for an answer, and someone's own leave and payslips. In the desk it has HR's work too, for HR. */
 export default function HrHome({ user }: { user: User }) {
   const me = useHrMe()
+  const inDesk = useContext(PortalContext) === null
   return (
     <section className="sales-home">
       <RecordHeader
@@ -33,23 +85,10 @@ export default function HrHome({ user }: { user: User }) {
         <Card to="/hr/people/chart" title="Organisation chart" note="Who reports to whom." />
         <Card to="/hr/leave/team" title={me?.hr || me?.team ? 'Leave requests and calendar' : 'Leave calendar'} note={me?.hr || me?.team ? 'Answer requests, and see who’s away.' : 'Holidays, and your days off.'} />
       </div>
-      {isHr(user) && (
+      {inDesk && isHr(user) && (
         <>
           <h2>HR work</h2>
-          <div className="hr-work">
-            {HR_WORK.map((g) => (
-              <section key={g.name} className="panel">
-                <h3>{g.name}</h3>
-                <ul>
-                  {g.pages.map((p) => (
-                    <li key={p.to}>
-                      <Link to={p.to}>{p.label}</Link>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
+          <Work groups={HR_WORK} />
         </>
       )}
     </section>

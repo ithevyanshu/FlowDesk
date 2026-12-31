@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, ApiError, formatDate, isCustomer, STATUS_LABEL, TYPE_LABEL, type Activity, type ApprovalChain, type Comment, type Ticket, type User } from '../../api'
-import { Actions, Approval, Composer, Fact, Feed, Journey, LOCKED, Merges } from '../TicketDetail'
+import { Actions, Answers, Approval, Composer, Fact, Feed, Journey, LOCKED, Merges } from '../TicketDetail'
 import { ErrorLine, Loading } from '../../RecordParts'
 import { RecordHeader } from '../../Record'
 
@@ -57,7 +57,7 @@ export default function PortalTicket({ user }: { user: User }) {
         }
       />
 
-      <Journey status={ticket.status} />
+      <Journey ticket={ticket} />
       <Actions ticket={ticket} onChanged={reload} />
 
       <div className="detail-grid">
@@ -72,12 +72,20 @@ export default function PortalTicket({ user }: { user: User }) {
           {ticket.affectsMe && <p className="callout">{ticket.requester.name} raised this ticket, and it affects you too. You can follow it and reply here.</p>}
           {outside && !ticket.affectsMe && ticket.requester.id !== user.id && <p className="callout">{ticket.requester.name} raised this ticket. You can follow it here; only they can reply.</p>}
           {ticket.resolutionNote && !ticket.mergedInto && (
-            <p className="callout ok">
-              <strong>Resolution:</strong> {ticket.resolutionNote}
+            <p className={ticket.resolvedAt ? 'callout ok' : 'callout'}>
+              {/* Closed without being resolved: the note says it was cancelled. */}
+              {ticket.resolvedAt && <strong>Resolution: </strong>}
+              {ticket.resolutionNote}
             </p>
           )}
-          <h2>Description</h2>
-          {ticket.description ? <p className="prewrap">{ticket.description}</p> : <p className="muted">No description.</p>}
+          {/* A catalog item asks its own questions instead. */}
+          {(ticket.description || !ticket.catalogItem) && (
+            <>
+              <h2>Description</h2>
+              {ticket.description ? <p className="prewrap">{ticket.description}</p> : <p className="muted">No description.</p>}
+            </>
+          )}
+          <Answers ticket={ticket} />
 
           <h2>Conversation</h2>
           {outside && !comments.length && <p className="muted">No replies yet.</p>}

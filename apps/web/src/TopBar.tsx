@@ -177,7 +177,7 @@ export function AccountMenu({
           {!outside && <div className="menu-sep" />}
           <ThemePicker userId={isCustomer(user) ? null : user.id} />
           {user.hrEnabled && (
-            <Link role="menuitem" className="menu-item" to={at === 'hr' ? '/hr/me' : at ? '/account/details' : '/people/me'}>
+            <Link role="menuitem" className="menu-item" to={at === 'hr' || at === 'employee' ? '/employee/me' : at ? '/account/details' : '/people/me'}>
               <IdCard {...ICON} />
               My details
             </Link>

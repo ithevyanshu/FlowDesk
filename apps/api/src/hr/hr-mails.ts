@@ -95,7 +95,7 @@ export class HrMails implements OnModuleInit {
     },
     interview_planned: async (event) => {
       const i = await this.hiring.interviewForMail(event.hrId);
-      return i && !i.cancelledAt ? { subject: `Interview: ${i.name}, ${timeText(i.startsAt)}`, lines: [`You’re interviewing ${i.name} for ${i.opening} on ${timeText(i.startsAt)}. Their CV is in FlowDesk, and so is the place to say what you thought.`], path: `/hr/candidates/${i.candidateId}`, button: 'Open their CV' } : null;
+      return i && !i.cancelledAt ? { subject: `Interview: ${i.name}, ${timeText(i.startsAt)}`, lines: [`You’re interviewing ${i.name} for ${i.opening} on ${timeText(i.startsAt)}, for ${i.minutes} minutes.`, ...(i.place ? [`Where: ${i.place}`] : []), 'Their CV is in FlowDesk, and so is the place to say what you thought.'], path: `/hr/candidates/${i.candidateId}`, button: 'Open their CV' } : null;
     },
     interview_cancelled: async (event) => {
       const i = await this.hiring.interviewForMail(event.hrId);

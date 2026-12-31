@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { api } from '../../api'
 import { DayTable, MonthPicker, Totals, type Correction, type DayRow, type Summary } from '../../attendance'
-import { formatDay, useHrMe } from '../../hr'
+import { formatDay, useHrMe, useHrHome } from '../../hr'
 import { todayText, useLoad } from '../../leave'
 import { RecordHeader } from '../../Record'
 import { ErrorLine, Loading, useRun } from '../../RecordParts'
@@ -11,6 +11,7 @@ const ANSWER = { pending: 'Waiting for an answer', approved: 'Corrected', declin
 
 /** Checking in and out, a month at a time, and asking for a day to be corrected. */
 export default function MyAttendance() {
+  const home = useHrHome()
   const me = useHrMe()
   const thisMonth = todayText().slice(0, 7)
   const [month, setMonth] = useState(thisMonth)
@@ -20,7 +21,7 @@ export default function MyAttendance() {
   const form = useRef<HTMLElement>(null)
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="My attendance" related={me?.hr || me?.team ? [{ to: '/hr/attendance/team', label: 'Team attendance' }] : []} />
+      <RecordHeader back={home} title="My attendance" related={me?.hr || me?.team ? [{ to: '/hr/attendance/team', label: 'Team attendance' }] : []} />
       {error && <p className="empty">{error}</p>}
       {!data && !error && <Loading />}
       {data && !data.on && <p className="empty">Attendance isn’t kept here.</p>}

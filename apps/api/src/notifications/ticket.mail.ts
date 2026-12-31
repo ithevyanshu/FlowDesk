@@ -49,6 +49,11 @@ export function compose({ event, ticket, actorName, comment, duplicate, approval
             subject: `${tag} New in ${ticket.groupName ?? 'your'} queue: ${ticket.title}`,
             lines: [`A ${ticket.priority} ticket from ${ticket.requesterName} is waiting in ${ticket.groupName ?? 'your group'}'s queue.`],
           };
+    case 'unrouted':
+      return {
+        subject: `${tag} To sort: ${ticket.title}`,
+        lines: [`A ${ticket.priority} ticket from ${ticket.requesterName} has no group yet. Give it a category or a group, so someone picks it up.`],
+      };
     case 'approval_needed':
       return {
         subject: `${tag} Approval needed: ${ticket.title}`,
@@ -96,6 +101,14 @@ export function compose({ event, ticket, actorName, comment, duplicate, approval
           };
       }
       break;
+    case 'cancelled':
+      return {
+        subject: `${tag} Cancelled: ${ticket.title}`,
+        lines: [
+          affected ? `${who} cancelled a ticket that affects you. If you still need help, raise a ticket of your own.` : `${who} cancelled this ticket, so there’s nothing left for you to do on it.`,
+          ...(event.reason ? [`Reason: ${event.reason}`] : []),
+        ],
+      };
     case 'merged':
       return {
         subject: `${tag} Your ticket ${duplicate ?? ''} continues here: ${ticket.title}`,

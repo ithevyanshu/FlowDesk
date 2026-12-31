@@ -200,7 +200,7 @@ export class EmailProcessor extends WorkerHost {
           ? ((await this.db.query.tickets.findFirst({ where: eq(tickets.id, event.duplicateId), columns: { number: true } }))?.number ?? null)
           : null,
       approval: event.type === 'approval_needed' ? await this.approvalLinks(event) : null,
-      affected: event.type === 'status' && recipient.id !== ticket.requesterId,
+      affected: event.type === 'cancelled' ? !event.workingIds.includes(recipient.id) : event.type === 'status' && recipient.id !== ticket.requesterId,
     };
     return { mailable: TicketMail, data };
   }

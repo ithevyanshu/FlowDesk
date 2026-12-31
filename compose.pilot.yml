@@ -77,6 +77,8 @@ services:
       PULL_PRIVATE_HOSTS: ${PULL_PRIVATE_HOSTS:-off}
       # The same for the addresses webhooks go to.
       WEBHOOK_PRIVATE_HOSTS: ${WEBHOOK_PRIVATE_HOSTS:-off}
+      # And for REST requests, which also show the admin what answered.
+      REST_PRIVATE_HOSTS: ${REST_PRIVATE_HOSTS:-off}
       TRANSFER_KEY: ${TRANSFER_KEY:-}
       SYSTEM_LOG_LEVEL: ${SYSTEM_LOG_LEVEL:-warn}
       SYSTEM_LOG_DAYS: ${SYSTEM_LOG_DAYS:-30}

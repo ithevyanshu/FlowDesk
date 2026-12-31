@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, exists, inArray, sql } from 'drizzle-orm';
 import { FieldsService } from '../fields/fields.service.js';
 import { LIST_FIELDS, moreOf } from '../fields/list-fields.js';
 import type { Db } from '../database/db.js';
@@ -34,17 +34,23 @@ export class CatalogService {
     private readonly recorder: ConfigRecorder,
   ) {}
 
-  /** What requesters can order. */
+  /** What requesters can order. It says an item needs approval only when there's someone to give it, as for a new request. */
   async listActive(user: User) {
+    const approver = this.db
+      .select({ one: sql`1` })
+      .from(catalogItemApprovers)
+      .innerJoin(users, eq(users.id, catalogItemApprovers.userId))
+      .where(and(eq(catalogItemApprovers.catalogItemId, catalogItems.id), eq(users.active, true), sql`'approver' = any(${users.roles})`));
+    const approved = sql<boolean>`${catalogItems.requiresApproval} and ${exists(approver)}`;
     if (isCustomer(user)) {
-      const { id, name, description, requiresApproval, formFields } = publicColumns;
+      const { id, name, description, formFields } = publicColumns;
       return this.db
-        .select({ id, name, description, requiresApproval, formFields })
+        .select({ id, name, description, requiresApproval: approved, formFields })
         .from(catalogItems)
         .where(and(inOrg(catalogItems.orgId), eq(catalogItems.active, true), eq(catalogItems.visibility, 'customers')))
         .orderBy(asc(catalogItems.name));
     }
-    return this.db.select(publicColumns).from(catalogItems).where(and(inOrg(catalogItems.orgId), eq(catalogItems.active, true))).orderBy(asc(catalogItems.name));
+    return this.db.select({ ...publicColumns, requiresApproval: approved }).from(catalogItems).where(and(inOrg(catalogItems.orgId), eq(catalogItems.active, true))).orderBy(asc(catalogItems.name));
   }
 
   /** Every item with its fulfilment group, state and approval chain, for admins. */

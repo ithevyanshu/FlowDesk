@@ -1,4 +1,4 @@
-// Someone's own leave, pay and attendance, on the HR portal's home and on dashboards.
+// Someone's own leave, pay and attendance, on the employee portal's home and on dashboards.
 import { hoursText, monthText, type Summary } from '../../attendance'
 import { formatDay } from '../../hr'
 import { daysText, LeaveState, spanText, todayText, type MyLeave } from '../../leave'

@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useContext, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
+import { PortalContext } from '../../nav/addresses'
 import { Link } from '../../nav/Link'
 import { api, formatDate } from '../../api'
-import { formatDay, useHrMe } from '../../hr'
+import { formatDay, useHrMe, useHrHome } from '../../hr'
 import { useLoad } from '../../leave'
 import { RecordHeader } from '../../Record'
 import { ErrorLine, Loading, useRun } from '../../RecordParts'
@@ -22,6 +23,7 @@ export const reviewState = (r: ReviewRow) => (r.managerDone ? (r.read ? 'Finishe
 
 /** Someone's own reviews, and those of the people who report to them. */
 export default function Reviews() {
+  const home = useHrHome()
   const me = useHrMe()
   const { data, error } = useLoad<{ mine: ReviewRow[]; team: ReviewRow[] }>('/hr/reviews/mine')
   const list = (rows: ReviewRow[], named: boolean) => (
@@ -36,7 +38,7 @@ export default function Reviews() {
   )
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Reviews" related={[{ to: '/hr/me', label: 'My goals' }, ...(me?.hr ? [{ to: '/hr/reviews/rounds', label: 'Review rounds' }] : [])]} />
+      <RecordHeader back={home} title="Reviews" related={[{ to: '/hr/me', label: 'My goals' }, ...(me?.hr ? [{ to: '/hr/reviews/rounds', label: 'Review rounds' }] : [])]} />
       <ErrorLine>{error}</ErrorLine>
       {!data && !error && <Loading />}
       {data && (
@@ -70,6 +72,7 @@ interface Review {
 }
 
 export function ReviewPage() {
+  const inHr = useContext(PortalContext) === 'hr'
   const { id } = useParams()
   const { data: r, error, reload } = useLoad<Review>(`/hr/reviews/${id}`)
   if (error) return <p className="empty">{error}</p>
@@ -77,7 +80,7 @@ export function ReviewPage() {
   return (
     <section className="narrow-wide">
       <RecordHeader
-        back={{ to: '/hr/reviews', label: 'Reviews' }}
+        back={inHr ? { to: '/hr/reviews/rounds', label: 'Review rounds' } : { to: '/hr/reviews', label: 'Reviews' }}
         title={`${r.employee.name}, ${r.cycle.name}`}
         meta={`About ${formatDay(r.cycle.fromDay)} to ${formatDay(r.cycle.toDay)}${r.cycle.closed ? '. This round is closed' : ''}`}
         related={[{ to: `/hr/people/${r.employee.number}`, label: 'Goals' }]}

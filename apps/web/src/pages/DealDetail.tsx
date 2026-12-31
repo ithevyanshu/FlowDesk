@@ -10,8 +10,10 @@ import { CustomFacts } from '../FieldInputs'
 import { useFields } from '../fields'
 import { recordVisit } from '../nav/navStore'
 import { describeEdit, ErrorLine, History, Loading, StatusActions, useRun } from '../RecordParts'
+import { UserFact } from '../UserLink'
 import { Fact } from './TicketDetail'
 import { RecordHeader } from '../Record'
+import { useUnsaved, useWrite, type Unsaved } from '../unsaved'
 
 /** One deal: who it's with, what it's worth, and the buttons that move it along the pipeline. */
 export default function DealDetail({ me }: { me: User }) {
@@ -23,6 +25,7 @@ export default function DealDetail({ me }: { me: User }) {
   const [version, setVersion] = useState(0)
   const reload = useCallback(() => setVersion((v) => v + 1), [])
   const rules = useFields('deals', deal?.stage.kind)
+  const unsaved = useUnsaved(deal?.id, deal?.updatedAt, reload)
 
   useEffect(() => {
     let current = true
@@ -69,7 +72,7 @@ export default function DealDetail({ me }: { me: User }) {
       />
       <div className="detail-grid">
         <article>
-          {deal.canEdit && <Moves key={deal.updatedAt} deal={deal} setup={setup} onMoved={reload} />}
+          {deal.canEdit && <Moves key={`${deal.id}:${deal.stage.id}`} deal={deal} setup={setup} saveFirst={unsaved.saveFirst} onMoved={reload} />}
           <dl className="facts plan-facts">
             {rules.show('value') && <Fact label="Value" value={deal.value === null ? 'Not set' : money(deal.value, deal.currency)} />}
             {rules.show('close') && (
@@ -80,7 +83,7 @@ export default function DealDetail({ me }: { me: User }) {
                 </dd>
               </div>
             )}
-            <Fact label="Owner" value={deal.owner?.name ?? 'Nobody'} />
+            <UserFact me={me} label="Owner" user={deal.owner} none="Nobody" />
             {deal.company && (
               <div>
                 <dt>Company</dt>
@@ -104,7 +107,7 @@ export default function DealDetail({ me }: { me: User }) {
           <History activity={activity} describe={(a) => describe(a, deal.currency)} />
         </article>
         <aside>
-          {deal.canEdit && <EditPanel key={deal.updatedAt} me={me} deal={deal} onSaved={reload} />}
+          {deal.canEdit && <EditPanel key={unsaved.key} me={me} deal={deal} unsaved={unsaved} onSaved={reload} />}
           <dl className="facts">
             <Fact label="Added" value={formatDate(deal.createdAt)} />
             <Fact label="Updated" value={formatDate(deal.updatedAt)} />
@@ -116,9 +119,12 @@ export default function DealDetail({ me }: { me: User }) {
 }
 
 /** The next stage, and each way it can end, as buttons; any other open stage from a menu. */
-function Moves({ deal, setup, onMoved }: { deal: DealRecord; setup: DealStageList; onMoved: () => void }) {
+function Moves({ deal, setup, saveFirst, onMoved }: { deal: DealRecord; setup: DealStageList; saveFirst: () => Promise<void>; onMoved: () => void }) {
   const { busy, error, run } = useRun(onMoved, 'Could not move the deal. Try again.')
-  const move = (stageId: string, lostReason?: string) => api(`/deals/${deal.number}`, { method: 'PATCH', body: { stageId, lostReason } })
+  const move = async (stageId: string, lostReason?: string) => {
+    await saveFirst()
+    await api(`/deals/${deal.number}`, { method: 'PATCH', body: { stageId, lostReason } })
+  }
   const others = setup.stages.filter((s) => s.id !== deal.stage.id)
   const open = others.filter((s) => s.kind === 'open')
   const next = deal.stage.kind === 'open' ? open.find((s) => s.position > deal.stage.position) : undefined
@@ -154,16 +160,22 @@ function Moves({ deal, setup, onMoved }: { deal: DealRecord; setup: DealStageLis
   )
 }
 
-function EditPanel({ me, deal, onSaved }: { me: User; deal: DealRecord; onSaved: () => void }) {
+function EditPanel({ me, deal, unsaved, onSaved }: { me: User; deal: DealRecord; unsaved: Unsaved; onSaved: () => void }) {
   const rules = useFields('deals', deal.stage.kind)
   const { busy, error, run } = useRun(onSaved)
+  const write = async (form: HTMLFormElement) => {
+    await api(`/deals/${deal.number}`, { method: 'PATCH', body: await readDealForm(new FormData(form), rules.custom) })
+    unsaved.clear()
+  }
+  useWrite(unsaved, write)
   return (
     <form
       className="edit"
+      onChange={(e) => unsaved.mark(e.currentTarget)}
       onSubmit={(e: FormEvent<HTMLFormElement>) => {
         e.preventDefault()
-        const form = new FormData(e.currentTarget)
-        void run(async () => api(`/deals/${deal.number}`, { method: 'PATCH', body: await readDealForm(form, rules.custom) }))
+        const form = e.currentTarget
+        void run(() => write(form))
       }}
     >
       <DealFields me={me} deal={deal} show={rules.show} required={rules.required} custom={rules.custom} />

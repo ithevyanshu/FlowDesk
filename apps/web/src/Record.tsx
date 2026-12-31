@@ -62,16 +62,19 @@ export function RecordHeader({
 }
 
 /** A short status line under a form: what just happened, or what went wrong. */
+/** Runs once as the message appears: on a long page the button that led to it can be far away. */
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' })
+
 export function Notice({ error, notice }: { error?: string; notice?: string }) {
   return (
     <>
       {error && (
-        <p role="alert" className="error">
+        <p key={`error:${error}`} ref={intoView} role="alert" className="error">
           {error}
         </p>
       )}
       {notice && (
-        <p role="status" className="notice">
+        <p key={`notice:${notice}`} ref={intoView} role="status" className="notice">
           {notice}
         </p>
       )}

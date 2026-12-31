@@ -28,6 +28,8 @@ const employee = {
 };
 export const createEmployeeSchema = z.object(employee).partial().extend({ name: employee.name }).strict();
 export type CreateEmployeeDto = z.infer<typeof createEmployeeSchema>;
+export const fromAccountsSchema = z.object({ userIds: z.array(z.uuid()).min(1).max(500) }).strict();
+export type FromAccountsDto = z.infer<typeof fromAccountsSchema>;
 export const updateEmployeeSchema = z.object(employee).partial().strict();
 export type UpdateEmployeeDto = z.infer<typeof updateEmployeeSchema>;
 

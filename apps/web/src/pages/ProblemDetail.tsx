@@ -10,6 +10,7 @@ import { PROBLEM_STATUS_LABEL, ProblemState, type Problem, type ProblemStatus } 
 import { AssignmentInputs, describeEdit, ErrorLine, History, LinkedRecords, Loading, PrioritySelect, readAssignment, StatusActions, useRun } from '../RecordParts'
 import { Fact } from './TicketDetail'
 import { RecordHeader } from '../Record'
+import { useUnsaved, useWrite, type Unsaved } from '../unsaved'
 
 const MOVE_LABEL: Record<ProblemStatus, string> = { new: 'New', investigating: 'Investigate', known_error: 'Mark as known error', resolved: 'Resolve', closed: 'Close problem' }
 const PROMPT = { workaround: 'What gets people going again until it’s fixed?', resolution: 'How was it fixed?', reason: 'Why does it need another look?' }
@@ -24,6 +25,7 @@ export default function ProblemDetail({ user }: { user: User }) {
   const [version, setVersion] = useState(0)
   const reload = useCallback(() => setVersion((v) => v + 1), [])
   const rules = useFields('problems', problem?.status)
+  const unsaved = useUnsaved(problem?.id, problem?.updatedAt, reload)
 
   useEffect(() => {
     let current = true
@@ -83,6 +85,7 @@ export default function ProblemDetail({ user }: { user: User }) {
           ) : null
         }
         onMove={async (to, note, form) => {
+          await unsaved.saveFirst()
           const done = await api<Problem>(`${path}/transitions`, { body: { to, note, resolveIncidents: !!form?.get('resolveIncidents') } })
           setResults(done.incidentResults ?? null)
           reload()
@@ -134,7 +137,7 @@ export default function ProblemDetail({ user }: { user: User }) {
         </article>
         <aside>
           {problem.canEdit ? (
-            <EditPanel key={problem.updatedAt} problem={problem} onChanged={reload} />
+            <EditPanel key={unsaved.key} problem={problem} unsaved={unsaved} onChanged={reload} />
           ) : (
             <>
               <dl className="facts">
@@ -171,12 +174,11 @@ export default function ProblemDetail({ user }: { user: User }) {
   )
 }
 
-function EditPanel({ problem, onChanged }: { problem: Problem; onChanged: () => void }) {
+function EditPanel({ problem, unsaved, onChanged }: { problem: Problem; unsaved: Unsaved; onChanged: () => void }) {
   const rules = useFields('problems', problem.status)
   const { busy, error, run } = useRun(onChanged)
-  function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
+  async function write(from: HTMLFormElement) {
+    const form = new FormData(from)
     const text = (k: string) => String(form.get(k) ?? '').trim()
     // A hidden field has no input: leave it out rather than clear it.
     const body = {
@@ -188,10 +190,17 @@ function EditPanel({ problem, onChanged }: { problem: Problem; onChanged: () => 
       ...readAssignment(form),
       custom: readCustom(form, rules.custom),
     }
-    void run(() => api(`/problems/${problem.number}`, { method: 'PATCH', body }))
+    await api(`/problems/${problem.number}`, { method: 'PATCH', body })
+    unsaved.clear()
+  }
+  useWrite(unsaved, write)
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    void run(() => write(form))
   }
   return (
-    <form className="edit" onSubmit={save}>
+    <form className="edit" onSubmit={save} onChange={(e) => unsaved.mark(e.currentTarget)}>
       <label>
         Title
         <input name="title" required minLength={3} maxLength={200} defaultValue={problem.title} />

@@ -54,6 +54,7 @@ export default function GroupForm({ me }: { me: User }) {
       ...(rules.show('description') && { description: text('description') }),
       ...(rules.show('email') && { email: text('email') }),
       ...(rules.show('manager') && { managerId: text('managerId') }),
+      triage: form.has('triage'),
       custom: readCustom(form, rules.custom),
     }
     setBusy(true)
@@ -147,6 +148,10 @@ export default function GroupForm({ me }: { me: User }) {
             </select>
             <span className="hint">Gets SLA escalations for this group’s tickets.</span>
           </label>
+          <label className="check">
+            <input type="checkbox" name="triage" defaultChecked={group?.triage} disabled={!writable} /> Sorts new tickets
+          </label>
+          <p className="hint">This group is emailed about tickets that no category or catalog item sends to a group. One group does this: ticking it here takes it off the other.</p>
           <CustomInputs fields={rules.custom} values={group?.custom} required={rules.required} disabled={!writable} />
           <Notice error={isNew || !group ? error : undefined} />
           {writable && (

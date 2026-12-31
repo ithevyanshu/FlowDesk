@@ -33,6 +33,8 @@ import {
   notificationRules,
   PRIORITIES,
   INSIDE_ROLES,
+  restMethods,
+  restRequests,
   slaPolicies,
   tableFields,
   TICKET_TYPES,
@@ -41,13 +43,14 @@ import {
   VISIBILITIES,
   type CatalogField,
   type RuleRecipients,
+  type RuleRequest,
   type TopicFlow,
 } from '../database/schema.js';
 import { formFieldsSchema } from '../catalog/catalog.schemas.js';
 import { checkOverlap } from '../sla/overlap.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
 import { flowSchema } from '../topics/topics.schemas.js';
-import { actionFields, ruleFields, ruleProblem, ruleSchema } from '../notification-rules/rules.schemas.js';
+import { actionFields, requestFields, ruleFields, ruleProblem, ruleSchema } from '../notification-rules/rules.schemas.js';
 import { menuSectionSchema } from '../menu/menu.schemas.js';
 
 /** A database or a transaction: adapters work in either. */
@@ -84,6 +87,7 @@ export interface Ref {
     | 'catalog_items'
     | 'users'
     | 'calendars'
+    | 'rest_methods'
     | 'companies';
   name: string;
 }
@@ -150,6 +154,14 @@ async function idByName(
     // Two with the same name can't be told apart.
     return rows.length === 1 ? rows[0].id : null;
   }
+  if (kind === 'rest_methods') {
+    const [row] = await tx
+      .select({ id: restMethods.id })
+      .from(restMethods)
+      .innerJoin(restRequests, eq(restRequests.id, restMethods.requestId))
+      .where(and(inOrg(restMethods.orgId), sql`lower(${methodName}) = lower(${name})`));
+    return row?.id ?? null;
+  }
   const [row] =
     kind === 'groups'
       ? await tx
@@ -202,6 +214,17 @@ async function need(
       `${kind === 'users' ? 'Nobody' : 'Nothing'} called ${name} here`,
     );
   return id;
+}
+
+const methodName = sql<string>`${restRequests.name} || ', ' || ${restMethods.name}`;
+
+async function requestName(tx: Tx, { methodId, ...rest }: RuleRequest) {
+  const [row] = await tx
+    .select({ name: methodName })
+    .from(restMethods)
+    .innerJoin(restRequests, eq(restRequests.id, restMethods.requestId))
+    .where(and(inOrg(restMethods.orgId), eq(restMethods.id, methodId)));
+  return row ? { ...row, ...rest } : null;
 }
 
 async function emailOf(tx: Tx, id: string | null) {
@@ -1113,7 +1136,9 @@ const menuAdapter: Adapter = {
   restore: (tx, id, before) => restoreById(tx, menuSections, id, before),
 };
 
-type NamedActions = { group: string | null; assignee: string | null; subtask: { title: string; group: string } | null };
+type NamedActions = { group: string | null; assignee: string | null; subtask: { title: string; group: string } | null; request?: NamedRequest | null };
+/** `name` is the REST request's name and the method's: “Asset register, Add a laptop”. */
+type NamedRequest = { name: string; values: Record<string, string>; note: boolean };
 const NOTHING = { priority: null, status: null, statusNote: '', fields: [], note: '' };
 
 /**
@@ -1142,16 +1167,18 @@ const ruleAdapter: Adapter = {
           group: text(100).nullable().default(null),
           assignee: text(320).nullable().default(null),
           subtask: z.object({ title: text(200), group: text(100) }).strict().nullable().default(null),
+          // The REST request itself holds a key, so it stays behind: one of the same name must be there.
+          request: z.object({ ...requestFields, name: text(200) }).strict().nullable().optional(),
         })
         .strict()
         .default({ ...NOTHING, group: null, assignee: null, subtask: null }),
     })
     .strict()
-    .superRefine(({ recipients: { people, users, groups, roles }, actions: { group, assignee, subtask, ...a }, ...r }, ctx) => {
+    .superRefine(({ recipients: { people, users, groups, roles }, actions: { group, assignee, subtask, request, ...a }, ...r }, ctx) => {
       const problem = ruleProblem({
         ...r,
         recipients: { people, roles, userIds: users, groupIds: groups },
-        actions: { ...a, groupId: group, assigneeId: assignee, subtask: subtask && { title: subtask.title, groupId: subtask.group } },
+        actions: { ...a, groupId: group, assigneeId: assignee, subtask: subtask && { title: subtask.title, groupId: subtask.group }, request: request && { methodId: request.name, values: request.values, note: request.note } },
       });
       if (problem) ctx.addIssue({ code: 'custom', message: problem });
     }),
@@ -1205,6 +1232,7 @@ const ruleAdapter: Adapter = {
           group: await groupName(r.actions.groupId),
           assignee: await emailOf(tx, r.actions.assigneeId),
           subtask: r.actions.subtask && { title: r.actions.subtask.title, group: (await groupName(r.actions.subtask.groupId)) ?? '' },
+          ...(r.actions.request && { request: await requestName(tx, r.actions.request) }),
         },
         active: r.active,
       },
@@ -1224,21 +1252,23 @@ const ruleAdapter: Adapter = {
       users: string[];
       groups: string[];
     };
-    const { group, assignee, subtask } = (d.actions ?? { ...NOTHING, group: null, assignee: null, subtask: null }) as NamedActions;
+    const { group, assignee, subtask, request } = (d.actions ?? { ...NOTHING, group: null, assignee: null, subtask: null }) as NamedActions;
     return [
       ...people.map((name) => ({ kind: 'users' as const, name })),
       ...chosen.map((name) => ({ kind: 'groups' as const, name })),
       ...(assignee ? [{ kind: 'users' as const, name: assignee }] : []),
+      ...(request ? [{ kind: 'rest_methods' as const, name: request.name }] : []),
       ...[group, subtask?.group].filter((name): name is string => !!name).map((name) => ({ kind: 'groups' as const, name })),
     ];
   },
   async write(tx, d, targetId) {
-    const { group, assignee, subtask, ...rest } = (d.actions ?? { ...NOTHING, group: null, assignee: null, subtask: null }) as NamedActions;
+    const { group, assignee, subtask, request, ...rest } = (d.actions ?? { ...NOTHING, group: null, assignee: null, subtask: null }) as NamedActions;
     const actions = {
       ...rest,
       groupId: await need(tx, 'groups', group),
       assigneeId: await need(tx, 'users', assignee),
       subtask: subtask && { title: subtask.title, groupId: await need(tx, 'groups', subtask.group) },
+      ...(request && { request: { methodId: await need(tx, 'rest_methods', request.name), values: request.values, note: request.note } }),
     };
     const { people, roles, ...named } = d.recipients as {
       people: string[];

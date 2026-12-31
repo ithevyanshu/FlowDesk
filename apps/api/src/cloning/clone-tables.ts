@@ -356,6 +356,9 @@ export const NOT_CLONED = [
   'connections',
   'webhooks',
   'webhook_deliveries',
+  'rest_requests',
+  'rest_methods',
+  'rest_calls',
   'system_logs',
   // What the rules here noticed, and told people: a copy's rules start afresh.
   'notification_matches',

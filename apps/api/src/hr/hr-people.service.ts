@@ -1,9 +1,12 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, ne, or, sql } from 'drizzle-orm';
+import { AccessService } from '../access/access.service.js';
+import { dayIn } from '../crm/days.js';
 import type { Db } from '../database/db.js';
 import { employees, hrLog, organisations, users } from '../database/schema.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
+import { normalizeEmail } from '../users/normalize-email.js';
 import { hasRole, isCustomer, type Role, type User } from '../users/user.js';
 
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -13,6 +16,9 @@ type Changes = Record<string, { from: unknown; to: unknown }>;
 
 export const logHr = (tx: Pick<Db, 'insert'>, actor: HrActor, action: string, employeeId: string | null, changes: Changes = {}) =>
   tx.insert(hrLog).values({ orgId: orgId(), actorId: actor.id, actorName: actor.name, action, employeeId, changes });
+
+/** Who the directory shows: not people who have left, or whose first day hasn't come. */
+export const inDirectory = () => and(ne(employees.status, 'left'), or(isNull(employees.joinedOn), sql`${employees.joinedOn} <= ${dayIn(new Date())}`))!;
 
 /** The rows of a file by whose they are. */
 export function byEmployee<T extends { employeeId: string }>(rows: T[]) {
@@ -35,7 +41,55 @@ export async function logHrEach(tx: Pick<Db, 'insert'>, actor: HrActor, action: 
  */
 @Injectable()
 export class HrPeopleService {
-  constructor(@InjectDrizzle() private readonly db: Db) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Db,
+    private readonly access: AccessService,
+  ) {}
+
+  /** Whose employee record each account has, as far as the directory shows it to this person. */
+  async recordsOfAccounts(user: User) {
+    if (!this.access.usesHr(user)) return new Map<string, { number: string; name: string }>();
+    const rows = await this.db
+      .select({ userId: employees.userId, number: employees.number, name: employees.name })
+      .from(employees)
+      .where(and(inOrg(employees.orgId), sql`${employees.userId} is not null`, this.access.isHr(user) ? undefined : inDirectory()));
+    return new Map(rows.map(({ userId, ...record }) => [userId!, record]));
+  }
+
+  /** Employees who could be given an account: they work here, have a work email and can't sign in yet. */
+  async withoutAccount(user: User) {
+    if (!this.access.usesHr(user)) return [];
+    return this.db
+      .select({ number: employees.number, name: employees.name, workEmail: employees.workEmail, jobTitle: employees.jobTitle })
+      .from(employees)
+      .where(and(inOrg(employees.orgId), isNull(employees.userId), sql`${employees.workEmail} is not null`, this.access.isHr(user) ? ne(employees.status, 'left') : inDirectory()))
+      .orderBy(asc(sql`lower(${employees.name})`));
+  }
+
+  /**
+   * The employee a new account is for. An account opens its employee's private details, so it goes to
+   * the work email HR has for them and nowhere else, and whoever makes it never knows its password.
+   */
+  async forNewAccount(user: User, number: string, account: { email: string; password?: unknown }) {
+    const found = (await this.withoutAccount(user)).find((e) => e.number === number.toUpperCase());
+    if (!found) throw new BadRequestException('Choose someone who works here, has a work email on their record and has no account yet');
+    if (account.password) throw new BadRequestException('For someone with an employee record, email them a link to choose their password: their account opens their private details');
+    if (normalizeEmail(account.email) !== found.workEmail) throw new BadRequestException(`Use the work email on ${found.name}’s record. HR changes it there.`);
+    return found;
+  }
+
+  /** Gives the employee the account just made for them. */
+  async linkAccount(actor: User, number: string, account: { id: string; email: string }) {
+    await this.db.transaction(async (tx) => {
+      const [linked] = await tx
+        .update(employees)
+        .set({ userId: account.id, updatedAt: new Date() })
+        .where(and(inOrg(employees.orgId), eq(employees.number, number), isNull(employees.userId), eq(employees.workEmail, account.email)))
+        .returning({ id: employees.id });
+      if (!linked) throw new ConflictException('The account is made, but their employee record changed meanwhile. HR can link it on the record.');
+      await logHr(tx, actor, 'updated', linked.id, { userId: { from: null, to: account.email } });
+    });
+  }
 
   holders() {
     return this.db

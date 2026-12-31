@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, count, eq, ne, sql } from 'drizzle-orm';
 import type { Db } from '../database/db.js';
-import { users } from '../database/schema.js';
+import { contacts, users } from '../database/schema.js';
 import { currentOrg, inOrg, orgId } from '../tenancy/tenant.js';
 import { normalizeEmail } from './normalize-email.js';
 import type { Availability, Role, User } from './user.js';
@@ -75,6 +75,12 @@ export class UsersRepository {
   async list(): Promise<(User & { active: boolean; custom: Record<string, unknown>; more: Record<string, unknown> })[]> {
     const rows = await this.db.select().from(users).where(inOrg(users.orgId)).orderBy(asc(users.name));
     return rows.map((row) => ({ ...toUser(row), active: row.active, custom: row.custom, more: { availability: row.availability, opened: row.createdAt, updated: row.updatedAt } }));
+  }
+
+  /** The contact each customer's account belongs to. */
+  async contacts() {
+    const rows = await this.db.select({ id: contacts.id, userId: contacts.userId }).from(contacts).where(and(inOrg(contacts.orgId), sql`${contacts.userId} is not null`));
+    return new Map(rows.map((c) => [c.userId!, c.id]));
   }
 
   /** The values of the columns admins added; null when there is no such user. */

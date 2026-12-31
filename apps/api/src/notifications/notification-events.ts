@@ -5,10 +5,14 @@ export type TicketEvent =
   | { type: 'created'; ticketId: string }
   /** Handed to a person, or to a group's queue (assigneeId null). Actor null: routed by the system. */
   | { type: 'assigned'; ticketId: string; actorId: string | null; groupId: string | null; assigneeId: string | null }
+  /** To be worked, and no rule says by whom: the triage group picks it up. `actorId` raised or approved it. */
+  | { type: 'unrouted'; ticketId: string; actorId: string }
   | { type: 'approval_needed'; ticketId: string; approverId: string }
   /** A public reply, or the comment of a reopen. */
   | { type: 'reply'; ticketId: string; actorId: string; commentId: string }
   | { type: 'status'; ticketId: string; actorId: string | null; to: 'approved' | 'resolved' | 'closed' | 'rejected'; note: string | null }
+  /** Its requester called it off: whoever had it on their desk (assignee, next approver, subtasks' assignees) is told. */
+  | { type: 'cancelled'; ticketId: string; actorId: string; workingIds: string[]; reason: string | null }
   /** A duplicate was merged into this ticket: its requester is told where it went. */
   | { type: 'merged'; ticketId: string; actorId: string; duplicateId: string }
   | { type: 'sla'; ticketId: string; level: 'warning' | 'breach'; clock: 'response' | 'resolution'; dueAt: string };

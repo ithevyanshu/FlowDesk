@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { isCustomer, isHr, isSales, type User, usesDesk } from '../api'
 import { dashboardAddress, getHomepage, loadDashboards, loadUserSettings, newId, saveDashboards, setHomepage } from '../dashboards'
 import { readyDashboards, seesDeskFigures } from '../homeWidgets'
-import { deskAddress } from '../nav/addresses'
+import { currentAddress, deskAddress } from '../nav/addresses'
 import { crmLinks, pagesFor } from '../nav/modules'
 import { RecordHeader } from '../Record'
 import { ErrorLine, Loading } from '../RecordParts'
@@ -16,7 +16,7 @@ const USUAL_NOTE = (user: User) =>
 /** The page they chose. Someone at the desk who chose one of HR's before the desk had them gets the desk's. */
 const chosenHome = (user: User) => {
   const home = getHomepage()
-  return home && usesDesk(user) ? deskAddress(home) : home
+  return home && currentAddress(usesDesk(user) ? deskAddress(home) : home, usesDesk(user), isHr(user))
 }
 
 /** `/`: the page this person starts on. */

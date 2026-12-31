@@ -3,9 +3,11 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { ConfigRecorder } from '../config-sets/recorder.service.js';
 import type { Db } from '../database/db.js';
-import { auditLog, groups, notificationMatches, notificationRules, notifications, RULE_TABLES, ruleRuns, users, type RuleActions, type RuleRecipients, type RuleTable } from '../database/schema.js';
+import { auditLog, groupMembers, groups, notificationMatches, notificationRules, notifications, restMethods, RULE_TABLES, ruleRuns, users, type RuleActions, type RuleRecipients, type RuleTable } from '../database/schema.js';
 import { inOrg, orgId } from '../tenancy/tenant.js';
-import type { User } from '../users/user.js';
+import { AccessService } from '../access/access.service.js';
+import { isCustomer, isStaff, type User } from '../users/user.js';
+import { wordsIn } from '../rest-requests/build.js';
 import { RuleRecords } from './rule-records.service.js';
 import { RuleRunner } from './rule-runner.service.js';
 import { FieldsService } from '../fields/fields.service.js';
@@ -31,6 +33,7 @@ export class RulesService {
     private readonly runner: RuleRunner,
     private readonly recorder: ConfigRecorder,
     private readonly fields: FieldsService,
+    private readonly access: AccessService,
   ) {}
 
   list() {
@@ -153,11 +156,35 @@ export class RulesService {
     await this.records.matching(rule.table, rule.conditions);
     // So does a field that has gone, or a value it can't take.
     if (rule.actions.fields.length) this.fields.check(rule.table, Object.fromEntries(rule.actions.fields.map((f) => [f.key, f.value])));
+    const { request } = rule.actions;
+    if (request) {
+      const [method] = await this.db.select().from(restMethods).where(and(inOrg(restMethods.orgId), eq(restMethods.id, request.methodId)));
+      if (!method) throw new BadRequestException('The REST request it sends isn’t here any more. Choose another, or none');
+      const missing = wordsIn(method).find((w) => !Object.hasOwn(request.values, w));
+      if (missing) throw new BadRequestException(`Say what goes in {{${missing}}} of the REST request`);
+    }
     const { userIds, groupIds } = named(rule);
     const [{ n: people }] = userIds.length ? await this.db.select({ n: count() }).from(users).where(and(inOrg(users.orgId), eq(users.active, true), inArray(users.id, userIds))) : [{ n: 0 }];
     if (people !== new Set(userIds).size) throw new BadRequestException('Someone chosen isn’t here any more. Take them off the rule');
+    if (rule.actions.assigneeId) await this.checkAssignee(rule.table, rule.actions.assigneeId, rule.actions.groupId);
     const [{ n: found }] = groupIds.length ? await this.db.select({ n: count() }).from(groups).where(and(inOrg(groups.orgId), inArray(groups.id, groupIds))) : [{ n: 0 }];
     if (found !== new Set(groupIds).size) throw new BadRequestException('A chosen group isn’t here any more. Take it off the rule');
+  }
+
+  /** Someone these records can be given to, or the rule would fail each time it ran. */
+  private async checkAssignee(table: RuleTable, id: string, groupId: string | null) {
+    const [person] = await this.db.select({ orgId: users.orgId, name: users.name, roles: users.roles }).from(users).where(and(inOrg(users.orgId), eq(users.id, id)));
+    if (!person) return;
+    const takes =
+      table === 'incidents' || table === 'requests' || table === 'subtasks'
+        ? isStaff(person)
+        : table === 'problems' || table === 'changes'
+          ? this.access.can(person, table, 'write')
+          : !isCustomer(person);
+    if (!takes) throw new BadRequestException(`${person.name} doesn’t work ${table}, so they can’t be assigned them. Choose someone who does`);
+    if (!groupId || table === 'assets') return;
+    const [member] = await this.db.select({ id: groupMembers.userId }).from(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, id)));
+    if (!member) throw new BadRequestException(`${person.name} isn’t in the group the rule assigns to. Add them to it, or choose someone who is`);
   }
 
   /** One change at a time in a workspace, so names and the limit hold. */

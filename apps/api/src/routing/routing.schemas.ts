@@ -9,6 +9,8 @@ export const createGroupSchema = z.object({
   description: optionalText(500),
   email: z.email().nullable().optional(),
   managerId: z.uuid().nullable().optional(),
+  /** Hears of new tickets no rule routes. Set on one group, it's taken off the other. */
+  triage: z.boolean().optional(),
   custom,
 });
 export type CreateGroupDto = z.infer<typeof createGroupSchema>;

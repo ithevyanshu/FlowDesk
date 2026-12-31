@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, NavLink, useLocation } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { ExternalLink } from 'lucide-react'
 import { api, isCustomer, type User, usesDesk } from './api'
 import { brandLabel, HeaderBrand, useBrand } from './brand'
@@ -13,6 +13,8 @@ export interface BarLink {
   label: string
   /** Only when this is the page itself, not one under it. */
   end?: boolean
+  /** The addresses this link stands for, when they aren't just its own and those under it. */
+  under?: string[]
 }
 
 /** The bar of a part of FlowDesk that has its own few destinations, instead of the desk's module menus. */
@@ -21,6 +23,7 @@ export function SectionBar({ user, name, home, links, away = [], children, onSig
   const tab = useTab()
   /** Marks a link that opens another portal, which gets a tab of its own. */
   const mark = (to: string) => tab(to).target && <ExternalLink size={14} strokeWidth={1.5} role="img" aria-label="opens in a new tab" className="new-tab" />
+  const isAt = ({ to, end, under = [to] }: BarLink) => (end ? location.pathname === to : under.some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`)))
   const { org } = useBrand()
   const [openOn, setOpenOn] = useState<string | null>(null)
   const open = openOn === location.pathname
@@ -47,10 +50,10 @@ export function SectionBar({ user, name, home, links, away = [], children, onSig
       </Link>
       <nav className="portal-nav" aria-label={name}>
         {links.map((l) => (
-          <NavLink key={l.to} to={l.to} end={l.end} {...tab(l.to)}>
+          <Link key={l.to} to={l.to} {...(isAt(l) && { className: 'active', 'aria-current': 'page' as const })} {...tab(l.to)}>
             {l.label}
             {mark(l.to)}
-          </NavLink>
+          </Link>
         ))}
         {away.map((l) => (
           <Link key={l.to} to={l.to} className="portal-back" {...tab(l.to)}>

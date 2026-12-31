@@ -3,7 +3,7 @@ import { useParams } from 'react-router'
 import { useGo } from '../../nav/addresses'
 import { Link } from '../../nav/Link'
 import { api, formatDate } from '../../api'
-import { EmployeePicker, readEmployee, TYPE_LABEL, useHrMe, type Department } from '../../hr'
+import { EmployeePicker, readEmployee, TYPE_LABEL, useHrMe, type Department, useHrHome } from '../../hr'
 import { useLoad } from '../../leave'
 import { ListTable, type Column } from '../../ListTable'
 import { STAGE, type Stage } from '../../hiring'
@@ -40,13 +40,14 @@ const OPENINGS: Column<ListedOpening>[] = [
 
 /** The openings someone hires for; all of them for HR. */
 export default function Hiring() {
+  const home = useHrHome()
   const me = useHrMe()
   const go = useGo()
   const { data, error } = useLoad<ListedOpening[]>('/hr/openings')
   const [adding, setAdding] = useState(false)
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="Openings" related={[{ to: '/hr/interviews', label: 'My interviews' }]} />
+      <RecordHeader back={home} title="Openings" related={me?.number ? [{ to: '/hr/interviews', label: 'My interviews' }] : []} />
       <ErrorLine>{error}</ErrorLine>
       {!data && !error && <Loading />}
       {data && (
@@ -295,11 +296,12 @@ function AddCandidate({ id, onDone, onCancel }: { id: string; onDone: () => void
 }
 
 export function MyInterviews() {
+  const home = useHrHome()
   const { data, error } = useLoad<{ id: string; startsAt: string; minutes: number; place: string; givenAt: string | null; candidate: { id: string; name: string }; opening: string }[]>('/hr/interviews/mine')
   const [now] = useState(() => Date.now())
   return (
     <section className="narrow-wide">
-      <RecordHeader back={{ to: '/hr', label: 'HR home' }} title="My interviews" related={[{ to: '/hr/openings', label: 'Openings' }]} />
+      <RecordHeader back={home} title="My interviews" related={[{ to: '/hr/openings', label: 'Openings' }]} />
       <ErrorLine>{error}</ErrorLine>
       {!data && !error && <Loading />}
       {data?.length === 0 && <p className="empty">None. You get an email when you’re asked to interview someone.</p>}

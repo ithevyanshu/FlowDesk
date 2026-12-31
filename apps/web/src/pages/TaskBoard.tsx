@@ -126,6 +126,7 @@ export default function TaskBoard({ user }: { user: User }) {
   const [message, setMessage] = useState('')
   const [pending, setPending] = useState<{ card: Card; to: string; requires: Note } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
 
   const lanes = laneField === 'priority' ? PRIORITY_LANES : STATUS_LANES[kind]
@@ -169,6 +170,7 @@ export default function TaskBoard({ user }: { user: User }) {
     const base = kind === 'subtask' ? `/subtasks/${card.number}` : `/tickets/${card.number}`
     setBusy(true)
     setError('')
+    setRefused('')
     // The card moves at once; it goes back if the change is refused.
     const before = cards
     setCards((all) => all?.map((c) => (c.id === card.id ? { ...c, ...(laneField === 'priority' ? { priority: to as Priority } : { status: to }) } : c)) ?? null)
@@ -181,7 +183,10 @@ export default function TaskBoard({ user }: { user: User }) {
       setVersion((v) => v + 1)
     } catch (e) {
       setCards(before)
-      setError(`${card.number}: ${e instanceof ApiError ? e.message : 'could not be moved.'}`)
+      const why = `${card.number}: ${e instanceof ApiError ? e.message : 'could not be moved.'}`
+      // The page is behind the dialog while it's open.
+      if (dialog.current?.open) setRefused(why)
+      else setError(why)
     } finally {
       setBusy(false)
     }
@@ -192,6 +197,7 @@ export default function TaskBoard({ user }: { user: User }) {
     const target = targets(card).find((t) => t.value === to)
     if (!target) return
     if (target.requires) {
+      setRefused('')
       setPending({ card, to, requires: target.requires })
       dialog.current?.showModal()
     } else void move(card, to)
@@ -301,6 +307,7 @@ export default function TaskBoard({ user }: { user: User }) {
               {NOTE_LABEL[pending.requires]}
               <textarea name="note" rows={4} required maxLength={20000} autoFocus />
             </label>
+            <ErrorLine>{refused}</ErrorLine>
             <div className="builder-actions">
               <button type="button" className="secondary" onClick={() => dialog.current?.close()}>
                 Cancel

@@ -73,21 +73,23 @@ The rules live in `apps/api/src/tickets/workflow.ts`.
 | In progress → Resolved | Staff | A resolution note |
 | Resolved → Closed | The requester (auto-close after 3 days comes with background jobs) | |
 | Resolved → In progress | The requester | A comment |
+| Any status before Resolved → Closed | The requester, with *Cancel ticket* | A reason, if they like |
 
 - `POST /api/tickets/:ref/transitions` `{ to, note }`; the detail response lists `allowedTransitions` for the caller, and `canEdit`.
 - `PATCH /api/tickets/:ref` (staff, open tickets only): `priority`, `categoryId`, `assignedGroupId`, `assigneeId`.
 - `GET /api/tickets/:ref/activity`: every change, who made it, and the before and after values.
 - Changes are conditional on the status that was checked, so two racing changes can't both apply.
 - Pending approval → Assigned / Rejected arrives with approvals (ITSM-9).
+- **Cancelling:** whoever raised a ticket, a customer included, can cancel it until it's resolved: `POST /api/tickets/:ref/cancel` `{ reason? }`, and `canCancel` in the detail response. It closes for good with "Cancelled by the requester" as its note, and with no resolved time, so it doesn't count as resolved. Its SLA clocks stop, its open subtasks are cancelled and approvals still waiting are skipped; child tickets carry on. Asking to move a ticket to Closed never cancels it, so chat topics can't do it by accident.
 
 ## Assignment groups and routing (ITSM-7)
 
 Admins manage groups, their members and category routing under **Groups** (`/routing`).
 
 - A new ticket goes to a group automatically: a request goes to its catalog item's group, and anything else goes to its category's default group. The ticket then starts as Assigned, and the activity log shows the move as a *System* action.
-- Requests that need approval stay New until the approval step (ITSM-9). Tickets with no category, or a category with no group, stay New for the service desk to sort. When an agent gives a New ticket a category, it is routed the same way.
+- Requests that need approval stay New until the approval step (ITSM-9). Tickets with no category, or a category with no group, stay New, and the group ticked *Sorts new tickets* (on its page under Groups; Service Desk to begin with) is emailed about them. With nobody in that group, managers and admins are. When an agent gives a New ticket a category, it is routed the same way.
 - Only members of a ticket's group can be assigned to it. If the ticket moves to a group its current assignee isn't in, it is unassigned and goes back to that group's queue. Starting work only takes the ticket for the agent if they're in its group.
-- Ticket list queues for staff: *My groups*, *My groups, unassigned* and *Assigned to me*. In the API these are `group=mine|<id>` and `assignee=me|none|<id>`.
+- Ticket list queues for staff: *My groups*, *My groups, unassigned* and *Assigned to me*. In the API these are `group=mine|<id>` and `assignee=me|none|<id>`. *My groups* are those someone is in and those they manage.
 - API: `GET/POST /api/groups`, `PATCH /api/groups/:id`, `PUT/DELETE /api/groups/:id/members/:userId`, `GET /api/categories[?all=true]`, `POST/PATCH /api/categories/:id`. Every change is recorded in the audit log.
 
 ## Comments, work notes and attachments (ITSM-8)
@@ -98,7 +100,7 @@ The ticket page shows one conversation: replies, work notes and the ticket's his
 - **Work notes** are visible to agents, managers and admins only, and so are the files attached to them. To a requester, a work note's file doesn't exist (404).
 - The desk's first public reply sets the ticket's **first response** time and stops its response SLA. Work notes don't count.
 - Closed and rejected tickets take no new replies or notes.
-- **Attachments:** up to 5 files of 10 MB each per reply or note. Allowed: images (PNG, JPEG, GIF, WebP), PDF, plain text and logs, CSV, and Word/Excel/PowerPoint (.docx, .xlsx, .pptx). The type is checked from the file's bytes, not its name, and anything else is refused with 415. A refused note leaves no file behind.
+- **Attachments:** up to 5 files of 10 MB each per reply or note. Allowed: images (PNG, JPEG, GIF, WebP), PDF, plain text and logs, CSV, and Word/Excel/PowerPoint (.docx, .xlsx, .pptx). The type is checked from the file's bytes, not its name, and anything else is refused with 415. A refused note leaves no file behind. A new ticket's form takes files too; they become its first reply.
 - Files are stored with `@nestjs/storage` on a private disk in `apps/api/storage/` (`STORAGE_ROOT`, git-ignored). They're downloaded through the API, which checks access first, so there are no public links. For a deployment with several instances, switch the disk to S3 or R2 in `src/storage/storage.config.ts`.
 - API: `GET/POST /api/tickets/:ref/comments` (JSON, or multipart with `body`, `internal` and `files`), and `GET /api/tickets/:ref/attachments/:id`.
 
@@ -109,7 +111,7 @@ Admins manage the catalog under **Catalog** (`/catalog`): each item's descriptio
 - **Approval chains:** an item that needs approval has an ordered list of up to 5 approvers, who must have the Approver role. A new request goes to *Pending approval*, and the approvers decide one after another.
   - Every approver must approve. One rejection ends the request as *Rejected*; it needs a reason, and the later steps are marked as not needed.
   - When the last approver approves, the request is routed like any other: to the item's fulfilment group, else its category's group.
-- **No approver, no wait:** if an item names no approvers, or none of them is still an active Approver, the request is approved automatically. The ticket's history shows this, and the Catalog page flags these items.
+- **No approver, no wait:** if an item names no approvers, or none of them is still an active Approver, the request is approved automatically. The ticket's history shows this, and the Catalog page flags these items. The request form says approval is needed only when someone can give it.
 - **Requests keep their chain:** a request keeps the chain it was raised with, so later catalog changes don't affect requests already in flight.
 - **Approvers:** they see the requests in their chain (in the ticket list as well) and have an **Approvals** inbox showing requests whose next step is theirs. Approvers decide on the ticket page.
 - API: `GET /api/approvals` (inbox), `GET/POST /api/tickets/:ref/approvals` (chain; `{ decision: 'approve' | 'reject', comment }`), `GET /api/catalog-items[?all=true]`, `POST/PATCH /api/catalog-items/:id`. Catalog changes and decisions are audited.
@@ -146,12 +148,14 @@ FlowDesk emails people about the tickets they're part of:
 | Event | Who gets it |
 |---|---|
 | Ticket raised | The requester (a confirmation) |
-| Routed or moved to a group, nobody assigned | Everyone in that group |
+| Routed or moved to a group, nobody assigned | Everyone in that group; with nobody in it, its manager, or else whoever sorts new tickets |
+| Raised or approved, and no rule routes it | The group that sorts new tickets; with nobody in it, managers and admins |
 | Assigned to a person | That person |
 | Approval needed | The approver whose turn it is, one step at a time |
 | Public reply | The requester, or the assignee when the requester replies (and on a reopen) |
 | Approved, resolved, closed (also auto-closed), rejected | The requester |
-| SLA at risk (80%) or breached | The assignment group's manager |
+| Cancelled by its requester | The assignee, the approver whose turn it was, whoever had its open subtasks, and anyone else it affects |
+| SLA at risk (80%) or breached | The assignment group's manager; without one, whoever sorts new tickets |
 
 Nobody is emailed about their own change, inactive users get nothing, and work notes are never emailed. Each email says what happened in a line or two and links to the ticket (`APP_URL`, default `WEB_ORIGIN`).
 
@@ -200,6 +204,21 @@ A message can arrive twice, or after a newer one: use `X-FlowDesk-Delivery` to s
 
 Addresses must be `https://` and may not be on this machine or a private network. `WEBHOOK_PRIVATE_HOSTS=on` allows private ones, over plain `http://` too; leave it off where strangers can make workspaces. `SECRETS_KEY` must be set, because secrets are stored encrypted. `WEBHOOKS=off` stops sending. Clones and config sets don't carry webhooks. `src/webhooks/`, `src/connections/outbound.ts`, migration `0050_webhooks`.
 
+### REST requests
+
+*Platform, REST requests* (`/rest-requests`, admins only) calls another system's API from here and shows what it answers. Webhooks tell a system that something happened; a REST request asks it for something, in the form that system wants.
+
+1. **The request** is the system: its address, how to sign in (nothing, a user name and password, a bearer token, or a key in a header) and headers sent every time.
+2. **Its HTTP methods** are the calls: `GET`, `POST`, `PUT`, `PATCH`, `DELETE` or `HEAD`, with a path, query values, headers and a body as JSON, form fields or plain text.
+3. **`{{words}}`** go wherever a value changes from call to call, such as `/users/{{id}}`. What's filled in is escaped for where it lands, so it can't change the address or add fields to a body. In JSON, put quotes around a word that holds text.
+4. ***Send*** on a method's page makes the call for real and shows the status, the time, the headers and the body.
+
+**From a rule.** An automation rule can send one about each record that starts to meet its conditions (*Call another system*). Each word gets fixed text or the record's own `{{number}}`, `{{title}}`, `{{status}}` or `{{priority}}`. On incidents and service requests, *Add the answer to the ticket as a work note* puts the reply in front of the desk. Rules send within about 10 seconds, up to 5 at a time for one workspace. A call that fails isn't sent again, because it may have got there: the request's page says how it went.
+
+**What's kept.** The password, token or key is encrypted with `SECRETS_KEY`, which must be set, and never shown again; it's blanked out if the answer repeats it. Changing the address to another server, or the kind of sign-in, asks for it again. *Latest calls* keeps when, who or which rule, the status and any error for 30 days, not what was sent or came back.
+
+**Limits.** A workspace can have 50 requests with 40 methods each. A call waits 15 seconds, reads 512 KB of the answer and doesn't follow redirects. Addresses must be `https://` and may not be on this machine or a private network. `REST_PRIVATE_HOSTS=on` allows private ones, over plain `http://` too; leave it off where strangers can make workspaces, since the answer is shown to whoever sends. `REST_REQUESTS=off` stops rules sending; the *Send* button still works. A method that a rule uses can't be deleted. Clones leave requests behind, and rules in them send none. A config set carries a rule's request by name: make one with the same name there first. `src/rest-requests/`, migration `0053_rest_requests`.
+
 ## Requester portal and knowledge base (ITSM-12)
 
 **Portal.** Requesters land on a self-service home at `/` instead of the dashboard, which stays for the desk. It has:
@@ -236,7 +255,7 @@ The *Service desk* dashboard at `/dashboards/main` shows the work as it stands a
 
 **The other ready-made dashboards.** The menu beside a dashboard's name switches between them, and each has its own address, `/dashboards/<id>`:
 - **CRM** (`crm`): open deals and their worth, the pipeline, the forecast, the win rate, what closes next, follow-ups and customers waiting for an answer. For people who see customers.
-- **HR** (`hr`): leave left, time off, payslips and attendance for everyone with an employee record. Managers also see who is away and their openings; HR also sees headcount, newest people, probations ending, corrections and payroll. Shown when the HR portal is on.
+- **HR** (`hr`): leave left, time off, payslips and attendance for everyone with an employee record. Managers also see who is away and their openings; HR also sees headcount, newest people, probations ending, corrections and payroll. Shown when HR is on.
 - **My work** (`me`): one person's own tickets, requests, subtasks, problems, changes, approvals, follow-ups, equipment, leave and pay, with their details. For everyone but customers.
 
 A widget only shows what the person may already open. Each of these dashboards can be renamed, rearranged or deleted, and *Add back* in the same menu brings a deleted one back. *Add widget* offers every widget the person may use, on any dashboard.
@@ -289,6 +308,8 @@ Migration `0005_password_change_required`.
 **Themes.** *Theme* in the account menu offers Light, Sand, Sage, Dark, Graphite, Forest, Plum, High contrast and *Match device*, which follows the computer's own light or dark setting and is what everyone starts with. The choice is kept in the browser, so it applies to every portal and tab there. A theme changes surfaces and the accent; red, amber and teal keep their meaning in all of them. To add one: a `[data-palette='…']` block in `index.css`, its name in `theme.ts`, and the same name in the list in `index.html`.
 
 **Your own themes.** *Make your own* under *Theme* (`/account/themes`) makes a theme from three colours: the background, cards and menus, and buttons and links. It can start from any theme FlowDesk comes with, and shows a preview. FlowDesk works out the other colours, and moves a chosen one where text couldn't be read on it, saying so. Each person can keep 12, saved with their settings (`themes`), so they're listed on every computer they sign in on; which theme is in use is still kept per browser. Customers can't make themes, as they have no settings to keep one in, but can use the others. `customTheme.ts` does the working out.
+
+**From a person to their work.** An account's page links to the tickets they raised or have, their assets, companies and deals, and a customer's to their contact. The owner, requester, assignee or account on a ticket, asset, company, deal or contact links back to that page, for those who can open it.
 
 **Availability.** The account menu (top right: name, status, theme, password, sign out) sets your status: available, busy, away or offline (`PATCH /api/me`). It shows next to people on the users and group pages.
 
@@ -353,7 +374,7 @@ Migration `0045_module_roles` adds the roles from *Viewer* to *Sales manager* wi
 
 **Your own sections in the menu.** *Platform, Menu sections* (`/menu`, admins only) adds sections to the *Modules* menu, below FlowDesk's own. Give a section a name and up to 30 topics. Each topic is a name and where it leads: a FlowDesk page picked from a list, or any address, such as a filtered list (`/tickets?status=`) or a website, which opens in a new tab. Arrows change the order of sections and of topics. There can be 20 sections.
 
-- **Who sees it:** everyone at the service desk, or only the roles you tick. Admins see every section. A topic doesn't give access: someone who can't open its page gets *Page not found*. The self-service portal, the CRM and the HR portal have bars of their own, without these sections.
+- **Who sees it:** everyone at the service desk, or only the roles you tick. Admins see every section. A topic doesn't give access: someone who can't open its page gets *Page not found*. The self-service portal, the CRM, the employee portal and the HR portal have bars of their own, without these sections.
 - **Addresses** start with `/`, `https://` or `http://`. Anything else is refused, `javascript:` included, also when a config set brings it.
 - FlowDesk's own sections can't be changed. These topics aren't AgentDesk's *Topics*, which are guided chats.
 - Changes are recorded in config sets and the audit trail, and clones carry the sections.
@@ -618,7 +639,7 @@ The flow is stored as JSON in `topics.flow` (migration `0015_topics`) and checke
 
 **Find a page in the menu.** *Ctrl+/* (⌘/ on a Mac) opens a search popup on any desk page. It lists every topic of the *Modules* menu, your own sections included. Type any words from a topic's name or its section's, in any order (`change cal`). Up and down arrows pick one, *Enter* or a click opens it, and *Esc*, *Ctrl+/* again or a click outside closes the popup. The portals have no Modules menu, so the shortcut does nothing there.
 
-**Portals open in a new tab.** Every link to the self-service portal, the CRM workspace, the HR portal or a customer's account opens it in a new browser tab, from the desk and from another portal, so what you were doing stays open. Links inside a portal, and the ones back to the service desk, stay in the same tab. Stars and history are shared between the tabs.
+**Portals open in a new tab.** Every link to the self-service portal, the CRM workspace, the employee portal, the HR portal or a customer's account opens it in a new browser tab, from the desk and from another portal, so what you were doing stays open. Links inside a portal, and the ones back to the service desk, stay in the same tab. Stars and history are shared between the tabs.
 
 **Global search.** The search box in the desk's top bar, left of the Agent Panel button, finds tickets, subtasks, help articles and people by number, Sys ID, title or name. Results drop down grouped by type, a few each, and only ever include what you could find in that list yourself. *Ctrl+K* (⌘K on a Mac) jumps to it; arrow keys pick a result; Enter opens the full results page (`/search?q=`), or the record itself when you typed a number or Sys ID. `GET /api/search?q=&limit=` returns `exact` (the record a number or Sys ID names) and `groups`.
 
@@ -803,13 +824,17 @@ To try it in dev, run `pnpm --filter api db:samples`, then `pnpm --filter api db
 
 `pnpm --filter api db:samples:more` then fills the rest: problems, changes, service status, subtasks, linked assets, quotes and invoices, rules, reports, attendance, reviews, hiring and payroll. Its pay and tax rates are round figures, not the law’s, and its invoices are numbered `DEMO-…`: change the prefix in Billing settings before making real ones.
 
-### HR in the desk and the HR portal
+### HR in the desk, the employee portal and the HR portal
 
 **In the desk.** Whoever uses the desk has the HR pages in the *Modules* menu, under *HR*: HR home, Directory, Organisation chart and their own details, leave, attendance, payslips and reviews, and what they answer for if they manage people. Someone who also has the HR role gets *HR work* too: adding employees, corrections, payroll, setup and the rest. These pages are under `/people` (`/people/home`, `/people/leave`, `/people/payroll`), and links in them stay in the desk.
 
-**The portal.** `/hr` is a portal of its own for employee records, with its own bar: Home, People, Leave, Attendance, Payslips and Reviews, and for managers and HR also Hiring, and for HR Payroll. Everyone inside has it while HR is on: from *HR, HR portal* in the desk's menu, or *HR* in the self-service portal's or the CRM's bar. Someone in HR with no desk or sales role lands there when they sign in. Every page of it is under `/hr`: `/hr/leave`, `/hr/payroll`, and `/hr/people` for employees. For people without the desk, addresses under `/people` lead to them, so a link works for both. *My details* in the account menu opens your own record where you are.
+**The employee portal.** `/employee` is where everyone inside looks after their own things while HR is on: Home, Leave, Attendance, Payslips, Reviews, My details and the People directory. Managers also have Team leave, Team attendance and Hiring. It opens from *HR, Employee portal* in the desk's menu, or *Employee portal* in the self-service portal's or the CRM's bar.
 
-The home page shows what waits for an answer (leave, joining and leaving tasks, corrections, interviews), your leave left, time off and payslips, and for HR the pages only they work with. The portal decides what's shown, not what's allowed: the API still does that, as in the table below.
+**The HR portal.** `/hr` is for people in HR only, for their work with everyone's records: People, Leave (requests, report and setup), Attendance, Hiring, Reviews, Payroll, Joining and leaving, and Setup. Someone in HR with no desk or sales role lands there when they sign in. Their own leave and payslips are in the employee portal, where they're an employee like any other, without HR's buttons.
+
+**Links.** Each page belongs to one of the two, except those both need, such as the directory, which are in each (`/hr/people`, `/employee/people`) and keep you where you are. An address in the wrong one leads to the right one, so older emails and bookmarks under `/hr` still work: `/hr/leave` opens `/employee/leave`. For people without the desk, addresses under `/people` lead to them too (`apps/web/src/nav/addresses.ts`).
+
+The employee portal's home shows what waits for you (leave, joining and leaving tasks, interviews), your leave left, time off and payslips. The HR portal's shows corrections and other work waiting for HR, and every HR page. A portal decides what's shown, not what's allowed: the API still does that, as in the table below.
 
 ### Who sees what
 
@@ -831,6 +856,9 @@ The home page shows what waits for an answer (leave, joining and leaving tasks, 
 - **People** (`/hr/people`, or `/people` in the desk) searches and filters the directory; *Organisation chart* shows who reports to whom. Reporting lines can't loop.
 - **My details** (in the account menu) is a person's own record. They can't change it: they say what's wrong, and HR changes it and answers under *Corrections*.
 - **An employee isn't an account.** Someone can have a record before they have an account and after it's switched off. Linking an account lets whoever signs in with it see the whole record, so check it's the right one.
+- **From accounts to records.** *People, Add from accounts* (`/hr/people/from-accounts`) lists everyone who can sign in and has no record. HR ticks some and each gets a record with their name and email; where a record has that work email already, the account is linked to it instead. All or none. An account's page also has *Add an employee record*, for HR.
+- **From a record to an account.** On *New user*, whoever adds people can pick an employee who has none; HR's link on the record, *Create an account*, opens the same page for those in HR who may add people. The account uses the work email on the record, and the person chooses the password from an emailed link: nobody who makes one can choose the address or know the password, because the account opens that person's private details. Only employees the directory shows can be picked, unless you're in HR. The record's history says who linked it.
+- **Where they meet.** The Users list and each account's page show the employee record. For HR, the record links to the account and to the application the person was hired from. A record lists the assets in that person's name, for them, the people above them and HR.
 - **Leaving.** HR sets the status to *Has left*, with the last working day. The account isn't switched off by this: an admin does that.
 - **Import** takes a CSV file of up to 1,000 people and about 90 KB, checked first, all or none. Columns: `name` (the only one needed), `work_email`, `work_phone`, `job_title`, `department`, `location`, `manager` (a work email or `EMP` number, in this file or already here), `type`, `joined_on`, `probation_ends_on`, `date_of_birth`, `home_address`, `emergency_name`, `emergency_relation`, `emergency_phone`, `bank_holder`, `bank_name`, `bank_account`, `bank_ifsc`, `pan`, `uan`. New departments are added. People whose work email is on a record are left alone. Delete the file afterwards.
 

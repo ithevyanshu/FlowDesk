@@ -546,7 +546,7 @@ function Privacy() {
         People in your own workspace, as its admins allow, and customers it lets into its portal, who see only what’s meant for them. Nobody in another workspace, unless an admin copies or moves yours there. We don’t sell it. The server runs on <Fill>{OPERATOR.host}</Fill>, in its <Fill>{OPERATOR.region}</Fill> region, and emails go out through <Fill>{OPERATOR.emailProvider}</Fill>.
       </p>
       <p>
-        An admin can also have FlowDesk tell another system when a ticket, asset, customer or other record is added or changed. That system then receives the record’s details and who changed it, and its owner decides what happens to them. Employee records are never sent this way.
+        An admin can also have FlowDesk tell another system when a ticket, asset, customer or other record is added or changed. That system then receives the record’s details and who changed it, and its owner decides what happens to them. An admin can also set up requests to another system and send them with values they type or, by a rule, with a record’s number, title, status and priority. The answer is shown to the admin or added to the ticket as a note for the desk. FlowDesk never sends employee records in either of these ways.
       </p>
 
       <h2>AI agents</h2>
@@ -561,7 +561,7 @@ function Privacy() {
         <li>What you typed to create a workspace, if you never opened the link: deleted after a day, when the next person signs up.</li>
         <li>AI conversations: 90 days after they start.</li>
         <li>Notifications, and what your workspace’s rules changed: 90 days.</li>
-        <li>Messages sent to other systems: 30 days here.</li>
+        <li>Messages sent to other systems: 30 days here. For requests an admin sets up, only when they were sent and how they went.</li>
         <li>The list of emails received: a year, while the mailbox stays connected. Tickets made from them stay.</li>
         <li>Server logs: 30 days.</li>
         <li>Records of people who have left their employer: as long as the employer decides. It deletes them.</li>

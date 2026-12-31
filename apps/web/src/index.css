@@ -209,6 +209,7 @@ aside .facts + .facts { margin-top: 16px; padding-top: 16px; border-top: 1px sol
 .actionbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; margin-bottom: 16px; }
 .noteform { display: grid; gap: 8px; background: var(--surface); border: 1px solid var(--line); padding: 16px; border-radius: 12px; width: min(560px, 100%); box-sizing: border-box; }
 .noteform .row { display: flex; gap: 8px; }
+.noteform > p { margin: 0; }
 .callout { background: var(--warn-soft); padding: 8px 12px; border-radius: 8px; margin: 0 0 16px; }
 .callout.ok { background: var(--ok-soft); }
 .edit { display: grid; gap: 12px; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
@@ -1635,7 +1636,7 @@ span.filter-join { padding-left: 4px; }
 }
 
 /* The HR portal's home. */
-.sales-home > .stat-row, .sales-home > .hr-links { margin-top: 16px; }
+.sales-home > .stat-row, .sales-home > .hr-links, .record-head + .hr-work, .stat-row + .hr-work { margin-top: 16px; }
 .sales-home > .sales-panels > .panel > p { margin: 0; }
 .hr-facts { margin: 0 0 12px; display: grid; gap: 8px; }
 .hr-facts > div { display: flex; justify-content: space-between; gap: 16px; }
@@ -1693,6 +1694,29 @@ span.filter-join { padding-left: 4px; }
 .rule-matches { margin: 0; padding-left: 20px; font-size: 14px; }
 .rule-sent { list-style: none; margin: 0; padding: 0; font-size: 14px; }
 .rule-sent li { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+
+.choose-all { margin-top: 12px; }
+td > input[type="checkbox"] { height: 16px; min-height: 0; margin: 0; vertical-align: middle; }
+
+/* REST requests. */
+.rest-form { max-width: 640px; margin: 24px 0; }
+.pair-rows { display: grid; gap: 8px; }
+.pair-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; gap: 8px; align-items: center; }
+.rest-method { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
+.rest-line { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 8px; }
+.rest-line > label { min-width: 0; }
+.rest-line input, .rest-line select { width: 100%; min-width: 0; box-sizing: border-box; }
+.rest-try h2 { margin: 0 0 12px; }
+.rest-try .stack { justify-items: stretch; gap: 12px; }
+.rest-answer { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.rest-answer h3, .rest-answer p { margin: 0; }
+.rest-sent { overflow-wrap: anywhere; }
+.rest-answer pre { margin: 0; max-height: 480px; overflow: auto; padding: 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; line-height: 1.5; }
+.rest-headers { display: grid; gap: 4px; margin: 8px 0 0; font-size: 13px; }
+.rest-headers > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; }
+.rest-headers dt { color: var(--muted); }
+.rest-headers dd { margin: 0; overflow-wrap: anywhere; }
+@media (min-width: 1200px) { .rest-method { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 
 /* Two-step sign-in. */
 .qr-code { width: 200px; height: 200px; border-radius: 8px; fill: #000; }

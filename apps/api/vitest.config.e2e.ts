@@ -33,6 +33,7 @@ export default defineConfig({
       HR_JOBS: 'off',
       NOTIFICATION_RULES: 'off',
       WEBHOOKS: 'off',
+      REST_REQUESTS: 'off',
       REPORT_EMAILS: 'off',
       INBOUND_MAIL: 'off',
       QUEUE_PREFIX: E2E_QUEUE_PREFIX,

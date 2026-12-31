@@ -20,7 +20,7 @@ export class CredentialsService {
   /** `temporary`: an admin chose the password, so the user is asked to replace it. */
   async register(input: { email: string; name: string; password: string; roles?: Role[]; temporary?: boolean }): Promise<User> {
     if (await this.usersRepository.findByEmail(input.email)) {
-      throw new ConflictException('Email already registered');
+      throw new ConflictException('That address has a FlowDesk account already, here or in another company. Each account needs an address of its own.');
     }
     return this.usersRepository.create({
       email: input.email,

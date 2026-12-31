@@ -61,6 +61,7 @@ Service request: New → Pending approval → (Rejected | Assigned) → In progr
 | Resolved → In progress | Requester | Comment required |
 | Pending approval → Assigned (in fulfilment) | Approver | Catalog item decides who approves |
 | Pending approval → Rejected | Approver | Reason required |
+| Any status before Resolved → Closed | Requester, by cancelling | Reason optional |
 
 ## Sign-in
 

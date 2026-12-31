@@ -24,6 +24,7 @@ export default function NotificationRules() {
     { key: 'name', label: 'Name', render: (r) => <Link to={`/notification-rules/${r.id}`}>{r.name}</Link> },
     { key: 'table', label: 'Watches', render: (r) => RULE_TABLE_LABEL[r.table] },
     { key: 'changes', label: 'Changes the record', render: (r) => (changesRecords(r.actions) ? 'Yes' : <span className="muted">No</span>) },
+    { key: 'sends', label: 'Sends a REST request', render: (r) => (r.actions.request ? 'Yes' : <span className="muted">No</span>), default: false },
     { key: 'by', label: 'Tells by', render: (r) => (!Object.values(r.recipients).some((x) => x.length) ? <span className="muted">Nobody</span> : r.byEmail && r.inApp ? 'Email and bell' : r.byEmail ? 'Email' : 'Bell') },
     { key: 'status', label: 'Status', render: (r) => (r.active && r.lastError ? <span className="error">Failing</span> : r.active ? 'On' : <span className="muted">Off</span>) },
     { key: 'last', label: 'Last told someone', render: (r) => (r.lastSentAt ? formatDate(r.lastSentAt) : <span className="muted">Not yet</span>), sortValue: (r) => r.lastSentAt },

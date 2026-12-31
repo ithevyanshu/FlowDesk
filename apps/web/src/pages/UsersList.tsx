@@ -9,7 +9,7 @@ import { ExportButton } from '../ExportButton'
 import { customColumns, useFields } from '../fields'
 import { ErrorLine, Loading } from '../RecordParts'
 
-export type Person = User & { active: boolean; custom?: Record<string, unknown> }
+export type Person = User & { active: boolean; custom?: Record<string, unknown>; /** Their employee record, as far as the directory shows it. */ employee?: { number: string; name: string } | null; /** The contact a customer's account belongs to. */ contactId?: string | null }
 
 /** The user directory: a list only. Each row opens the person's own page. */
 export default function UsersList({ me }: { me: User }) {
@@ -60,6 +60,7 @@ export default function UsersList({ me }: { me: User }) {
       ),
     },
     { key: 'email', label: 'Email', render: (p) => p.email },
+    ...(me.hrEnabled ? [{ key: 'employee', label: 'Employee record', render: (p: Person) => (p.employee ? <Link to={`/people/${p.employee.number}`}>{p.employee.number}</Link> : <span className="muted">None</span>) }] : []),
     { key: 'roles', label: 'Roles', render: (p) => p.roles.map((r) => ROLE_LABEL[r]).join(', ') },
     {
       key: 'groups',

@@ -73,7 +73,11 @@ export class Recipients {
       case 'assigned':
         actor = event.actorId;
         // A person, else everyone in the group's queue.
-        ids = event.assigneeId ? [event.assigneeId] : event.groupId ? await this.members(event.groupId, 'tickets') : [];
+        ids = event.assigneeId ? [event.assigneeId] : event.groupId ? await this.queue(event.groupId, ticket.orgId) : [];
+        break;
+      case 'unrouted':
+        actor = event.actorId;
+        ids = await this.triage(ticket.orgId);
         break;
       case 'approval_needed':
         ids = [event.approverId];
@@ -91,6 +95,10 @@ export class Recipients {
         actor = event.actorId;
         ids = [ticket.requesterId, ...(event.to === 'resolved' || event.to === 'closed' ? await this.affected(ticket.id) : [])];
         break;
+      case 'cancelled':
+        actor = event.actorId;
+        ids = [...event.workingIds, ...(await this.affected(ticket.id))];
+        break;
       case 'merged': {
         actor = event.actorId;
         const duplicate = await this.db.query.tickets.findFirst({ where: eq(tickets.id, event.duplicateId), columns: { requesterId: true } });
@@ -98,9 +106,9 @@ export class Recipients {
         break;
       }
       case 'sla': {
-        if (!ticket.assignedGroupId) return NOBODY;
-        const group = await this.db.query.groups.findFirst({ where: eq(groups.id, ticket.assignedGroupId) });
-        ids = [group?.managerId ?? null];
+        const group = ticket.assignedGroupId ? await this.db.query.groups.findFirst({ where: eq(groups.id, ticket.assignedGroupId) }) : undefined;
+        // With no group, or one nobody manages, whoever sorts new tickets hears of it.
+        ids = group?.managerId ? [group.managerId] : await this.triage(ticket.orgId);
         break;
       }
     }
@@ -112,13 +120,37 @@ export class Recipients {
     return rows.map((r) => r.id);
   }
 
-  /** Those in the group who work this kind of record: the others can't open what the email is about. */
+  /** Who a ticket in this group's queue is for: those who work it, else its manager, else whoever sorts new tickets. */
+  private async queue(groupId: string, org: string) {
+    const working = await this.members(groupId, 'tickets');
+    if (working.length) return working;
+    const [group] = await this.db
+      .select({ managerId: groups.managerId })
+      .from(groups)
+      .innerJoin(users, and(eq(users.id, groups.managerId), eq(users.active, true)))
+      .where(eq(groups.id, groupId));
+    return group ? [group.managerId] : this.triage(org);
+  }
+
+  /** The triage group's people; with nobody in it who works tickets, the managers and admins. */
+  private async triage(org: string) {
+    const [group] = await this.db.select({ id: groups.id }).from(groups).where(and(eq(groups.orgId, org), eq(groups.triage, true)));
+    const sorting = group ? await this.members(group.id, 'tickets') : [];
+    if (sorting.length) return sorting;
+    const rows = await this.db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.orgId, org), eq(users.active, true), sql`('manager' = any(${users.roles}) or 'admin' = any(${users.roles}))`));
+    return rows.map((r) => r.id);
+  }
+
+  /** Active people in the group who work this kind of record: the others can't open what the email is about. */
   private async members(groupId: string, work: 'tickets' | 'changes') {
     const rows = await this.db
       .select({ id: users.id, orgId: users.orgId, roles: users.roles })
       .from(groupMembers)
       .innerJoin(users, eq(users.id, groupMembers.userId))
-      .where(eq(groupMembers.groupId, groupId));
+      .where(and(eq(groupMembers.groupId, groupId), eq(users.active, true)));
     return rows.filter((r) => (work === 'tickets' ? isStaff(r) : this.access.can(r, 'changes', 'write'))).map((r) => r.id);
   }
 }

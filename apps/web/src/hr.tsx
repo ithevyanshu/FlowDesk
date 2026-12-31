@@ -1,7 +1,8 @@
 // Employee records: what the HR pages share. The API decides how much of a record comes back.
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useContext, useEffect, useId, useMemo, useState } from 'react'
 import { api, ApiError, type Page, type User } from './api'
 import { useLookup } from './CrmInputs'
+import { PortalContext, type Portal } from './nav/addresses'
 
 export type EmploymentType = 'permanent' | 'fixed_term' | 'intern' | 'contractor'
 export type EmployeeStatus = 'active' | 'notice' | 'left'
@@ -31,12 +32,22 @@ export interface EmployeeListItem extends PersonRef {
 export interface Employee extends EmployeeListItem {
   reports: (PersonRef & { jobTitle: string })[]
   account?: { id: string; name: string; email: string; active: boolean } | null
+  /** For HR: the candidate they were hired as. */
+  candidateId?: string | null
   self: boolean
   seesPrivate: boolean
   canEdit: boolean
   updatedAt?: string
   /** For HR: whose working days they follow, when not the workspace's. */
   calendarId?: string | null
+}
+/** An account an employee can be linked to. */
+export interface Account {
+  id: string
+  name: string
+  email: string
+  /** The employee it belongs to already. */
+  employee: string | null
 }
 export interface HrMe {
   hr: boolean
@@ -92,15 +103,23 @@ export function EmployeeState({ status, joinedOn }: { status: EmployeeStatus; jo
   return <span className={`state ${STATE_CLASS[status]}`}>{status === 'active' && joinedOn && joinedOn > today ? `Starts ${formatDay(joinedOn)}` : EMPLOYEE_STATUS_LABEL[status]}</span>
 }
 
-/** Who the person signed in is in the records. */
+/** Back to the home of the HR pages, on the side the page is open in. */
+export const useHrHome = () => ({ to: '/hr', label: useContext(PortalContext) === 'employee' ? 'Home' : 'HR home' })
+
+/**
+ * Who the person signed in is in the records. Someone in HR is an employee like any other in the
+ * employee portal, and HR alone in the HR portal, so neither shows what's for the other.
+ */
+export const hrMeAt = (at: Portal | null, me: HrMe): HrMe => (at === 'employee' ? { ...me, hr: false, openCorrections: 0 } : at === 'hr' ? { ...me, number: null } : me)
 export function useHrMe() {
+  const at = useContext(PortalContext)
   const [me, setMe] = useState<HrMe | null>(null)
   useEffect(() => {
     api<HrMe>('/hr/me')
       .then(setMe)
       .catch(() => {})
   }, [])
-  return me
+  return useMemo(() => me && hrMeAt(at, me), [me, at])
 }
 
 /** The person signed in, with what they have in HR once it's known: it decides which of HR's pages their menu has. */

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../../api'
-import { EmployeePicker, formatDay, readEmployee, useHrMe } from '../../hr'
+import { EmployeePicker, formatDay, readEmployee, useHrMe, useHrHome } from '../../hr'
 import { daysText, LeaveState, spanText, todayText, useLoad, type LeaveBalance, type LeaveRequest, type MyLeave as Mine } from '../../leave'
 import { RecordHeader } from '../../Record'
 import { ErrorLine, Loading, useRun } from '../../RecordParts'
@@ -9,12 +9,13 @@ import { ListTable, type Column } from '../../ListTable'
 
 /** What's left of each type, what's been asked for, and asking for more. */
 export default function MyLeave() {
+  const home = useHrHome()
   const me = useHrMe()
   const { data, error, reload } = useLoad<Mine>('/hr/leave/mine')
   return (
     <section className="narrow-wide">
       <RecordHeader
-        back={{ to: '/hr', label: 'HR home' }}
+        back={home}
         title="My leave"
         meta={data && `Leave year ${formatDay(data.year.from)} to ${formatDay(data.year.to)}`}
         related={[

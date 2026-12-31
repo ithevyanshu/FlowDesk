@@ -11,6 +11,8 @@ export const createUserSchema = z.object({
   /** Only an admin sets one, to hand over. Without it they get an email with a link to choose their own. */
   password: password.optional(),
   roles: roles.default(['requester']),
+  /** The number of the employee it's for, who has no account yet. */
+  employee: z.string().regex(/^EMP\d{7,}$/i, 'Choose an employee from the list').optional(),
   /** Values for the columns admins added, by key. */
   custom: z.record(z.string().max(60), z.unknown()).optional(),
 });

@@ -1,13 +1,13 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router'
-import { api, can, canImport, isCustomer, isHr, isSales, isStaff, seesApprovals, seesCustomers, setsUp, type User, usesDesk } from './api'
+import { api, ApiError, can, canImport, isCustomer, isHr, isSales, isStaff, seesApprovals, seesCustomers, setsUp, type User, usesDesk } from './api'
 import { Logo } from './Logo'
 import SignInScene from './SignInScene'
 import { TopBar } from './TopBar'
 import { CustomerBar, PortalBar } from './PortalBar'
 import { CrmBar } from './CrmBar'
 import { useOwnHr } from './hr'
-import { HrBar } from './HrBar'
+import { EmployeeBar, HrBar } from './HrBar'
 import CrmRequests from './pages/CrmRequests'
 import Customer from './pages/customer/Customer'
 import { PinnedNav } from './nav/Navigator'
@@ -88,6 +88,7 @@ import SalesHome from './pages/SalesHome'
 import FollowUps from './pages/FollowUps'
 import Organisation from './pages/Organisation'
 import People from './pages/hr/People'
+import PeopleFromAccounts from './pages/hr/PeopleFromAccounts'
 import EmployeeDetail, { MyDetails } from './pages/hr/EmployeeDetail'
 import NewEmployee from './pages/hr/NewEmployee'
 import ImportEmployees from './pages/hr/ImportEmployees'
@@ -111,6 +112,9 @@ import ReportDetail from './pages/ReportDetail'
 import ReportForm from './pages/ReportForm'
 import Webhooks from './pages/Webhooks'
 import WebhookForm from './pages/WebhookForm'
+import RestRequests from './pages/RestRequests'
+import RestRequestForm from './pages/RestRequestForm'
+import RestMethodForm from './pages/RestMethodForm'
 import NotificationRuleForm from './pages/NotificationRuleForm'
 import Topics from './pages/Topics'
 import TopicDesigner from './pages/TopicDesigner'
@@ -124,7 +128,7 @@ import EmailLeave from './pages/EmailLeave'
 import HomepageSettings, { Home } from './pages/Homepage'
 import { getHomepage } from './dashboards'
 import Themes from './pages/Themes'
-import HrHome from './pages/hr/HrHome'
+import HrHome, { HrWorkHome } from './pages/hr/HrHome'
 import LeaveReport from './pages/hr/LeaveReport'
 import LeaveSetup from './pages/hr/LeaveSetup'
 import AttendanceSetup from './pages/hr/AttendanceSetup'
@@ -147,6 +151,7 @@ import { RecordHeader } from './Record'
 
 export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
+  const [problem, setProblem] = useState('')
 
   // Links in emails work signed out, and the same when signed in.
   const [emailLink] = useState(() => /^\/((leave-)?approval\/|(reset-password|signup\/confirm)$)/.test(window.location.pathname))
@@ -155,7 +160,8 @@ export default function App() {
     if (emailLink) return
     api<User>('/me')
       .then(setUser)
-      .catch(() => setUser(null))
+      // Too many requests, or a server that's down, doesn't mean signed out.
+      .catch((e) => (e instanceof ApiError && [401, 403].includes(e.status) ? setUser(null) : setProblem(e instanceof ApiError && e.status === 429 ? 'You’ve made a lot of requests in a short time. Wait a minute, then try again. You’re still signed in.' : 'FlowDesk can’t be reached right now. Try again in a minute.')))
   }, [emailLink])
 
   if (emailLink)
@@ -169,6 +175,19 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
+    )
+
+  if (user === undefined && problem)
+    return (
+      <Lobby>
+        <div className="card" role="alert">
+          <h1>One moment</h1>
+          <p>{problem}</p>
+          <button type="button" onClick={() => window.location.reload()}>
+            Try again
+          </button>
+        </div>
+      </Lobby>
     )
 
   if (user === undefined)
@@ -228,18 +247,19 @@ export default function App() {
  * role for one part of it, and the
  * self-service portal (/portal/...) for everyone else. Each other portal keeps to addresses
  * of its own, and has its own shell: the CRM workspace (/crm), the only one sales people have; the
- * customer's account (/customer), beside the self-service portal; and the HR portal (/hr), for
- * everyone inside while HR is on. People without desk access get the
+ * customer's account (/customer), beside the self-service portal; and while HR is on the employee
+ * portal (/employee), for everyone inside, and the HR portal (/hr), for people in HR. People without desk access get the
  * portal's routes only; their old desk links (emails, bookmarks) lead into the portal.
  * Staff can open the portal too.
  */
 const HR_PATHS = /^\/hr(\/|$)/
+const EMPLOYEE_PATHS = /^\/employee(\/|$)/
 const CRM_PATHS = /^\/crm(\/|$)/
 
 function Shell({ user: signedIn, setUser }: { user: User; setUser: (u: User | null) => void }) {
   const user = useOwnHr(signedIn)
   const location = useLocation()
-  const now = currentAddress(location.pathname, usesDesk(user))
+  const now = currentAddress(location.pathname, usesDesk(user), isHr(user))
   if (now !== location.pathname) return <Navigate to={{ pathname: now, search: location.search, hash: location.hash }} replace />
   // Everyone at the desk; what each sees there is up to the access rules.
   const staff = usesDesk(user)
@@ -249,7 +269,7 @@ function Shell({ user: signedIn, setUser }: { user: User; setUser: (u: User | nu
   const desk = staff || sales
   const dashboards = /^\/dashboards(\/|$)/.test(location.pathname)
   // HR people without the desk have their dashboards in the HR portal.
-  const hr = !!user.hrEnabled && !isCustomer(user) && (HR_PATHS.test(location.pathname) || (!desk && isHr(user) && dashboards))
+  const hr = isHr(user) && !isCustomer(user) && (HR_PATHS.test(location.pathname) || (!desk && dashboards)) ? 'hr' : !!user.hrEnabled && !isCustomer(user) && EMPLOYEE_PATHS.test(location.pathname) && 'employee'
   const portal = !hr && (!desk || location.pathname.startsWith('/portal'))
   // The CRM is a workspace of its own; sales people have no other.
   const crm = sales || (staff && CRM_PATHS.test(location.pathname))
@@ -282,14 +302,14 @@ function Shell({ user: signedIn, setUser }: { user: User; setUser: (u: User | nu
       {setsUp(user, 'deals') && <Route path={`${at}/deal-stages`} element={<DealStages />} />}
     </>
   )
-  // HR's pages are in the HR portal, and in the desk for those who work there.
+  // HR's pages are in the employee and HR portals, each with its own part of them (currentAddress), and in the desk for those who work there.
   const hrPages = (home: string, people: string, at: string) => (
     <>
       {user.hrEnabled && (
         <>
-          <Route path={home} element={<HrHome user={user} />} />
+          <Route path={home} element={at === '/hr' ? <HrWorkHome /> : <HrHome user={user} />} />
           <Route path={people} element={<People />} />
-          <Route path={`${at}/me`} element={<MyDetails />} />
+          <Route path={`${at}/me`} element={<MyDetails user={user} />} />
           <Route path={`${people}/chart`} element={<OrgChart />} />
           <Route path={`${at}/leave`} element={<MyLeave />} />
           <Route path={`${at}/leave/team`} element={<TeamLeave />} />
@@ -304,12 +324,13 @@ function Shell({ user: signedIn, setUser }: { user: User; setUser: (u: User | nu
           <Route path={`${at}/candidates/:id`} element={<CandidatePage />} />
           <Route path={`${at}/interviews`} element={<MyInterviews />} />
           <Route path={`${at}/tasks`} element={<MyTasks />} />
-          <Route path={`${people}/:ref`} element={<EmployeeDetail />} />
+          <Route path={`${people}/:ref`} element={<EmployeeDetail me={user} />} />
         </>
       )}
       {isHr(user) && (
         <>
           <Route path={`${people}/new`} element={<NewEmployee />} />
+          <Route path={`${people}/from-accounts`} element={<PeopleFromAccounts />} />
           <Route path={`${people}/import`} element={<ImportEmployees />} />
           <Route path={`${at}/corrections`} element={<CorrectionsList />} />
           <Route path={`${at}/setup`} element={<HrSetup me={user} />} />
@@ -348,8 +369,9 @@ function Shell({ user: signedIn, setUser }: { user: User; setUser: (u: User | nu
       {can(user, 'knowledge', 'read') && <Route path="/portal/kb/:slug" element={<Article />} />}
       {user.roles.includes('approver') && <Route path="/portal/approvals" element={<Approvals />} />}
       {!isCustomer(user) && <Route path="/account/tokens" element={<AccessTokens />} />}
-      {user.hrEnabled && <Route path="/account/details" element={<MyDetails />} />}
-      {hrPages('/hr', '/hr/people', '/hr')}
+      {user.hrEnabled && <Route path="/account/details" element={<MyDetails user={user} />} />}
+      {hrPages('/employee', '/employee/people', '/employee')}
+      {isHr(user) && hrPages('/hr', '/hr/people', '/hr')}
       {staff && hrPages('/people/home', '/people', '/people')}
       {!staff && (
         <>
@@ -458,6 +480,11 @@ function Shell({ user: signedIn, setUser }: { user: User; setUser: (u: User | nu
       {admin && <Route path="/webhooks" element={<Webhooks />} />}
       {admin && <Route path="/webhooks/new" element={<WebhookForm key="new" />} />}
       {admin && <Route path="/webhooks/:id" element={<WebhookForm />} />}
+      {admin && <Route path="/rest-requests" element={<RestRequests />} />}
+      {admin && <Route path="/rest-requests/new" element={<RestRequestForm key="new" />} />}
+      {admin && <Route path="/rest-requests/:id" element={<RestRequestForm />} />}
+      {admin && <Route path="/rest-requests/:id/methods/new" element={<RestMethodForm key="new" />} />}
+      {admin && <Route path="/rest-requests/:id/methods/:method" element={<RestMethodForm />} />}
       {admin && <Route path="/notification-rules" element={<NotificationRules />} />}
       {admin && <Route path="/notification-rules/new" element={<NotificationRuleForm key="new" me={user} />} />}
       {admin && <Route path="/notification-rules/:id" element={<NotificationRuleForm me={user} />} />}
@@ -502,10 +529,10 @@ function Shell({ user: signedIn, setUser }: { user: User; setUser: (u: User | nu
   }
   if (hr)
     return (
-      <PortalContext value="hr">
+      <PortalContext value={hr}>
         <ListLayoutsProvider me={user}>
           <div className="shell portal-shell crm-shell">
-            <HrBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />
+            {hr === 'hr' ? <HrBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} /> : <EmployeeBar user={user} onSignedOut={() => setUser(null)} onChanged={setUser} />}
             <main className="content">{routes}</main>
           </div>
         </ListLayoutsProvider>

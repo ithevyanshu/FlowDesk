@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
+import { Link } from '../../nav/Link'
 import { api, formatDate, type User } from '../../api'
 import { dayText } from '../../deals'
 import { ErrorLine, Loading, useRun } from '../../RecordParts'

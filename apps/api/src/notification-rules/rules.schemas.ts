@@ -25,9 +25,11 @@ export const actionFields = {
     .default([]),
   note: z.string().trim().max(2000).default(''),
 };
+/** What a rule sends with a REST request, but for which one: config sets name that. */
+export const requestFields = { values: z.record(z.string().max(60), z.string().max(2000)).default({}), note: z.boolean().default(false) };
 const subtaskTitle = z.string().trim().min(3, 'Give the subtask a title of 3 characters or more').max(200);
 export const actionsSchema = z
-  .object({ ...actionFields, groupId: z.uuid().nullable().default(null), assigneeId: z.uuid().nullable().default(null), subtask: z.object({ title: subtaskTitle, groupId: z.uuid('Choose a group for the subtask') }).strict().nullable().default(null) })
+  .object({ ...actionFields, groupId: z.uuid().nullable().default(null), assigneeId: z.uuid().nullable().default(null), subtask: z.object({ title: subtaskTitle, groupId: z.uuid('Choose a group for the subtask') }).strict().nullable().default(null), request: z.object({ ...requestFields, methodId: z.uuid('Choose a REST request') }).strict().nullable().optional() })
   .strict();
 
 export const ruleFields = {
@@ -70,8 +72,9 @@ function actionProblem(table: RuleTable, a: RuleActions): string | null {
   if (a.status && !statusesOf(table).includes(a.status)) return `A rule can’t move ${label} to “${a.status}”`;
   if (a.status && table !== 'assets' && !a.statusNote) return a.status === 'resolved' ? 'Write the resolution the requester will read' : 'Write why it’s on hold';
   if (new Set(a.fields.map((f) => f.key)).size !== a.fields.length) return 'Each field can be set once';
+  if (a.request?.note && !acts.includes('note')) return `The answer can’t be added to ${label} as a work note`;
   const words = wordsOf(table);
-  const word = unknownWord(a.note, words) ?? unknownWord(a.subtask?.title ?? '', words);
+  const word = [a.note, a.subtask?.title ?? '', ...Object.values(a.request?.values ?? {})].map((text) => unknownWord(text, words)).find((w) => w !== null) ?? null;
   return word === null ? null : `There’s no {{${word}}} for these records. Use ${words.map((w) => `{{${w}}}`).join(', ')}`;
 }
 

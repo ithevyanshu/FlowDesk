@@ -149,7 +149,7 @@ export class ApprovalsService {
         await this.notifications.notify(
           tx,
           { type: 'status', ticketId: ticket.id, actorId: user.id, to: 'approved', note: null },
-          ...(group ? [{ type: 'assigned' as const, ticketId: ticket.id, actorId: null, groupId: group.id, assigneeId: null }] : []),
+          group ? { type: 'assigned', ticketId: ticket.id, actorId: null, groupId: group.id, assigneeId: null } : { type: 'unrouted', ticketId: ticket.id, actorId: user.id },
         );
       } else {
         // The next approver's turn.

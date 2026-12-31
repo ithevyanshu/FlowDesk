@@ -23,6 +23,7 @@ import { problemState } from '../problems'
 import { AssignmentInputs, describeEdit, ErrorLine, History, LinkedRecords, Loading, readAssignment, StatusActions, useRun } from '../RecordParts'
 import { Approval, Fact } from './TicketDetail'
 import { RecordHeader } from '../Record'
+import { useUnsaved, useWrite, type Unsaved } from '../unsaved'
 
 const MOVE_LABEL: Record<ChangeStatus, string> = {
   new: 'New',
@@ -45,6 +46,7 @@ export default function ChangeDetail({ me }: { me: User }) {
   const [version, setVersion] = useState(0)
   const reload = useCallback(() => setVersion((v) => v + 1), [])
   const rules = useFields('changes', change?.status)
+  const unsaved = useUnsaved(change?.id, change?.updatedAt, reload)
 
   useEffect(() => {
     let current = true
@@ -119,6 +121,9 @@ export default function ChangeDetail({ me }: { me: User }) {
           ) : null
         }
         onMove={async (to, note, form) => {
+          const early = to === 'implement' && change.plannedStart && new Date(change.plannedStart) > new Date()
+          if (early && !window.confirm(`This change is planned from ${formatDate(change.plannedStart!)}. Start it now, before its window?`)) return
+          await unsaved.saveFirst()
           await api(`${path}/transitions`, { body: { to, note, outcome: to === 'closed' ? form?.get('outcome') : undefined } })
           reload()
         }}
@@ -165,7 +170,7 @@ export default function ChangeDetail({ me }: { me: User }) {
         </article>
         <aside>
           {change.canEdit ? (
-            <EditPanel key={change.updatedAt} change={change} onChanged={reload} />
+            <EditPanel key={unsaved.key} change={change} unsaved={unsaved} onChanged={reload} />
           ) : (
             <>
               <dl className="facts">
@@ -225,7 +230,7 @@ function Text({ title, text, empty }: { title: string; text: string; empty: stri
 }
 
 /** The plan can be edited until a board is asked; who does the work, until it's closed. */
-function EditPanel({ change, onChanged }: { change: Change; onChanged: () => void }) {
+function EditPanel({ change, unsaved, onChanged }: { change: Change; unsaved: Unsaved; onChanged: () => void }) {
   const rules = useFields('changes', change.status)
   const [services, setServices] = useState<string[]>([])
   const { busy, error, run } = useRun(onChanged)
@@ -238,9 +243,8 @@ function EditPanel({ change, onChanged }: { change: Change; onChanged: () => voi
         .catch(() => setServices([]))
   }, [plan])
 
-  function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
+  async function write(from: HTMLFormElement) {
+    const form = new FormData(from)
     // Only what the form holds: a hidden field isn't cleared, and a fixed plan isn't sent.
     const text = (k: string) => (form.has(k) ? String(form.get(k)).trim() : undefined)
     const body = {
@@ -261,11 +265,18 @@ function EditPanel({ change, onChanged }: { change: Change; onChanged: () => voi
       ...readAssignment(form),
       custom: readCustom(form, rules.custom),
     }
-    void run(() => api(`/changes/${change.number}`, { method: 'PATCH', body }))
+    await api(`/changes/${change.number}`, { method: 'PATCH', body })
+    unsaved.clear()
+  }
+  useWrite(unsaved, write)
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    void run(() => write(form))
   }
 
   return (
-    <form className="edit" onSubmit={save}>
+    <form className="edit" onSubmit={save} onChange={(e) => unsaved.mark(e.currentTarget)}>
       {plan ? (
         <>
           <label>
